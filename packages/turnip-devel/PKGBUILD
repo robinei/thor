@@ -1,43 +1,113 @@
-# A second, Adreno-only Vulkan driver. Its manifest stays outside the loader's search path; ClamShell
-# selects it per game. No LLVM, Gallium/OpenGL, other GPU drivers, Vulkan layers or developer tools.
-pkgname=turnip-devel
+# Mesa from one pinned commit of main, two packages:
+#
+# turnip-devel: a second, Adreno-only Vulkan driver. Its manifest stays outside the loader's search path;
+# ClamShell selects it per game. No LLVM, Gallium/OpenGL, other GPU drivers, Vulkan layers or developer
+# tools.
+#
+# fex-guest: the same commit for x86_64 and i686, the graphics of the x86 guest tree Valve's FEX-Emu
+# Steam tool runs x86 programs in (/usr/share/guestos/fex-mesa): Turnip, and OpenGL (freedreno and Zink,
+# through glvnd's EGL and GLX), GBM; no LLVM. The tree's other x86 libraries (glibc, libdrm, X11, ...)
+# are Valve's deckard-mesa-linux-deps-x86_64, not ours to redistribute: thor-system's fex-guest-setup
+# downloads them on the device, pinned to the version this package is checked against. Built against an
+# x86 sysroot of Arch's packages of that version's day (tools/repo/sysroot-guest.sh, THOR_GUEST_SYSROOT);
+# check() loads every library with the deps' own ld.so (64-bit and 32-bit) and fails on a library that
+# isn't there, a symbol version the deps lack, or a file the deps have too.
+pkgbase=turnip-devel
+pkgname=(turnip-devel fex-guest)
 pkgver=27.0.0_devel.20261030.gbebbaf4
-pkgrel=1
+pkgrel=2
 _commit=bebbaf4961a99a51a6567db06d6141a1cc6ec621
-pkgdesc='Adreno Turnip Vulkan driver from pinned Mesa main, without LLVM'
+# (The same pin as thor-system's fex-guest-setup.)
+_deps=deckard-mesa-linux-deps-x86_64-20260820-4-aarch64.pkg.tar.zst
 arch=(aarch64)
 url=https://www.mesa3d.org/
 license=(MIT)
 options=(!lto)
-depends=(glibc libgcc libstdc++ libdrm systemd-libs wayland libx11 libxcb libxshmfence xcb-util-keysyms expat zstd zlib vulkan-icd-loader)
-makedepends=(meson ninja python-mako python-packaging python-yaml glslang wayland-protocols xorgproto)
-source=("https://gitlab.freedesktop.org/mesa/mesa/-/archive/$_commit/mesa-$_commit.tar.gz")
-sha256sums=(979166a19f059146aa3f516362102baabbe831f7935eb2c665fd161c97eeec69)
+makedepends=(meson ninja python-mako python-packaging python-yaml glslang wayland-protocols xorgproto clang lld llvm)
+source=("https://gitlab.freedesktop.org/mesa/mesa/-/archive/$_commit/mesa-$_commit.tar.gz"
+        "https://steamdeck-packages.steamos.cloud/archlinux-deckard-hotfixes/release/0.5.x/$_deps"
+        graphics_provider.json)
+noextract=("$_deps")
+sha256sums=(979166a19f059146aa3f516362102baabbe831f7935eb2c665fd161c97eeec69
+            91ca10ed81e33dc3801e795506948628e5a48233beaab911b4f30446c7368467
+            ee9a8cdc6c19a194246c4e8695245ec84a72d85e5c907278a9c82a73cc44c8e7)
+# Where Valve's tool looks for the tree, which is also its folder in Valve's package.
+_tree=usr/share/guestos/fex-mesa
+
+# What every build has: Turnip for the MSM kernel driver, X11 and Wayland, no LLVM or optional extras.
+_options=(--prefix=/usr --buildtype=release --wrap-mode=nodownload --auto-features=disabled -Db_ndebug=true
+          -Dvulkan-drivers=freedreno -Dfreedreno-kmds=msm -Dplatforms=x11,wayland -Dllvm=disabled
+          -Dvulkan-layers= -Dtools= -Dvideo-codecs= -Dxmlconfig=enabled -Dexpat=enabled -Dshader-cache=enabled
+          -Dzstd=enabled -Dzlib=enabled -Dspirv-tools=disabled -Dvalgrind=disabled -Dlibunwind=disabled
+          -Dlmsensors=disabled -Ddisplay-info=disabled -Dxlib-lease=disabled -Dbuild-tests=false)
+
+# A Meson cross file. CC CXX CPU_FAMILY CPU SYSROOT LIBDIR [WAYLAND_SCANNER]
+_cross() {
+    printf '%s\n' '[binaries]' "c = '$1'" "cpp = '$2'" "ar = 'llvm-ar'" "strip = 'llvm-strip'" "pkg-config = 'pkg-config'" \
+        ${7:+"wayland-scanner = '$7'"} \
+        '[properties]' "sys_root = '$5'" "pkg_config_libdir = ['$5/usr/$6/pkgconfig', '$5/usr/share/pkgconfig']" \
+        'needs_exe_wrapper = true' '[host_machine]' "system = 'linux'" "cpu_family = '$3'" \
+        "cpu = '$4'" "endian = 'little'"
+}
 
 build() {
+    export MESA_GIT_SHA1_OVERRIDE=$_commit
+    # Native generators use the host's Python and Wayland tools, not the target's pkg-config files.
+    unset PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_LIBDIR PKG_CONFIG_ALLOW_CROSS
     local cross=()
     if [ -n "${THOR_CROSS_CC:-}" ]; then
-        printf '%s\n' '[binaries]' "c = '$THOR_CROSS_CC'" "cpp = '$THOR_CROSS_CXX'" \
-            "ar = 'llvm-ar'" "strip = 'llvm-strip'" "pkg-config = 'pkg-config'" \
-            '[properties]' "sys_root = '$THOR_CROSS_SYSROOT'" \
-            "pkg_config_libdir = ['$THOR_CROSS_SYSROOT/usr/lib/pkgconfig', '$THOR_CROSS_SYSROOT/usr/share/pkgconfig']" \
-            'needs_exe_wrapper = true' '[host_machine]' "system = 'linux'" "cpu_family = 'aarch64'" \
-            "cpu = 'aarch64'" "endian = 'little'" > cross.ini
+        _cross "$THOR_CROSS_CC" "$THOR_CROSS_CXX" aarch64 aarch64 "$THOR_CROSS_SYSROOT" lib > cross.ini
         cross=(--cross-file cross.ini)
-        # Native generators use the host's Python and Wayland tools, not the target's pkg-config files.
-        unset PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_LIBDIR PKG_CONFIG_ALLOW_CROSS
     fi
-    export MESA_GIT_SHA1_OVERRIDE=$_commit
-    meson setup "mesa-$_commit" build "${cross[@]}" --prefix=/usr --buildtype=release \
-        --wrap-mode=nodownload --auto-features=disabled \
-        --libdir=lib/turnip-devel --datadir=lib/turnip-devel/share \
-        -Db_ndebug=true -Dvulkan-drivers=freedreno -Dfreedreno-kmds=msm -Dgallium-drivers= \
-        -Dplatforms=x11,wayland -Dopengl=false -Dgles1=disabled -Dgles2=disabled \
-        -Degl=disabled -Dglx=disabled -Dgbm=disabled -Dllvm=disabled -Dvulkan-layers= -Dtools= \
-        -Dvideo-codecs= -Dxmlconfig=enabled -Dexpat=enabled -Dshader-cache=enabled -Dzstd=enabled \
-        -Dzlib=enabled -Dspirv-tools=disabled -Dvalgrind=disabled -Dlibunwind=disabled \
-        -Dlmsensors=disabled -Ddisplay-info=disabled -Dxlib-lease=disabled -Dbuild-tests=false
+    meson setup "mesa-$_commit" build "${cross[@]}" "${_options[@]}" \
+        --libdir=lib/turnip-devel --datadir=lib/turnip-devel/share -Dgallium-drivers= \
+        -Dopengl=false -Dgles1=disabled -Dgles2=disabled -Degl=disabled -Dglx=disabled -Dgbm=disabled
     meson compile -C build -j "${THOR_BUILD_JOBS:-4}"
+
+    # The guest's: clang for each x86 target against the x86 sysroot, with lld. (The sysroot's
+    # wayland-scanner, an x86_64 program that runs here: Meson wants the one of the Wayland it builds
+    # against.)
+    local sysroot=${THOR_GUEST_SYSROOT:-}
+    [ -n "$sysroot" ] && [ -d "$sysroot/usr/lib32" ] \
+        || { echo "fex-guest needs THOR_GUEST_SYSROOT, the x86 sysroot (tools/repo/build.sh sets it)" >&2; return 1; }
+    local target cpu family libdir
+    rm -rf "$srcdir/guest"
+    for target in x86_64:x86_64:lib i686:x86:lib32; do
+        IFS=: read -r cpu family libdir <<< "$target"
+        printf '#!/bin/sh\nexec clang --target=%s-pc-linux-gnu --sysroot=%s --start-no-unused-arguments -fuse-ld=lld --end-no-unused-arguments "$@"\n' \
+            "$cpu" "$sysroot" > "cc-$cpu"
+        sed 's/^exec clang /exec clang++ /' "cc-$cpu" > "c++-$cpu"
+        chmod 755 "cc-$cpu" "c++-$cpu"
+        _cross "$PWD/cc-$cpu" "$PWD/c++-$cpu" "$family" "$cpu" "$sysroot" "$libdir" "$sysroot/usr/bin/wayland-scanner" > "cross-$cpu.ini"
+        meson setup "mesa-$_commit" "build-$cpu" --cross-file "cross-$cpu.ini" "${_options[@]}" --libdir="$libdir" \
+            -Dgallium-drivers=freedreno,zink -Dopengl=true -Dgles1=disabled -Dgles2=enabled -Degl=enabled \
+            -Dglx=dri -Dgbm=enabled -Dglvnd=enabled
+        meson compile -C "build-$cpu" -j "${THOR_BUILD_JOBS:-4}"
+        # Both into one tree, as the guest has them (the files they share are the same).
+        DESTDIR="$srcdir/guest" meson install -C "build-$cpu" --no-rebuild --quiet
+    done
+    # (Headers and pkg-config files: nothing in the guest builds against them.)
+    rm -rf "$srcdir/guest/usr/include" "$srcdir/guest/usr/lib/pkgconfig" "$srcdir/guest/usr/lib32/pkgconfig"
+    find "$srcdir/guest" -type f -name '*.so*' -exec llvm-strip --strip-unneeded {} +
+}
+
+# Fails when one of our guest libraries needs a library the deps lack, a symbol version they lack, or a
+# library from anywhere else. LIBDIR LOADER: the folder and its ld.so.
+_guest_loads() {
+    local deps=$srcdir/deps guest=$srcdir/guest libdir=$1 loader=$2 lib out bad=0
+    while IFS= read -r lib; do
+        # (ldd -r's trace, by the deps' loader. It would also find this PC's libraries, from its cache
+        # and default folders: each library found must be the deps' or ours.)
+        if ! out=$(env -i LD_TRACE_LOADED_OBJECTS=1 LD_WARN=yes LD_BIND_NOW=yes "$deps/usr/$libdir/$loader" \
+                --library-path "$deps/usr/$libdir:$guest/usr/$libdir" "$lib" 2>&1) \
+            || grep -E 'not found|undefined symbol' <<< "$out" \
+            || grep -E '=> /' <<< "$out" | grep -vE "=> ($deps|$guest)/"; then
+            echo "${lib#"$guest"/} doesn't load in the guest:" >&2
+            echo "$out" >&2
+            bad=1
+        fi
+    done < <(find "$guest/usr/$libdir" -type f -name '*.so*')
+    return $bad
 }
 
 check() {
@@ -48,12 +118,52 @@ check() {
         echo 'Turnip unexpectedly links LLVM, Clang or Gallium' >&2
         return 1
     fi
+
+    # The guest's, against Valve's deps package as fex-guest-setup unpacks it.
+    local guest=$srcdir/guest deps=$srcdir/deps
+    rm -rf "$deps"
+    mkdir "$deps"
+    bsdtar -xf "$_deps" -C "$deps" --strip-components 4 "$_tree"
+    readelf -h "$guest/usr/lib/libvulkan_freedreno.so" | grep -q 'Machine:.*X86-64'
+    readelf -h "$guest/usr/lib32/libvulkan_freedreno.so" | grep -q 'Machine:.*80386'
+    if find "$guest" -name '*.so*' -type f -exec readelf -d {} + | grep -Ei 'NEEDED.*(LLVM|clang)'; then
+        echo "the guest's Mesa unexpectedly links LLVM or Clang" >&2
+        return 1
+    fi
+    _guest_loads lib ld-linux-x86-64.so.2
+    _guest_loads lib32 ld-linux.so.2
+    # No file of ours where the deps have one: fex-guest-setup's unpacking would replace it.
+    local both
+    both=$(comm -12 <(cd "$guest" && find . ! -type d | sort) <(cd "$deps" && find . ! -type d | sort))
+    [ -z "$both" ] || { echo "fex-guest and Valve's deps both have:" >&2; echo "$both" >&2; return 1; }
+    rm -rf "$deps"
 }
 
-package() {
+package_turnip-devel() {
+    pkgdesc='Adreno Turnip Vulkan driver from pinned Mesa main, without LLVM'
+    depends=(glibc libgcc libstdc++ libdrm systemd-libs wayland libx11 libxcb libxshmfence xcb-util-keysyms expat zstd zlib vulkan-icd-loader)
     meson install -C build --destdir "$pkgdir" --no-rebuild
     # There is no Gallium or Zink driver here to read their defaults.
     rm -f "$pkgdir"/usr/lib/turnip-devel/share/drirc.d/00-{mesa,zink}-defaults.conf
     "${THOR_CROSS_STRIP:-strip}" --strip-unneeded "$pkgdir/usr/lib/turnip-devel/libvulkan_freedreno.so"
+    install -Dm644 "mesa-$_commit/docs/license.rst" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
+
+package_fex-guest() {
+    pkgdesc="Mesa (Turnip, OpenGL) for x86_64 and i686 in the guest tree of Valve's FEX-Emu Steam tool"
+    # (thor-system's fex-guest-setup puts Valve's x86 libraries around these files.)
+    depends=(thor-system)
+    local tree=$pkgdir/$_tree
+    mkdir -p "$tree"
+    cp -a "$srcdir/guest/." "$tree/"
+    # What pressure-vessel takes the guest's graphics from (Valve's graphics_provider_v0 format).
+    install -m644 graphics_provider.json "$tree/"
+    # ClamShell's Newest Vulkan driver names turnip-devel's manifest (VK_DRIVER_FILES), whose AArch64
+    # driver an x86 program can't load. In the guest that path is this manifest, which names our x86
+    # Turnip by its file name only, so that each architecture loads its own.
+    install -d "$tree/usr/lib/turnip-devel/share/vulkan/icd.d"
+    sed -e 's|"library_path": ".*"|"library_path": "libvulkan_freedreno.so"|' -e '/"library_arch"/d' \
+        "$tree/usr/share/vulkan/icd.d/freedreno_icd.x86_64.json" \
+        > "$tree/usr/lib/turnip-devel/share/vulkan/icd.d/freedreno_icd.aarch64.json"
     install -Dm644 "mesa-$_commit/docs/license.rst" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
