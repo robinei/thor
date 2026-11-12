@@ -74,7 +74,8 @@ pub(super) fn shown(p: Param, v: u8) -> Fmt<16> {
     text
 }
 
-/// A button's printed legend, with canonical names for controls outside the physical layout.
+/// A button's printed legend: the profile's where layouts differ (the face buttons, shoulders and stick
+/// clicks), the button's own name ([`Button::label`]) for the rest, which every pad calls the same.
 pub(super) fn printed(b: Button, labels: &ControlLabels) -> &'static str {
     match b {
         Button::A => labels.south,
@@ -85,9 +86,6 @@ pub(super) fn printed(b: Button, labels: &ControlLabels) -> &'static str {
         Button::RB => labels.right_bumper,
         Button::LS => labels.left_stick,
         Button::RS => labels.right_stick,
-        Button::View => labels.view,
-        Button::Menu => labels.menu,
-        Button::Ayn => labels.auxiliary,
         b => b.label(),
     }
 }
@@ -160,12 +158,13 @@ mod tests {
     fn input_output_and_binding_words_share_the_profiles_printed_legends() {
         let thor = clamshell_state::DeviceProfile::thor().control_layout.labels;
         let standard = clamshell_state::DeviceProfile::generic().control_layout.labels;
-        for (labels, south, trigger, auxiliary) in [(&thor, "B", "L2", "AYN"), (&standard, "A", "LT", "Guide")] {
+        for (labels, south, trigger) in [(&thor, "B", "L2"), (&standard, "A", "LT")] {
             assert_eq!(Label(Input::Button(Button::A), labels).to_string(), south);
             assert_eq!(OutputLabel(Output::Pad(PadOut::Button(Button::A)), labels).to_string(), south);
             assert_eq!(Label(Input::Trigger(Side::Left), labels).to_string(), trigger);
             assert_eq!(OutputLabel(Output::Trigger(Side::Left), labels).to_string(), trigger);
-            assert_eq!(Label(Input::Button(Button::Ayn), labels).to_string(), auxiliary);
+            assert_eq!(Label(Input::Button(Button::Select), labels).to_string(), "Select");
+            assert_eq!(Label(Input::Button(Button::Ayn), labels).to_string(), "AYN");
         }
     }
 }

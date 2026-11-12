@@ -123,7 +123,7 @@ pub struct Core {
     /// Fingers pointing in the touch frame being handled. They are sent on together once the whole frame
     /// has been handled, at the next run.
     contacts: Vec<Contact>,
-    /// Where the pad's focus was on each screen, so View can switch back to it.
+    /// Where the pad's focus was on each screen, so Select can switch back to it.
     focus_memory: Screens<Option<Id>>,
     /// The effects of the event being handled, kept to be reused for the next one.
     effects: Vec<Effect>,

@@ -12,7 +12,7 @@
 //! for standard input. The commands are:
 //!
 //! - `press BUTTON`, `release BUTTON`, `tap BUTTON [MS]` (pressed for MS, default 80). The buttons are
-//!   a, b, x, y, lb, rb, view, menu, home, ls, rs, back, and ayn, which is on its own device like the
+//!   a, b, x, y, lb, rb, select, start, home, ls, rs, back, and ayn, which is on its own device like the
 //!   Thor's GPIO keys.
 //! - `dpad up|down|left|right|none`: the D-pad, a hat, held until the next `dpad`
 //! - `stick left|right X Y`: a stick at X, Y (-1.0 to 1.0, y down), held until changed
@@ -64,8 +64,8 @@ const BUTTONS: [(&str, KeyCode); 12] = [
     ("y", KeyCode::BTN_NORTH),
     ("lb", KeyCode::BTN_TL),
     ("rb", KeyCode::BTN_TR),
-    ("view", KeyCode::BTN_SELECT),
-    ("menu", KeyCode::BTN_START),
+    ("select", KeyCode::BTN_SELECT),
+    ("start", KeyCode::BTN_START),
     ("home", KeyCode::BTN_MODE),
     ("ls", KeyCode::BTN_THUMBL),
     ("rs", KeyCode::BTN_THUMBR),

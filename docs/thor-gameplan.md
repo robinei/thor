@@ -637,7 +637,7 @@ Each subsystem, then hibernate with each in use (hibernate matters more to me th
       from a stick) and deadzone; the back buttons' key codes (ClamShell takes BTN_TRIGGER_HAPPY1-4 and
       BTN_GRIPL/R/L2/R2 as L4, R4, L5, R5); unplugging
       the controller mid-game (the game's pad stays, at rest, and picks up again); A held on an
-      on-screen key while View moves the pad away (the key must not keep repeating).
+      on-screen key while Select moves the pad away (the key must not keep repeating).
 - [ ] Back button (the small round one at the bottom screen's bottom-right corner): which device and
       key code it sends (`evtest`). ClamShell assumes KEY_BACK on the controller (`BACK_KEY` in
       `pad/remap`, and the fake pad's `back`); if it comes from a separate button device, the pad thread

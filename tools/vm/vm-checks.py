@@ -1179,13 +1179,13 @@ class Checks:
             return self.check("pad: the fake pad grabbed", False)
         focus_library_view()
         start = tab()
-        press("view")  # focus to the second screen
+        press("select")  # focus to the second screen
         press("rb")  # the next tab
         changed = until(lambda: tab() not in (None, start), 5)
         self.check("pad: View moves focus to the second screen (a shoulder then steps its tabs)", changed,
                    f"tab {start!r} -> {tab()!r}")
         press("lb")
-        press("view")
+        press("select")
 
     def pad_mouse(self):
         if not plug_pad():
@@ -1230,7 +1230,7 @@ class Checks:
         if not self._terminal_with_keyboard():
             return
         since = now()
-        press("view")
+        press("select")
         if not self.check("  View moves the pad to the on-screen keyboard", logged(since, "PadRoute(Ui)")):
             return
         for _ in range(3):  # from the tab's icon (where the tap left the focus) down to a letter
@@ -1238,7 +1238,7 @@ class Checks:
         before = typed()
         pad("press a")
         until(lambda: typed() - before > 5, 3)
-        pad("tap view")
+        pad("tap select")
         # (What was typed until View moved the pad away: the count once it stops growing.)
         at_view = settled(typed)
         time.sleep(1.5)
@@ -1247,7 +1247,7 @@ class Checks:
         self.check("  A held on a key repeats it", repeats > 5, f"{repeats} characters")
         self.check("  and View, moving the pad away, stops the repeat", repeats > 0 and typed() == at_view,
                    f"{typed() - at_view} characters after View")
-        press("view")
+        press("select")
 
     def pad_unplug(self):
         if not plug_pad():

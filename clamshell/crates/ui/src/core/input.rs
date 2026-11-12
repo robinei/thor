@@ -91,9 +91,9 @@ impl Core {
     /// - Y, X and Start press what their badges show on the screen the pad is on (see `focus::shortcut`);
     /// - the shoulders page through a view's list or step through the second screen's tabs;
     /// - the triggers go to a view's list's first or last row;
-    /// - View moves focus to the other screen while the pad may use both. Otherwise it moves the pad
+    /// - Select moves focus to the other screen while the pad may use both. Otherwise it moves the pad
     ///   between the second screen and whatever else wants it, such as the pad mouse or typing. The pad
-    ///   thread sends View from there too.
+    ///   thread sends Select from there too.
     ///
     /// It is taken from the queue (see [`super::Step`]), from `source`: the pad's A, or Enter on a
     /// desktop, which follows the same fresh targets and modes as A but keeps its own press and release.

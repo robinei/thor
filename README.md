@@ -199,7 +199,7 @@ tab) or not, and X pins it to the dock or unpins it; a pinned folder (a series) 
 the dock.
 
 Keys stand in for the pad while no window has the keyboard: arrows move the focus, Enter or Space is A,
-Backspace B, Tab View, Q and E the shoulders, F is Y, P is X, C Start, Home and End the triggers. In the
+Backspace B, Tab Select, Q and E the shoulders, F is Y, P is X, C Start, Home and End the triggers. In the
 nested session on a desktop, whatever has the keyboard, F12 stands for the Home button (a tap shows the
 Library), F11 moves the window in front down to the second screen and F10 brings it back up; a
 controller's Guide button is Home too. (On the device, F10 to F12 reach the window like other keys, and

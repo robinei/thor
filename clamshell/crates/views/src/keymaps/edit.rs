@@ -486,7 +486,7 @@ pub(super) fn control(f: &mut Frame, input: Input, p: Part, tone: Tone, selected
                 f.c.outline(shown, shown.w, lw, lc);
                 name(f, printed(b, &f.s.profile().control_layout.labels), shown.inset(-shown.w), shown.h * 0.4);
             }
-            Input::Button(b @ (Button::View | Button::Menu | Button::Back)) => {
+            Input::Button(b @ (Button::Select | Button::Start | Button::Back)) => {
                 f.c.outline(shown, shown.w, lw, lc);
                 // Its name on the outer side.
                 let w = f.c.text_width(size, printed(b, &f.s.profile().control_layout.labels));
@@ -496,7 +496,7 @@ pub(super) fn control(f: &mut Frame, input: Input, p: Part, tone: Tone, selected
             Input::Stick(_) => f.c.outline(shown, shown.w, lw, lc),
             Input::Button(Button::Ayn) => {
                 f.c.outline(shown, shown.h / 2.0, lw, lc);
-                name(f, "AYN", shown, size.min(shown.h * 0.6));
+                name(f, Button::Ayn.label(), shown, size.min(shown.h * 0.6));
             }
             Input::Gyro => {
                 f.c.outline(shown, shown.h / 2.0, lw, lc);

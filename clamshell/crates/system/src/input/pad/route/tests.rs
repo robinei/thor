@@ -148,11 +148,11 @@ fn home_chords_use_the_right_stick_and_not_the_dpad() {
     }));
 }
 
-/// Home with View switches the pad between the top screen and the second screen from any route: from the
-/// game, where View alone is the game's, and from ClamShell's screens, the Library's included. The game
+/// Home with Select switches the pad between the top screen and the second screen from any route: from the
+/// game, where Select alone is the game's, and from ClamShell's screens, the Library's included. The game
 /// sees neither, and letting Home go isn't Home.
 #[test]
-fn home_with_view_switches_the_pad_from_any_route() {
+fn home_with_select_switches_the_pad_from_any_route() {
     for route in [PadRoute::Game, PadRoute::Ui, PadRoute::Keys, PadRoute::Mouse] {
         let (mut r, mut out) = router(route);
         let now = Instant::now();
@@ -161,7 +161,7 @@ fn home_with_view_switches_the_pad_from_any_route() {
         event(&mut r, key(KeyCode::BTN_SELECT, Press::Up), now, &mut out);
         event(&mut r, key(KeyCode::BTN_MODE, Press::Up), now, &mut out);
         assert_eq!(actions(&out), vec![Event::Pad(PadInput::Switch)], "{route:?}");
-        assert!(!out.pad.iter().any(|raw| raw.as_key().is_some_and(|(key, _)| key == KeyCode::BTN_SELECT)), "{route:?}: the game sees no View");
+        assert!(!out.pad.iter().any(|raw| raw.as_key().is_some_and(|(key, _)| key == KeyCode::BTN_SELECT)), "{route:?}: the game sees no Select");
     }
 }
 
@@ -301,7 +301,7 @@ fn guide_is_let_go_when_the_pad_leaves_the_game() {
 }
 
 #[test]
-fn home_is_always_clamshells_and_view_with_the_mouse_or_typing() {
+fn home_is_always_clamshells_and_select_with_the_mouse_or_typing() {
     let (mut r, mut out) = router(PadRoute::Game);
     let now = Instant::now();
     event(&mut r, key(KeyCode::BTN_MODE, Press::Down), now, &mut out);
@@ -309,7 +309,7 @@ fn home_is_always_clamshells_and_view_with_the_mouse_or_typing() {
     event(&mut r, key(KeyCode::BTN_MODE, Press::Up), now, &mut out);
     event(&mut r, key(KeyCode::BTN_SELECT, Press::Down), now, &mut out);
     assert_eq!(actions(&out), vec![Event::HomeTap]);
-    assert_eq!(out.pad, vec![key(KeyCode::BTN_SELECT, Press::Down), Raw::REPORT], "View is the game's");
+    assert_eq!(out.pad, vec![key(KeyCode::BTN_SELECT, Press::Down), Raw::REPORT], "Select is the game's");
     r.set_route(PadRoute::Mouse, &mut out);
     out = Out::default();
     event(&mut r, key(KeyCode::BTN_SELECT, Press::Down), now, &mut out);

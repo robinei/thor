@@ -302,10 +302,10 @@ fn enter_releases_its_original_press_when_a_mode_appears() {
     assert!(core.state().pointer().pressed().is_none(), "a mode disappearing leaves no held press");
 }
 
-/// View moving the pad from a game to the second screen brings the focus there, whether it comes from
+/// Select moving the pad from a game to the second screen brings the focus there, whether it comes from
 /// the pad (as the pad thread sends it, while the core is handling events) or a desktop's Tab key.
 #[test]
-fn view_from_a_game_brings_the_focus_to_the_second_screen() {
+fn select_from_a_game_brings_the_focus_to_the_second_screen() {
     for via_key in [true, false] {
         let account = clamshell_state::setup::account::Account::NoHelper;
         let state = State::new(Init { library: Some(clamshell_library::demo::library()), account, ..Init::default() });

@@ -196,7 +196,7 @@ enum Home {
 ///   and letting Home go isn't Home.
 ///
 /// Back on its own is an input of the keymap in the game ([`remap`]), and back ([`PadInput::Back`]) on
-/// ClamShell's screens. With the pad mouse or typing, View is ClamShell's too, to move the pad to the
+/// ClamShell's screens. With the pad mouse or typing, Select is ClamShell's too, to move the pad to the
 /// second screen.
 pub(crate) struct PadRouter {
     /// Whether this is player 1's router, which drives ClamShell: Home, its combinations and the routes
@@ -445,7 +445,7 @@ impl PadRouter {
                 self.taken.push(code);
                 match chord(code) {
                     Some(HomeAction::Key(key)) => out.events.push(Event::HardwareKey(key)),
-                    // View is the game's on its own.
+                    // Select is the game's on its own.
                     Some(HomeAction::Switch) => out.events.push(Event::Pad(PadInput::Switch)),
                     // The window closes if B is let go soon; its program quits once held (see the tick).
                     Some(HomeAction::Close) => self.closing = Some(now + QUIT_HOLD),

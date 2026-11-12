@@ -36,7 +36,7 @@ pub struct Controls<A: 'static> {
 
 impl<A> Controls<A> {
     /// The inputs' names: "B", "LB / RB", "R stick down" (a stick's direction is named short, to fit
-    /// Help's column), and View as "View (Select)", the name it is also known by.
+    /// Help's column).
     pub fn label(&self, out: &mut impl Write) -> fmt::Result {
         for (i, (input, _)) in self.inputs.iter().enumerate() {
             if i > 0 {
@@ -44,7 +44,6 @@ impl<A> Controls<A> {
             }
             match input {
                 Input::StickDir(side, dir) => write!(out, "{} stick {}", if *side == Side::Left { "L" } else { "R" }, dir.name())?,
-                Input::Button(Button::View) => out.write_str("View (Select)")?,
                 input => input.label(out)?,
             }
         }
@@ -65,7 +64,7 @@ const fn button(b: Button) -> Input {
 pub const HOME_CHORDS: [Controls<HomeAction>; 10] = [
     Controls { inputs: &[(button(Button::B), HomeAction::Close)], says: "close the window;\nheld, quit it" },
     Controls {
-        inputs: &[(button(Button::View), HomeAction::Switch)],
+        inputs: &[(button(Button::Select), HomeAction::Switch)],
         says: "the pad to the second screen\nand back; there it types while\nthe keyboard tab is open",
     },
     Controls { inputs: &[(right(Dir::Down), HomeAction::Key(HardwareKey::WindowDown))], says: "the window down to the\nsecond screen" },
@@ -73,7 +72,7 @@ pub const HOME_CHORDS: [Controls<HomeAction>; 10] = [
     Controls { inputs: &[(right(Dir::Left), HomeAction::Key(HardwareKey::WindowPrevious))], says: "the program's previous\nwindow" },
     Controls { inputs: &[(right(Dir::Right), HomeAction::Key(HardwareKey::WindowNext))], says: "the program's next window" },
     Controls { inputs: &[(button(Button::RS), HomeAction::Key(HardwareKey::BottomView))], says: "the windows moved to the\nsecond screen, or its tabs" },
-    Controls { inputs: &[(button(Button::Menu), HomeAction::Key(HardwareKey::BottomPower))], says: "the second screen off or on" },
+    Controls { inputs: &[(button(Button::Start), HomeAction::Key(HardwareKey::BottomPower))], says: "the second screen off or on" },
     Controls { inputs: &[(button(Button::RB), HomeAction::Key(HardwareKey::Screenshot))], says: "a screenshot of both screens" },
     Controls { inputs: &[(button(Button::Back), HomeAction::Guide)], says: "the game's Guide button,\nfor Steam's overlay" },
 ];
@@ -84,7 +83,7 @@ pub const PAD: [Controls<PadInput>; 6] = [
     Controls { inputs: &[(button(Button::A), PadInput::A(true))], says: "press; held, its menu" },
     Controls { inputs: &[(button(Button::B), PadInput::B), (button(Button::Back), PadInput::Back)], says: "back" },
     Controls {
-        inputs: &[(button(Button::Y), PadInput::Y), (button(Button::X), PadInput::X), (button(Button::Menu), PadInput::Start)],
+        inputs: &[(button(Button::Y), PadInput::Y), (button(Button::X), PadInput::X), (button(Button::Start), PadInput::Start)],
         says: "as their badges say",
     },
     Controls {
@@ -95,7 +94,7 @@ pub const PAD: [Controls<PadInput>; 6] = [
         inputs: &[(Input::Trigger(Side::Left), PadInput::Trigger(-1)), (Input::Trigger(Side::Right), PadInput::Trigger(1))],
         says: "the first or the last",
     },
-    Controls { inputs: &[(button(Button::View), PadInput::Switch)], says: "the other screen" },
+    Controls { inputs: &[(button(Button::Select), PadInput::Switch)], says: "the other screen" },
 ];
 
 /// What `input` does held with Home, if it is one of [`HOME_CHORDS`].
@@ -123,7 +122,7 @@ mod tests {
             row.label(&mut s).map(|()| s)
         }
         assert_eq!(label(&HOME_CHORDS[0]).as_deref(), Ok("B"));
-        assert_eq!(label(&HOME_CHORDS[1]).as_deref(), Ok("View (Select)"));
+        assert_eq!(label(&HOME_CHORDS[1]).as_deref(), Ok("Select"));
         assert_eq!(label(&HOME_CHORDS[2]).as_deref(), Ok("R stick down"));
         assert_eq!(label(&PAD[3]).as_deref(), Ok("LB / RB"));
         assert_eq!(label(&PAD[4]).as_deref(), Ok("LT / RT"));

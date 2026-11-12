@@ -4,7 +4,7 @@
 use super::*;
 use crate::kit::names::names;
 
-/// A face, shoulder, menu, stick-click or back button.
+/// A face, shoulder, Select or Start, stick-click or back button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum Button {
     A,
@@ -13,8 +13,8 @@ pub enum Button {
     Y,
     LB,
     RB,
-    View,
-    Menu,
+    Select,
+    Start,
     LS,
     RS,
     /// The Thor's Back button, under the screen. It isn't on the Xbox pad that games see.
@@ -36,8 +36,8 @@ names!(Button {
     Y: "y", "Y";
     LB: "lb", "LB";
     RB: "rb", "RB";
-    View: "view", "View";
-    Menu: "menu", "Menu";
+    Select: "select", "Select";
+    Start: "start", "Start";
     LS: "ls", "LS";
     RS: "rs", "RS";
     Back: "back", "Back";

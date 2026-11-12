@@ -96,7 +96,7 @@ pub enum Event {
     HomeTap,
     /// Controller input returns keyboard focus to the content selected on top.
     PadActive,
-    /// The View button, away from the Library. Switches the pad between the second screen and whatever else
+    /// The Select button, away from the Library. Switches the pad between the second screen and whatever else
     /// wants it, such as the pad mouse or typing.
     PadSwitch,
     /// The pad while it drives ClamShell. The UI handles these and the state ignores them.

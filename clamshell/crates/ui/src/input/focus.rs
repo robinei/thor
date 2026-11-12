@@ -1,5 +1,5 @@
 //! Where the pad's focus goes. This covers moving it by direction over the screens' targets, pressing
-//! what it is on, the shoulders and View, and on a desktop, keys that stand in for the pad. These are pure
+//! what it is on, the shoulders and Select, and on a desktop, keys that stand in for the pad. These are pure
 //! functions of the state and what the last frames drew ([`Drawn`]), and they answer with events.
 //!
 //! Where the pad may go: anywhere on both screens while it may use the main screen (one of ClamShell's
@@ -291,7 +291,7 @@ pub fn back(s: &State, d: &impl Drawn) -> Option<Event> {
 }
 
 /// On a desktop, keys stand in for the pad. The arrows move the focus, Enter or Space is A (press and
-/// hold), Tab is View, Backspace is B, Q and E are the shoulders, Home and End the triggers, F is Y, P is
+/// hold), Tab is Select, Backspace is B, Q and E are the shoulders, Home and End the triggers, F is Y, P is
 /// X and C is Start. This is not done on the device, where keys are typing.
 const DESKTOP_KEYS: [(Keysym, PadInput); 16] = [
     (Keysym::Left, PadInput::Left),
@@ -415,7 +415,7 @@ mod tests {
         assert_eq!(memory.top, Some(entry(&s, 0)));
     }
 
-    /// With nothing remembered or declared to start at, View goes to the first target the pad moves to,
+    /// With nothing remembered or declared to start at, Select goes to the first target the pad moves to,
     /// past ones only touch reaches.
     #[test]
     fn view_goes_to_the_first_target_the_pad_moves_to() {

@@ -2,19 +2,19 @@
 //!
 //! What is in front claims the pad: the Library or the program in front, whatever tab is open. A program
 //! gets the pad as a game's pad through its keymap, whether it is a game or an app. The pad mouse, while
-//! on, claims the pad over both. The second screen gets the pad when nothing claims it, and View moves it
+//! on, claims the pad over both. The second screen gets the pad when nothing claims it, and Select moves it
 //! there and back from the pad mouse. On the keyboard tab, the pad moved to the second screen types into
 //! the program in front ([`PadRoute::Keys`]). The keyboard tab being open doesn't take the pad, so it can
 //! stay open during a game for typing by touch.
 //!
-//! A game keeps the pad, since View is the game's own button there. Home + View, or a switch from outside
-//! the pad (`clamshell ctl pad switch`), moves it to the second screen, and View there moves it back. While a
+//! A game keeps the pad, since Select is the game's own button there. Home + Select, or a switch from outside
+//! the pad (`clamshell ctl pad switch`), moves it to the second screen, and Select there moves it back. While a
 //! dock entry is being moved, the second screen has the pad, since the D-pad moves the entry; while the
 //! overview of the program's windows is open, ClamShell has it, since the D-pad moves the choice (see
 //! [`crate::session::overview`]).
 //!
-//! When the claimant changes, the pad goes to the new one, with one exception. If View moved the pad to
-//! the second screen, it stays there until View moves it back or the Library comes to the front. This way the
+//! When the claimant changes, the pad goes to the new one, with one exception. If Select moved the pad to
+//! the second screen, it stays there until Select moves it back or the Library comes to the front. This way the
 //! keyboard that comes up under it can be typed on with the pad.
 //!
 //! The pad mouse is switched by the user, or follows the program in force (its Setting::PadMouse). It is
@@ -66,7 +66,7 @@ pub enum PadInput {
     Shoulder(i32),
     /// The triggers (L2, R2) pulled past half. They go to the first or last entry in the Library.
     Trigger(i32),
-    /// View/Select moves focus to the other screen.
+    /// Select moves focus to the other screen.
     Switch,
     /// The Back button: B on ClamShell's screens.
     Back,
@@ -93,7 +93,7 @@ pub enum Claimant {
 pub struct Pad {
     route: PadRoute,
     mouse: PadMouse,
-    /// View moved the pad to the second screen, away from what claims it, the pad mouse or a program.
+    /// Select moved the pad to the second screen, away from what claims it, the pad mouse or a program.
     /// It stays moved when the claimant changes, until the Library claims the pad.
     moved_to_ui: bool,
     /// What claimed the pad when last reconciled.
@@ -169,7 +169,7 @@ impl Pad {
     }
 
     /// Switches the pad between the second screen and the pad mouse or a game, but not the Library. A game's
-    /// View belongs to the game, so for a game the switch is Home + View or comes from outside the pad.
+    /// Select belongs to the game, so for a game the switch is Home + Select or comes from outside the pad.
     pub(crate) fn switch(&mut self) {
         if matches!(self.last_claimant, Some(Claimant::Mouse | Claimant::Game)) {
             self.moved_to_ui = !self.moved_to_ui;
@@ -252,10 +252,10 @@ mod tests {
         assert_eq!(fx, vec![Effect::PadRoute(PadRoute::Ui)]);
     }
 
-    /// With the Library in front the pad has both screens, so View has nothing to switch, and a program coming
+    /// With the Library in front the pad has both screens, so Select has nothing to switch, and a program coming
     /// in front after it gets the pad.
     #[test]
-    fn view_does_nothing_with_a_builtin_in_front() {
+    fn select_does_nothing_with_a_builtin_in_front() {
         let mut s = state();
         assert_eq!(s.pad().route(), PadRoute::Ui);
         assert_eq!(s.applied(Event::PadSwitch), vec![]);
@@ -264,7 +264,7 @@ mod tests {
     }
 
     /// The keyboard tab can stay open during a game, for typing by touch, without taking the pad. The switch
-    /// (Home + View from the game) moves the pad to it, to type into the game, and back.
+    /// (Home + Select from the game) moves the pad to it, to type into the game, and back.
     #[test]
     fn the_keyboard_tab_open_leaves_the_pad_with_the_game_until_switched() {
         let mut s = state();
@@ -280,10 +280,10 @@ mod tests {
     }
 
     #[test]
-    fn view_moves_the_pad_between_the_second_screen_and_what_wants_it() {
+    fn select_moves_the_pad_between_the_second_screen_and_what_wants_it() {
         let mut s = state();
         s.observed(vec![foot()]);
-        // The pad mouse takes it, and View moves it to the second screen and back.
+        // The pad mouse takes it, and Select moves it to the second screen and back.
         assert_eq!(tap(&mut s, Id::PadMouse), vec![Effect::PadRoute(PadRoute::Mouse)]);
         assert_eq!(s.applied(Event::PadSwitch), vec![Effect::PadRoute(PadRoute::Ui)]);
         assert!(!s.pad().on_top());
@@ -292,12 +292,12 @@ mod tests {
         tap(&mut s, Id::Tab(Tab::Keyboard));
         assert_eq!(s.applied(Event::PadSwitch), vec![Effect::PadRoute(PadRoute::Keys)]);
         assert_eq!(s.applied(Event::PadSwitch), vec![Effect::PadRoute(PadRoute::Mouse)]);
-        // With the pad mouse off and another tab open, the app in front has it, as a game would, and View
+        // With the pad mouse off and another tab open, the app in front has it, as a game would, and Select
         // is its button.
         tap(&mut s, Id::PadMouse);
         tap(&mut s, Id::Tab(Tab::Dock));
         assert_eq!(s.pad().route(), PadRoute::Game);
-        // A switch from outside the pad moves it to the second screen and back, since View is the app's.
+        // A switch from outside the pad moves it to the second screen and back, since Select is the app's.
         assert_eq!(s.applied(Event::PadSwitch), vec![Effect::PadRoute(PadRoute::Ui)]);
         assert_eq!(s.applied(Event::PadSwitch), vec![Effect::PadRoute(PadRoute::Game)]);
         // With the Library in front and the pad in use on the second screen, the pad stays there when the
@@ -309,7 +309,7 @@ mod tests {
     }
 
     #[test]
-    fn the_pad_moved_to_the_second_screen_stays_there_until_view_or_library_view() {
+    fn the_pad_moved_to_the_second_screen_stays_there_until_select_or_library_view() {
         let mut s = state();
         s.observed(vec![foot()]);
         tap(&mut s, Id::Tab(Tab::Dock));

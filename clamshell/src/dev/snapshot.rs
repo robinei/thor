@@ -244,7 +244,7 @@ fn fps_keymap() -> Result<Vec<Event>, ParseError> {
         vec![km(KeymapId::Target(Target::To(Output::Wheel(Dir::Up))))],
         select(Input::Gyro),
         vec![km(KeymapId::Target(Target::To(Output::Pointer))), km(KeymapId::Holds), km(KeymapId::Hold(Some(Input::Trigger(Side::Left))))],
-        select(Input::Button(Button::View)),
+        select(Input::Button(Button::Select)),
         vec![km(KeymapId::Target(Target::Key)), key(Key::Char('m'))?],
         select(Input::Dpad(Dir::Left)),
         vec![km(KeymapId::Target(Target::Key)), key(Key::Char('1'))?],

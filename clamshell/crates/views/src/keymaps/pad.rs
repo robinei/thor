@@ -136,8 +136,8 @@ impl Pad {
                 Button::RB => (Side::Right, Group::Bumper),
                 Button::LS => (Side::Left, Group::Stick),
                 Button::RS => (Side::Right, Group::Stick),
-                Button::View => (Side::Left, Group::Top),
-                Button::Menu => (Side::Right, Group::Top),
+                Button::Select => (Side::Left, Group::Top),
+                Button::Start => (Side::Right, Group::Top),
                 Button::Back => (Side::Right, Group::Foot),
                 Button::Ayn => (Side::Left, Group::Foot),
                 Button::A | Button::B | Button::X | Button::Y => (self.side_of(Group::Face), Group::Face),
@@ -172,7 +172,7 @@ impl Pad {
                 let shown = Rect::new(half.x, g.y, half.w, g.h).centered(half.w * AYN.0, g.h * AYN.1);
                 Part { shown, radius: shown.h / 2.0, target: half, corners: None, anchor: (inner(shown, k), cy), lane: None, side }
             }
-            Input::Button(Button::View | Button::Menu | Button::Back) => {
+            Input::Button(Button::Select | Button::Start | Button::Back) => {
                 let shown = self.round(side, g);
                 // Back's row is shallow and at the bottom, so it gets a little more room below for a
                 // finger.
