@@ -203,10 +203,16 @@ impl Server {
     }
 
     /// The frame's work: the windows' facts changed by the dispatch's requests told to the state, once,
-    /// then the turn.
+    /// then the turn, then the first configure of each window that opened.
     pub fn frame(&mut self) {
         self.flush_facts();
         self.turn();
+        // Order: a window's first configure waits for the facts of the requests that came with its initial
+        // commit (SDL sets the title after it), which a rule may match to send the window down, so that it
+        // is the window's only configure for its placement. A second one sent before the client acked the
+        // first can be acked out of order: SDL acks a configure after a newer one when it waits on the
+        // compositor while handling it (dethrace's map window, which a rule sends down).
+        self.configure_opened();
     }
 
     pub fn turn(&mut self) {

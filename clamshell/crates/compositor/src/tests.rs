@@ -31,6 +31,8 @@ pub(crate) struct Client {
     discarded: Vec<u32>,
     presentation_outputs: usize,
     ignore_configures: bool,
+    /// The configures not acknowledged, with `ignore_configures`, in the order they came.
+    unacked: Vec<(xdg_surface::XdgSurface, u32)>,
     touches: Vec<TouchRecord>,
     keys: Vec<(u32, bool)>,
     keyboard_enter: u32,
@@ -63,10 +65,12 @@ impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Client {
 }
 impl Dispatch<xdg_surface::XdgSurface, ()> for Client {
     fn event(state: &mut Self, proxy: &xdg_surface::XdgSurface, event: xdg_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let xdg_surface::Event::Configure { serial } = event
-            && !state.ignore_configures
-        {
-            proxy.ack_configure(serial);
+        if let xdg_surface::Event::Configure { serial } = event {
+            if state.ignore_configures {
+                state.unacked.push((proxy.clone(), serial));
+            } else {
+                proxy.ack_configure(serial);
+            }
         }
     }
 }
@@ -277,6 +281,14 @@ impl Toplevel {
     }
 }
 
+/// The turn of a test that holds the frames back once its windows are shown: a frame until then, which
+/// sends a window its first configure.
+fn frames_until_shown(server: &mut Server) {
+    if server.windows.is_empty() || server.windows.iter().any(|w| !w.mapped) {
+        server.frame();
+    }
+}
+
 /// A client of a launch's unit, `test.service`.
 fn launched() -> ClientState {
     ClientState { process: Some(Process { unit: Some("test.service".into()), pids: vec![100], game: None }), ..ClientState::default() }
@@ -450,7 +462,7 @@ fn a_wayland_app_id_and_title_change_reach_the_state_in_one_batch_at_the_frame()
     let checked = client.serve(
         &mut display,
         &mut server,
-        |_| {},
+        frames_until_shown,
         |_, server, renamed| {
             if !renamed {
                 return server.frame();
@@ -488,25 +500,20 @@ fn a_wayland_limits_change_is_reported_once_per_frame() {
         queue.roundtrip(&mut client).unwrap();
         steps.step(true);
     });
-    let checked = client.serve(
-        &mut display,
-        &mut server,
-        |_| {},
-        |_, server, limited| {
-            if !limited {
-                return server.frame();
-            }
-            let id = server.windows[0].id;
-            let changed = |server: &Server| {
-                window_inputs(server).iter().filter(|input| matches!(input, crate::trace::Input::Window(clamshell_state::WindowEvent::Changed(_)))).count()
-            };
-            assert_eq!(changed(server), 0, "held to the frame");
-            server.frame();
-            server.frame();
-            assert_eq!(changed(server), 1);
-            assert_eq!(server.core.state().session().window(id).unwrap().limits.fixed_size(), Some((320, 240)));
-        },
-    );
+    let checked = client.serve(&mut display, &mut server, frames_until_shown, |_, server, limited| {
+        if !limited {
+            return server.frame();
+        }
+        let id = server.windows[0].id;
+        let changed = |server: &Server| {
+            window_inputs(server).iter().filter(|input| matches!(input, crate::trace::Input::Window(clamshell_state::WindowEvent::Changed(_)))).count()
+        };
+        assert_eq!(changed(server), 0, "held to the frame");
+        server.frame();
+        server.frame();
+        assert_eq!(changed(server), 1);
+        assert_eq!(server.core.state().session().window(id).unwrap().limits.fixed_size(), Some((320, 240)));
+    });
     assert_eq!(checked, 2);
 }
 
@@ -797,22 +804,17 @@ fn a_touch_right_after_a_resizing_commit_lands_on_the_new_geometry() {
         let surface = window.surface.id().protocol_id();
         assert_eq!(client.touches, vec![TouchRecord::Down(0, surface, (10.0, 20.0)), TouchRecord::Up(0), TouchRecord::Frame]);
     });
-    // No turn between the dispatches: the touch comes right after the commit.
-    let checked = client.serve(
-        &mut display,
-        &mut server,
-        |_| {},
-        |_, server, resized| {
-            if !resized {
-                server.frame();
-                return assert_eq!(server.geometry(server.windows[0].id).map(|g| g.native.size), Some((960, 540).into()));
-            }
-            let time = InputTime::from_millis(10);
-            server.touch_down(Some(0).into(), (240.0 + 10.0, 135.0 + 20.0).into(), time);
-            server.touch_up(Some(0).into(), time);
-            server.touch_frame();
-        },
-    );
+    // No turn between the dispatches once it is shown: the touch comes right after the commit.
+    let checked = client.serve(&mut display, &mut server, frames_until_shown, |_, server, resized| {
+        if !resized {
+            server.frame();
+            return assert_eq!(server.geometry(server.windows[0].id).map(|g| g.native.size), Some((960, 540).into()));
+        }
+        let time = InputTime::from_millis(10);
+        server.touch_down(Some(0).into(), (240.0 + 10.0, 135.0 + 20.0).into(), time);
+        server.touch_up(Some(0).into(), time);
+        server.touch_frame();
+    });
     assert_eq!(checked, 2);
 }
 
@@ -1064,6 +1066,7 @@ mod identify_tests;
 mod pacing_tests;
 mod presentation_tests;
 
+mod configure_tests;
 mod scene_tests;
 mod x11_popup_tests;
 

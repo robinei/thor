@@ -1133,7 +1133,7 @@ the X11 adapter.
 
     none --get_toplevel--> unopened [id given]
     none --a second toplevel on the same wl_surface--> none [client ended, reason logged]
-    unopened --commit--> opened [Opened(facts); the first configure after the state has placed it]
+    unopened --commit--> opened [Opened(facts); at the end of the frame, after the facts of the commit's dispatch, the first configure as the state placed it]
     opened --commit with a buffer--> mapped
     opened --title, app id, parent or dialog hint changed--> opened [at the frame: Changed(facts), Title, or both in one batch, where they differ from the state's]
     opened --commit with changed limits or colour--> opened [at the frame: Changed(facts)]
@@ -1143,8 +1143,16 @@ the X11 adapter.
 
 Changed keeps placement, selection, keyboard focus, title, `x11` and the process.
 
+The first configure waits for the end of the frame because SDL sets a window's title after its initial
+commit, in the same dispatch, and a rule matching the title sends the window down: configured at once, it
+was sent the top screen's size and then the bottom's before it answered, and SDL, which waits on the
+compositor while it handles a configure, acked the older after the newer and was disconnected (dethrace's
+map window).
+
 Tests: `an_xdg_window_is_placed_and_configured_before_its_first_buffer` (opened before the first buffer,
-configured at 960×540, its unit identified), `an_unmapped_window_leaves_the_state_and_comes_back_on_top`
+configured at 960×540, its unit identified),
+`a_window_a_rule_sends_down_by_the_title_after_its_initial_commit_is_configured_once` (one configure, the
+bottom screen's, and the client acking SDL's way stays connected), `an_unmapped_window_leaves_the_state_and_comes_back_on_top`
 (unmapped and remapped under the same id), `a_dialog_of_a_window_below_shows_over_it_there_at_its_fixed_size`
 (a fixed-size child with its parent), `a_destroyed_window_leaves_the_state_and_the_server` (close),
 `a_burst_of_titles_reaches_the_state_once_per_frame`,
@@ -1234,7 +1242,7 @@ suite and `tests/nested-compositor.py` run with the check; `the_overviews_cells_
 `placing_again_with_nothing_changed_does_nothing` (a commit, a state event, an overlay drawn anew and a
 resize each place it once), `an_idle_turn_places_and_configures_nothing`. The windows are synced
 (configured, given their outputs, the keyboard's focus set) once per turn, at its end, and otherwise only
-where the order needs it: before a window's first configure, and after a press before its button or touch
+where the order needs it: after a press before its button or touch
 reaches a client; input places the scene first, so that a touch in the dispatch of a commit that moved its
 window lands on it where it is now (`a_touch_right_after_a_resizing_commit_lands_on_the_new_geometry`). The
 configures and outputs are told again only when the state, the windows or the areas changed
