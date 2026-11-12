@@ -2,8 +2,9 @@
 //! no sudo and no ssh. A password is set in the Device view ([`crate::setup`]), and once there is one,
 //! remote login (ssh) can be turned on.
 //!
-//! The system side is the image's root helper, `thor-account`, which polkit lets the session's user run.
-//! The account is read while the Device view is open and after each change. Off the device there is no
+//! The system side is the image's root helper, `thor-account`, which polkit lets the session's user run,
+//! and the status it records (`/run/thor-account`), from which the account is read. It is read while the
+//! Device view is open and after each change. Off the device there is no
 //! helper, and all of it shows as unavailable.
 
 use crate::bottom::editor::{Editor, Editors, Purpose};

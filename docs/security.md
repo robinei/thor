@@ -75,8 +75,10 @@ with its account locked until a password is set: no sudo and no ssh until then. 
 (checked as PAM does, by `unix_chkpwd` as the user), and turns sshd on only once there is a password.
 Whether there is a password and whether sshd is on it also records in `/run/thor-account` (root's,
 readable by all, renamed over the old one): at boot (thor-account.service, before the user's sessions)
-and after each change it makes. Only root can write it (`/run` is root's), so no program of the user's
-can make ClamShell take the account for one with a password.
+and after each change it makes. ClamShell reads the account from it, so that reading needs no polkit
+(which refuses pkexec for a while when the console's login is replaced: ClamShell is a user service
+outside the login session), and only without it through pkexec, logged. Only root can write it (`/run`
+is root's), so no program of the user's can make ClamShell take the account for one with a password.
 
 So any program running as `thor` (a game, a script Steam runs) could set the first password, and with it
 gain sudo and ssh, if it ran while there was none. The first password is therefore Setup's first step,

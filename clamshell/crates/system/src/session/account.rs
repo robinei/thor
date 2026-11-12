@@ -1,7 +1,11 @@
 //! The account, managed through thor-system's root helper `/usr/lib/thor/thor-account`. It is run with
 //! pkexec, and polkit lets the active session's user run it without asking.
 //!
-//! - `status` reads whether the session's user has a password and whether remote login (sshd) is on.
+//! - The account is read from the status the helper records in `/run/thor-account` (at boot, and after
+//!   each change it makes): whether the session's user has a password and whether remote login (sshd) is
+//!   on. Reading it needs no polkit, which refuses pkexec for a while when the console's login is being
+//!   replaced, as ClamShell is a user service outside the login session. Without the file (its boot
+//!   service failed) that is logged and the helper's `status` is run instead.
 //! - `password` sets the password. It reads the current password first, if there is one, then the new
 //!   one, each on a line of its stdin.
 //! - `ssh on` and `ssh off` turn remote login on and off.
@@ -18,15 +22,28 @@ use crate::os::command;
 /// The helper.
 const HELPER: &str = "/usr/lib/thor/thor-account";
 
+/// The status the helper records (`thor-account record`), root's and readable by all.
+const STATUS_FILE: &str = "/run/thor-account";
+
 /// How long the helper may take. Setting a password hashes it, and turning remote login on starts sshd.
 const HELPER_LIMIT: Duration = Duration::from_secs(30);
 
-/// The account as the helper reads it: none without a helper, and why if it couldn't.
+/// The account as the helper recorded it, or as it reads it when it recorded nothing: none without a
+/// helper, and why if it couldn't.
 pub(crate) fn read() -> Account {
-    if !Path::new(HELPER).exists() {
+    read_from(Path::new(HELPER), Path::new(STATUS_FILE), || run(&["status"], None))
+}
+
+/// [`read`] with the helper at `helper`, its status at `file`, and `status` running it.
+fn read_from(helper: &Path, file: &Path, status: impl FnOnce() -> Result<String, String>) -> Account {
+    if !helper.exists() {
         return Account::NoHelper;
     }
-    match run(&["status"], None) {
+    match std::fs::read_to_string(file) {
+        Ok(out) => return parse(&out),
+        Err(e) => log::warn!("account: {} unreadable ({e}): reading it through pkexec", file.display()),
+    }
+    match status() {
         Ok(out) => parse(&out),
         Err(e) => {
             log::warn!("account: {e}");
@@ -83,6 +100,7 @@ fn capitalised(text: &str) -> String {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
 
@@ -92,5 +110,22 @@ mod tests {
         assert_eq!(parse("password none\nssh on\n"), Account::Read { password: false, ssh: true });
         assert_eq!(capitalised("wrong password"), "Wrong password");
         assert_eq!(capitalised(""), "");
+    }
+
+    /// The recorded status is read, the helper not run; without it, the helper is; without a helper,
+    /// neither.
+    #[test]
+    fn the_account_is_read_from_the_recorded_status_or_else_through_the_helper() {
+        let dir = tempfile::tempdir().unwrap();
+        let helper = dir.path().join("thor-account");
+        let file = dir.path().join("status");
+        let not_run = || -> Result<String, String> { panic!("the helper run") };
+        assert_eq!(read_from(&helper, &file, not_run), Account::NoHelper);
+        std::fs::write(&helper, "").unwrap();
+        std::fs::write(&file, "password set\nssh on\n").unwrap();
+        assert_eq!(read_from(&helper, &file, not_run), Account::Read { password: true, ssh: true });
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(read_from(&helper, &file, || Ok("password none\nssh off\n".into())), Account::Read { password: false, ssh: false });
+        assert_eq!(read_from(&helper, &file, || Err("Not authorized".into())), Account::Failed("Not authorized".into()));
     }
 }

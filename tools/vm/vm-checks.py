@@ -42,10 +42,15 @@ DATA = f"{CHECKS_DIR}/data/clamshell"
 BACKLIGHT = f"{CHECKS_DIR}/backlight/panel"
 DROP_IN = "$XDG_RUNTIME_DIR/systemd/user/clamshell.service.d/thor-checks.conf"
 # The account's password while the checks run (thor-system's thor-account: without one ClamShell holds
-# every launch), and the helper's status read as root, as pkexec runs it for the session.
+# every launch), the helper's status read as root, as pkexec runs it for the session, and its status
+# recorded again (in /run/thor-account, which ClamShell reads) after the checks change the account
+# themselves.
 CHECKS_PASSWORD = "thor-checks-1"
 ACCOUNT = "sudo env PKEXEC_UID=$(id -u) /usr/lib/thor/thor-account"
-# What ClamShell logged at its start in `setup` of not reading the account, if anything.
+RECORD = "sudo /usr/lib/thor/thor-account record"
+RECORDED = "cat /run/thor-account"
+# What ClamShell logged at its start in `setup` of not reading the account (the recorded status missing,
+# pkexec refused), if anything.
 AT_START = []
 # Whether ClamShell then read it again by itself.
 READ_AGAIN = False
@@ -469,6 +474,7 @@ echo '["desktop:foot"]' > {DATA}/dock.json
 # (Set up: not a first start, which would show Setup over the Library; and a password, as Setup sets.)
 echo '{{"done": true}}' > {DATA}/first-start.json
 {ACCOUNT} status | grep -qx 'password set' || echo 'thor:{CHECKS_PASSWORD}' | sudo chpasswd
+{RECORD}
 cat > {CONFIG}/library.json <<'EOF'
 {LIBRARY}EOF
 touch {CHECKS_DIR}/games/test.game {CHECKS_DIR}/games/zeta.game {" ".join(f"{CHECKS_DIR}/games/zulu{i:02}.game" for i in range(1, 15))}
@@ -491,11 +497,12 @@ systemctl --user restart clamshell
     if not until(lambda: sh("systemctl --user is-active clamshell").strip() == "active" and front() == "the Library", 15):
         sys.exit("ClamShell didn't start")
     time.sleep(1)
-    # ClamShell, a user service outside any login session, is polkit's "active local session" through
-    # logind's session for the user: when that isn't the console's (seen while the console's login was
-    # being replaced, ssh sessions open), pkexec is refused, and the account unread shows Setup and holds
-    # every launch until it is read again, which ClamShell does with growing waits up to a minute. Waited
-    # for here, so that the other checks can run, and said by session_units.
+    # ClamShell reads the account from thor-account's recorded status. Without it, it reads through
+    # pkexec, and ClamShell, a user service outside any login session, is polkit's "active local
+    # session" through logind's session for the user: when that isn't the console's (seen while the
+    # console's login was being replaced, ssh sessions open), pkexec is refused, and the account unread
+    # holds every launch until it is read again, which ClamShell does with growing waits up to a minute.
+    # Waited for here, so that the other checks can run, and said by session_units.
     global AT_START, READ_AGAIN
     lines = journal(since).splitlines()
     last = max((i for i, line in enumerate(lines) if "Starting ClamShell" in line), default=0)
@@ -1634,8 +1641,10 @@ class Checks:
 
     def _account(self):
         status = lambda: sh(f"{ACCOUNT} status").split()
-        sh("sudo usermod -p '!' thor")
+        recorded = lambda: sh(RECORDED).split()
+        sh(f"sudo usermod -p '!' thor && {RECORD}")
         self.check("account: locked, the helper reads no password", status()[:2] == ["password", "none"], " ".join(status()))
+        self.check("  and records it", recorded() == status(), f"{recorded()} {status()}")
         sh("systemctl --user restart clamshell")
         until(lambda: sh("systemctl --user is-active clamshell").strip() == "active", 15)
         time.sleep(2)
@@ -1648,6 +1657,7 @@ class Checks:
             control(line)
         self.check("  Setup's password set through pkexec and the helper", until(lambda: status()[:2] == ["password", "set"], 15),
                    " ".join(status()) + " " + journal(since)[-600:])
+        self.check("  and recorded by the helper", recorded()[:2] == ["password", "set"], " ".join(recorded()))
         typed_ok = sh(f"printf '%s\\0' {CHECKS_PASSWORD} | sudo runuser -u thor -- /usr/bin/unix_chkpwd thor nonull && echo ok").strip()
         self.check("  the account's password is the one typed", typed_ok == "ok", typed_ok)
         control("tap setup-next")
@@ -1669,9 +1679,11 @@ class Checks:
         until(lambda: subprocess.run(vm.ssh_args(["true"], quiet=True), capture_output=True).returncode == 0, 60, 2)
         self.check("  off from the Device view: sshd disabled", ssh_state()[:1] == ["disabled"],
                    " ".join(ssh_state()) + " " + journal(since)[-400:])
+        self.check("  and recorded off", recorded()[2:] == ["ssh", "off"], " ".join(recorded()))
         control("tap remote-login")
         self.check("  and on again: sshd enabled and running", until(lambda: ssh_state() == ["enabled", "active"], 15),
                    " ".join(ssh_state()) + " " + journal(since)[-400:])
+        self.check("  and recorded on", until(lambda: recorded()[2:] == ["ssh", "on"], 5), " ".join(recorded()))
 
         online = "/sys/devices/system/cpu/cpu1/online"
         sh("sudo udevadm trigger --action=change --subsystem-match=cpu --settle")
@@ -1712,15 +1724,19 @@ class Checks:
 
     def session_units(self):
         """The session as systemd sees it: the displays given to the user manager for its services, the
-        status line, and the compositor's own tapping on ClamShell's touchpad."""
+        status line, the compositor's own tapping on ClamShell's touchpad, and the account read from the
+        status thor-account recorded at boot."""
         environment = sh("systemctl --user show-environment")
         self.check("session: the user manager has the displays", "WAYLAND_DISPLAY=" in environment and "\nDISPLAY=" in "\n" + environment,
                    environment.strip()[-200:])
         status = sh("systemctl --user show -P StatusText clamshell").strip()
         self.check("  systemctl status says what runs", "running" in status and "windows" in status, repr(status))
         self.check("  the compositor taps and drags on ClamShell's touchpad", "ClamShell's touchpad taps and drags" in sh("journalctl --user -b -u clamshell -o cat --no-pager"))
-        self.check("  the account read (pkexec, thor-system's polkit rule), again if it failed at the start", not AT_START or READ_AGAIN,
-                   " ".join(AT_START)[-300:])
+        unit = sh("systemctl is-enabled thor-account; systemctl show -P Result thor-account").split()
+        mode = sh("stat -c '%U %a' /run/thor-account").split()
+        self.check("  the account's status recorded at boot (thor-account.service), root's, readable by all",
+                   unit == ["enabled", "success"] and mode == ["root", "644"], " ".join(unit + mode))
+        self.check("  ClamShell read it at its start, without pkexec", not AT_START, " ".join(AT_START)[-300:])
 
     def tray_program(self):
         """A program with a tray icon, started outside ClamShell (an app scope): an entry found by it, its
