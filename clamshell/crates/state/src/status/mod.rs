@@ -19,7 +19,7 @@ use time::{TimePage, TimeZones};
 const WARN_AT: [u8; 2] = [10, 5];
 
 /// The system's status as system threads read it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Status {
     /// Battery charge 0-100, if there is a battery.
     pub battery: Option<u8>,
@@ -30,8 +30,9 @@ pub struct Status {
     /// On battery, meaning the battery is discharging. False on the charger, whether or not the charge
     /// is held at a limit.
     pub discharging: bool,
-    /// Wi-Fi link quality 0-100 while connected, `None` when not.
-    pub wifi: Option<u8>,
+    /// The Wi-Fi network joined, as NetworkManager has it, `None` when not connected. The bar and the
+    /// Device view both show this one reading.
+    pub wifi: Option<crate::radios::wifi::Link>,
     /// Output volume 0-100, if known, and whether it is muted.
     pub volume: Option<u8>,
     pub muted: bool,

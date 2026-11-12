@@ -26,6 +26,14 @@ pub struct Network {
     pub connected: bool,
 }
 
+/// The network the Wi-Fi device is connected to: NetworkManager's device activated, with the SSID and
+/// signal strength (0-100) of its active access point.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Link {
+    pub ssid: String,
+    pub strength: u8,
+}
+
 /// Why joining failed, or Wi-Fi can't be used.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Problem {

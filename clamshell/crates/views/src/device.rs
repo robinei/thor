@@ -55,15 +55,14 @@ pub(super) fn app(f: &mut Frame, screen: Rect) {
     let row_h = (screen.h * ROW_H).min(rows.h / ROWS);
     let mut col = Column::new(rows);
 
-    // Wi-Fi: the joined network, by name once the Wi-Fi tab has read it.
+    // Wi-Fi: the joined network, from the reading the bar's icon shows too.
     let wifi = col.take(row_h);
-    let joined = s.radios().wifi().networks.iter().find(|n| n.connected).map(|n| n.ssid.as_str());
-    let value = match (joined, s.sys().status().wifi) {
-        (Some(ssid), _) => Fmt::<96>::of(format_args!("{ssid}")),
-        (None, Some(_)) => Fmt::of(format_args!("Connected")),
-        (None, None) => Fmt::of(format_args!("Not connected")),
+    let link = s.sys().status().wifi.as_ref();
+    let value = match link {
+        Some(link) => Fmt::<96>::of(format_args!("{}", link.ssid)),
+        None => Fmt::of(format_args!("Not connected")),
     };
-    let connected = s.sys().status().wifi.is_some();
+    let connected = link.is_some();
     f.start(Id::Device(DeviceId::Wifi));
     f.button(Id::Device(DeviceId::Wifi), wifi, Look::ROW, |f| widgets::value_row(f, wifi, size, "Wi-Fi", &value, connected));
 

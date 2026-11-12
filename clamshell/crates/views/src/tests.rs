@@ -82,7 +82,13 @@ fn demo() -> State {
     let mut state = State::new(Init { library: Some(clamshell_library::demo::library()), ..Init::default() });
     state.apply(Event::tick(1_700_000_000), &mut Vec::new());
     state.apply(
-        Event::Reading(Reading::Status(Status { battery: Some(50), volume: Some(50), brightness: Some(50), wifi: Some(50), ..Status::default() })),
+        Event::Reading(Reading::Status(Status {
+            battery: Some(50),
+            volume: Some(50),
+            brightness: Some(50),
+            wifi: Some(clamshell_state::radios::wifi::Link { ssid: "home".into(), strength: 50 }),
+            ..Status::default()
+        })),
         &mut Vec::new(),
     );
     state

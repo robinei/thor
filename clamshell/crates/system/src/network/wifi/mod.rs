@@ -16,7 +16,7 @@ use std::io;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use clamshell_state::radios::wifi::{self, Command, Network, Problem, Wifi};
+use clamshell_state::radios::wifi::{self, Command, Link, Network, Problem, Wifi};
 use clamshell_state::{Event, Reading};
 
 use crate::os::dbus::{self, Bus, Path, Props, Value, value};
@@ -161,31 +161,8 @@ impl Session {
         self.get(nm::PATH, nm::MANAGER, "WirelessEnabled")
     }
 
-    /// The first Wi-Fi device NetworkManager manages, or else the first Wi-Fi device, if any. A device it
-    /// leaves alone, such as an access point's radio, isn't used to join. One that vanishes between the
-    /// list and its properties (a virtual one, as Waydroid's) is passed over.
     fn wifi_device(&mut self) -> dbus::Result<Option<Path<'static>>> {
-        let (devices,): (Vec<Path<'static>>,) = self.call(nm::PATH, nm::MANAGER, "GetDevices", ())?;
-        let mut unmanaged = None;
-        for path in devices {
-            let facts = self.get::<u32>(&path, nm::DEVICE, "DeviceType").and_then(|kind| Ok((kind, self.get::<u32>(&path, nm::DEVICE, "State")?)));
-            let (kind, state) = match facts {
-                Ok(facts) => facts,
-                Err(e) if vanished(&e) => {
-                    log::debug!("wifi: device {path}: {e}");
-                    continue;
-                }
-                Err(e) => return Err(e),
-            };
-            if kind != DeviceType::Wifi as u32 {
-                continue;
-            }
-            if state != DeviceState::Unmanaged as u32 {
-                return Ok(Some(path));
-            }
-            unmanaged.get_or_insert(path);
-        }
-        Ok(unmanaged)
+        wifi_device(&mut self.bus)
     }
 
     fn access_points(&mut self, device: &Path<'static>) -> dbus::Result<Vec<Ap>> {
@@ -193,25 +170,10 @@ impl Session {
         let mut aps = Vec::with_capacity(paths.len());
         for path in paths {
             // An access point can vanish between the list and its properties.
-            let props = match self.bus.get_all(SERVICE, &path, nm::ACCESS_POINT) {
-                Ok(props) => props,
-                Err(e) => {
-                    log::debug!("wifi: access point {path}: {e}");
-                    continue;
-                }
-            };
-            let p = Props(&props);
-            let Some(ssid) = p.bytes("Ssid") else {
-                continue;
-            };
-            let number = |key: &str| props.get(key).and_then(|v| v.0.as_u64()).unwrap_or(0);
-            aps.push(Ap {
-                ssid: String::from_utf8_lossy(&ssid).into_owned(),
-                strength: u8::try_from(number("Strength")).unwrap_or(0),
-                flags: u32::try_from(number("Flags")).unwrap_or(0),
-                security: u32::try_from(number("WpaFlags") | number("RsnFlags")).unwrap_or(0),
-                path,
-            });
+            match access_point(&mut self.bus, path) {
+                Ok(ap) => aps.extend(ap),
+                Err(e) => log::debug!("wifi: access point: {e}"),
+            }
         }
         Ok(aps)
     }
@@ -242,10 +204,111 @@ impl Session {
     }
 }
 
+/// The first Wi-Fi device NetworkManager manages, or else the first Wi-Fi device, if any. A device it
+/// leaves alone, such as an access point's radio, isn't used to join. One that vanishes between the list
+/// and its properties (a virtual one, as Waydroid's) is passed over.
+fn wifi_device(bus: &mut Bus) -> dbus::Result<Option<Path<'static>>> {
+    let (devices,): (Vec<Path<'static>>,) = bus.call(SERVICE, nm::PATH, nm::MANAGER, "GetDevices", ())?;
+    let mut unmanaged = None;
+    for path in devices {
+        let facts = bus.get::<u32>(SERVICE, &path, nm::DEVICE, "DeviceType").and_then(|kind| Ok((kind, bus.get::<u32>(SERVICE, &path, nm::DEVICE, "State")?)));
+        let (kind, state) = match facts {
+            Ok(facts) => facts,
+            Err(e) if vanished(&e) => {
+                log::debug!("wifi: device {path}: {e}");
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        if kind != DeviceType::Wifi as u32 {
+            continue;
+        }
+        if state != DeviceState::Unmanaged as u32 {
+            return Ok(Some(path));
+        }
+        unmanaged.get_or_insert(path);
+    }
+    Ok(unmanaged)
+}
+
+/// An access point's properties, or `None` for one without an SSID.
+fn access_point(bus: &mut Bus, path: Path<'static>) -> dbus::Result<Option<Ap>> {
+    let props = bus.get_all(SERVICE, &path, nm::ACCESS_POINT)?;
+    let p = Props(&props);
+    let Some(ssid) = p.bytes("Ssid") else {
+        return Ok(None);
+    };
+    let number = |key: &str| props.get(key).and_then(|v| v.0.as_u64()).unwrap_or(0);
+    Ok(Some(Ap {
+        ssid: String::from_utf8_lossy(&ssid).into_owned(),
+        strength: u8::try_from(number("Strength")).unwrap_or(0),
+        flags: u32::try_from(number("Flags")).unwrap_or(0),
+        security: u32::try_from(number("WpaFlags") | number("RsnFlags")).unwrap_or(0),
+        path,
+    }))
+}
+
+/// The access point `device` is connected through, from NetworkManager's state: the device activated,
+/// and its active access point read by itself. That one can be missing from the device's list of access
+/// points, which comes from its scans, so the list isn't asked.
+fn joined(bus: &mut Bus, device: &Path<'static>) -> dbus::Result<Option<Ap>> {
+    let state = bus.get::<u32>(SERVICE, device, nm::DEVICE, "State")?;
+    if state != DeviceState::Activated as u32 {
+        return Ok(None);
+    }
+    let path = bus.get::<Path<'static>>(SERVICE, device, nm::WIRELESS, "ActiveAccessPoint")?;
+    let Some(path) = active_access_point(state, path) else {
+        log::warn!("wifi: {device} is activated without an access point");
+        return Ok(None);
+    };
+    match access_point(bus, path.clone()) {
+        Ok(ap) => Ok(ap),
+        Err(e) if vanished(&e) => {
+            log::warn!("wifi: the access point joined, {path}: {e}");
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// The access point a device in `state` is connected through, given its ActiveAccessPoint: only an
+/// activated device is connected, and "/" is none.
+fn active_access_point(state: u32, path: Path<'static>) -> Option<Path<'static>> {
+    (state == DeviceState::Activated as u32 && &*path != "/").then_some(path)
+}
+
+/// The network the Wi-Fi device is connected to, for the bar's status (see [`joined`]).
+pub(crate) fn link(bus: &mut Bus) -> dbus::Result<Option<Link>> {
+    let Some(device) = wifi_device(bus)? else {
+        return Ok(None);
+    };
+    Ok(joined(bus, &device)?.map(|ap| Link { ssid: ap.ssid, strength: ap.strength }))
+}
+
 /// Whether `e` is about one of NetworkManager's objects, such as one gone since it was listed, rather
 /// than NetworkManager or the bus being gone.
 fn vanished(e: &crate::os::dbus::Error) -> bool {
     !e.is_bus_failure() && !e.is_absent()
+}
+
+/// The networks to show, one per SSID (see [`wifi::sort`]), from the access points listed and the one
+/// joined if any. The network joined is that access point alone, connected with its strength; the
+/// listed access points with its SSID are left out, so neither their absence nor their strength changes
+/// it.
+fn networks(aps: Vec<Ap>, joined: Option<Ap>, known: &[(Path<'static>, String)]) -> Vec<Network> {
+    let joined_ssid = joined.as_ref().map(|ap| ap.ssid.clone());
+    let network = |ap: Ap, connected: bool| Network {
+        saved: known.iter().any(|(_, ssid)| *ssid == ap.ssid),
+        connected,
+        secure: ap.secure(),
+        enterprise: ap.enterprise(),
+        strength: ap.strength,
+        ssid: ap.ssid,
+    };
+    let mut networks: Vec<Network> =
+        aps.into_iter().filter(|ap| joined_ssid.as_ref() != Some(&ap.ssid)).map(|ap| network(ap, false)).chain(joined.map(|ap| network(ap, true))).collect();
+    wifi::sort(&mut networks);
+    networks
 }
 
 /// An access point as NetworkManager has it.
@@ -280,25 +343,13 @@ impl<S: Sink> WifiThread<S> {
             let st = &self.state;
             return Ok(Wifi { present: false, on: enabled, error: st.error.clone(), ..Wifi::default() });
         };
-        let state = s.get::<u32>(device, nm::DEVICE, "State")?;
-        let active_ap = s.get::<Path<'static>>(device, nm::WIRELESS, "ActiveAccessPoint")?;
+        let joined = joined(&mut s.bus, device)?;
         let known = s.saved()?;
         let aps = s.access_points(device)?;
-        let active_ssid = aps.iter().find(|ap| ap.path == active_ap && state == DeviceState::Activated as u32).map(|ap| ap.ssid.clone());
+        let active_ssid = joined.as_ref().map(|ap| ap.ssid.clone());
+        let networks = networks(aps, joined, &known);
         self.follow_attempt(s, active_ssid.as_deref())?;
         let st = &self.state;
-        let mut networks = aps
-            .into_iter()
-            .map(|ap| Network {
-                saved: known.iter().any(|(_, ssid)| *ssid == ap.ssid),
-                connected: active_ssid.as_deref() == Some(&ap.ssid),
-                secure: ap.secure(),
-                enterprise: ap.enterprise(),
-                strength: ap.strength,
-                ssid: ap.ssid,
-            })
-            .collect();
-        wifi::sort(&mut networks);
         Ok(Wifi { present: true, on: enabled, networks, busy: st.attempt.as_ref().map(|a| a.ssid.clone()), error: st.error.clone() })
     }
 
@@ -518,6 +569,41 @@ mod tests {
         Ap { path: Path::from("/ap/1"), ssid: "x".into(), strength: 50, flags, security }
     }
 
+    fn listed(path: &str, ssid: &str, strength: u8) -> Ap {
+        Ap { path: Path::from(path.to_owned()), ssid: ssid.into(), strength, flags: AP_PRIVACY, security: KEY_MGMT_PSK }
+    }
+
+    fn row(networks: &[Network], ssid: &str) -> Option<(u8, bool, bool)> {
+        networks.iter().find(|n| n.ssid == ssid).map(|n| (n.strength, n.saved, n.connected))
+    }
+
+    /// As on the Thor: NetworkManager's device is on an access point its list of scanned ones leaves out,
+    /// while other access points of the same network are listed stronger. The network shows connected,
+    /// once, with the strength of the access point joined.
+    #[test]
+    fn the_access_point_joined_counts_though_not_listed() {
+        let known = [(Path::from("/settings/1"), "home".to_owned())];
+        let aps = vec![listed("/ap/1", "home", 99), listed("/ap/2", "home", 97), listed("/ap/3", "home", 95), listed("/ap/4", "cafe", 55)];
+        let networks = networks(aps, Some(listed("/ap/43", "home", 67)), &known);
+        assert_eq!(networks.iter().filter(|n| n.ssid == "home").count(), 1, "one row per network");
+        assert_eq!(row(&networks, "home"), Some((67, true, true)), "the strength of the access point joined");
+        assert_eq!(networks[0].ssid, "home", "the connected network first");
+        assert_eq!(row(&networks, "cafe"), Some((55, false, false)));
+    }
+
+    /// Being connected is NetworkManager's device activated, not a saved network's access point in range.
+    #[test]
+    fn only_an_activated_device_is_connected() {
+        let path = || Path::from("/ap/43");
+        assert_eq!(active_access_point(DeviceState::Activated as u32, path()), Some(path()));
+        assert_eq!(active_access_point(DeviceState::Activated as u32, Path::from("/")), None, "no access point");
+        assert_eq!(active_access_point(50, path()), None, "still configuring");
+        assert_eq!(active_access_point(30, path()), None, "disconnected");
+        let known = [(Path::from("/settings/1"), "home".to_owned())];
+        let networks = networks(vec![listed("/ap/43", "home", 67)], None, &known);
+        assert_eq!(row(&networks, "home"), Some((67, true, false)), "saved and listed, not connected");
+    }
+
     /// An object gone since it was listed is passed over; NetworkManager or the bus gone ends the session.
     #[test]
     fn a_vanished_object_is_passed_over() {
@@ -559,7 +645,8 @@ mod live {
     use super::*;
 
     /// With NetworkManager running, as on a desktop, its Wi-Fi view reads without error. Nothing is
-    /// changed. Run it by hand with `--ignored --nocapture`.
+    /// changed. The bar's link names the network the tab shows connected. Run it by hand with `--ignored
+    /// --nocapture`.
     #[test]
     #[ignore = "needs NetworkManager"]
     #[allow(clippy::unwrap_used)]
@@ -571,5 +658,8 @@ mod live {
         let wifi = thread.read(&mut s, device.as_ref()).unwrap();
         println!("{wifi:#?}");
         assert_eq!(wifi.present, device.is_some());
+        let link = link(&mut s.bus).unwrap();
+        println!("{link:?}");
+        assert_eq!(link.as_ref().map(|l| l.ssid.as_str()), wifi.networks.iter().find(|n| n.connected).map(|n| n.ssid.as_str()), "the bar and the tab agree");
     }
 }

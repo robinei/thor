@@ -934,7 +934,14 @@ pub fn shots(now: u64) -> Result<Vec<Group>, ParseError> {
                 Bottom,
                 vec![
                     tab(Tab::Volume),
-                    Reading::Status(Status { volume: Some(64), brightness: Some(70), battery: Some(76), wifi: Some(80), ..Status::default() }).into(),
+                    Reading::Status(Status {
+                        volume: Some(64),
+                        brightness: Some(70),
+                        battery: Some(76),
+                        wifi: Some(clamshell_state::radios::wifi::Link { ssid: "home".into(), strength: 80 }),
+                        ..Status::default()
+                    })
+                    .into(),
                     Reading::Audio(demo::audio()).into(),
                 ],
             )],
@@ -1042,7 +1049,7 @@ impl<F: FnMut(&State, &[Event], &str, Screen) -> Result<Vec<Event>, Error>> Visi
 /// The events that set a group up before its own: the clock, the UI's start (as when it comes up), the
 /// bar's status and the demo's time zone, so the clock reads the same whatever zone the machine is in.
 fn setup(now: u64) -> [Event; 4] {
-    [Event::tick(now), Event::Start, Event::Reading(Reading::Status(demo::STATUS)), Event::Reading(Reading::Time(demo::time_zones()))]
+    [Event::tick(now), Event::Start, Event::Reading(Reading::Status(demo::status())), Event::Reading(Reading::Time(demo::time_zones()))]
 }
 
 /// Brings `state` to each of the group's shots in turn and shows `visit` each event applied and each

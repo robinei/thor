@@ -15,11 +15,11 @@ curve-edit-slider.png 452572d260cd91ca
 curve-edit.png 476b552ec0050fe8
 curves-reset.png d8a9a595cd4ba6de
 curves.png 0aba257eb67571fa
-device-controllers.png 62fdd4def1fee553
+device-controllers.png e0ba06860c8542db
 device-password.png 7840da1968cee87a
-device-sticks.png dad79e33b9c10294
-device-unavailable.png 16390380417095b2
-device.png a20edc3a67a63a65
+device-sticks.png 328fbb2c0800e6cc
+device-unavailable.png 708ed502dbf2c21a
+device.png 9e15b89dab0115ad
 dock-menu.png d12a3c352e0ce346
 help-end.png b31fe10b176fb303
 help.png 709ce1cb56365c0f

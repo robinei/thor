@@ -973,6 +973,17 @@ Wi-Fi and Bluetooth readings replace the state whole; the system is the authorit
   join (a reading sent before the command still has that one): `a_join_stays_busy_until_a_reading_
   answers_it`. The login needed stays until the next attempt, the system's own error or that network
   connected: `a_login_needed_stays_until_the_next_attempt`.
+- Wi-Fi connected (system/network/wifi): connected is NetworkManager's device Activated, never an access
+  point's place in the scanned list. The network joined is the device's ActiveAccessPoint read by itself,
+  its SSID and strength; it can be missing from the device's list. Not Activated, or no active access
+  point ("/") → not connected, even with a saved network's access point listed:
+  system `only_an_activated_device_is_connected`. In the tab's list the joined network is one row, that
+  access point alone with its strength, the listed ones with its SSID left out: system
+  `the_access_point_joined_counts_though_not_listed`. The bar's icon and the Device view's Wi-Fi row show
+  one reading, the status's `wifi` link (SSID and strength), read the same way by the status thread every
+  few seconds while the screens are on and sent when it changes, a change of strength or network
+  included; the tab reads it the same way, so they agree: the ignored system `reads_networkmanager`, by
+  hand on a machine with NetworkManager, and on the device.
 - Bluetooth: a tap connects (pairing) or disconnects; a long press forgets; discovery runs while the
   tab is open. Test: `taps_connect_or_disconnect_and_a_long_press_forgets`. A connect's busy mark is
   kept over readings as a join's is: `a_connection_stays_busy_until_a_reading_answers_it`.

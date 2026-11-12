@@ -227,7 +227,12 @@ fn warm_frames_do_not_allocate() {
         (
             "wifi",
             vec![
-                Event::Reading(Reading::Status(Status { volume: Some(40), brightness: Some(70), wifi: Some(60), ..Default::default() })),
+                Event::Reading(Reading::Status(Status {
+                    volume: Some(40),
+                    brightness: Some(70),
+                    wifi: Some(wifi::Link { ssid: "home".into(), strength: 60 }),
+                    ..Default::default()
+                })),
                 tap(Id::Tab(Tab::Wifi)),
                 wifi_reading(),
             ],
@@ -634,7 +639,12 @@ fn warm_input_does_not_allocate() {
     // More networks than fit, so the list scrolls and a swipe drags it.
     let networks = (0..30).map(|i| wifi::Network { ssid: format!("net {i}"), ..Default::default() }).collect();
     core.handle(Event::Reading(Reading::Wifi(wifi::Wifi { present: true, on: true, networks, busy: None, error: None })));
-    core.handle(Event::Reading(Reading::Status(Status { volume: Some(40), brightness: Some(70), wifi: Some(60), ..Default::default() })));
+    core.handle(Event::Reading(Reading::Status(Status {
+        volume: Some(40),
+        brightness: Some(70),
+        wifi: Some(wifi::Link { ssid: "home".into(), strength: 60 }),
+        ..Default::default()
+    })));
     core.handle(tap(Id::Tab(Tab::Wifi)));
     let mut frames = clamshell_ui::PadFrames::new(crate::VIEWS, top_size, bottom_size);
     let layers = [

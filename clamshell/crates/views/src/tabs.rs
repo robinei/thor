@@ -69,7 +69,7 @@ pub(super) fn view(tab: Tab) -> TabView {
         Tab::Touchpad => TabView { fades: false, ..tab_view(touchpad::draw, |_| plain(Tab::Touchpad, Icon::Touchpad)) },
         Tab::Sysinfo => tab_view(sysinfo::draw, |_| plain(Tab::Sysinfo, Icon::Sysinfo)),
         Tab::Wifi => tab_view(wifi::draw, |s| {
-            let quality = s.sys().status().wifi;
+            let quality = s.sys().status().wifi.as_ref().map(|link| link.strength);
             Button { id: Id::Tab(Tab::Wifi), face: Face::Icon(icons::wifi(quality)), tone: reading(quality.is_some()) }
         }),
         // An empty, dim battery when there is none, and the accent colour when low.
