@@ -1537,7 +1537,13 @@ fn run(seed: u64, events: usize) -> Result<(), String> {
         };
         effects.clear();
         sent.freezer_restarted = matches!(event, Event::Restarted(crate::Thread::Freezer));
+        let was_closing = matches!(s.power_stage(), crate::power::PowerStage::Closing { .. });
         s.apply(event, &mut effects);
+        // Restart or Shut down confirmed quits every program, as the dock's Quit does, through events of
+        // its own that this loop doesn't see: each may end its entry again.
+        if !was_closing && matches!(s.power_stage(), crate::power::PowerStage::Closing { .. }) {
+            sent.ended.clear();
+        }
         world.follow(&effects);
         // Settle reaches a fixed point: settling and syncing again changes nothing and sends nothing
         // (see [`settled_every`]).
