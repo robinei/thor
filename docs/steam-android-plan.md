@@ -496,7 +496,7 @@ The other way, considered: write `<hook> %command%` into each game's `LaunchOpti
   - Fast: TSO off, half barriers off, x87 reduced, multiblock.
   - Safe: TSO, vector and memcpy TSO on, x87 full precision, multiblock off.
 - They are applied as `FEX_*` variables, Kettle's way. Where those aren't read (Armada's comment), the hook writes a `FEX_APP_CONFIG` file under `~/.cache`, Armada's way, which pressure-vessel shares.
-- Thunks: dropped. They matter only to the system FEX, which runs x86 Linux games on an x86 root filesystem we don't ship.
+- Thunks: dropped. They matter only to the FEX of Valve's FEX-Emu tool (x86 Proton and x86 Linux games in an x86 guest tree, `fex-guest`, 2.5), which turns them on only when Steam's `STEAM_COMPAT_FEX_CONFIG` asks.
 
 **Turnip per game.**
 - (a) Armada's set: Stable, Devel, WinNative, plus drivers the user drops into their home.
@@ -506,7 +506,7 @@ The other way, considered: write `<hook> %command%` into each game's `LaunchOpti
 - It applies to every Vulkan program ClamShell launches (emulators too), not only Proton games. That is why it is a general setting.
 - Notes:
   - Proton ARM64 games use the native aarch64 loader, so the native driver applies (Kettle's PKGBUILD says so).
-  - x86 Linux games under the system FEX would load an x86 Turnip, which we don't ship.
+  - Games run through Valve's FEX-Emu tool (x86 Proton, x86 Linux games) load the x86 Turnip of the guest tree, `fex-guest`'s, built from `turnip-devel`'s commit. Both choices give it: Newest's `VK_DRIVER_FILES` path has an x86 manifest at the same path inside the tree.
   - vkd3d-proton's pipeline cache is thrown away when the driver changes. The hook can give each driver its own `VKD3D_SHADER_CACHE_PATH` under `STEAM_COMPAT_SHADER_PATH`, Armada's way, if the device shows stutter from it.
 
 **Frame generation.**
@@ -742,11 +742,13 @@ x86 emulation is not dimmed for native programs. ClamShell can't know whether an
 | Package (our repo) | Built from | Installs | Updated |
 |---|---|---|---|
 | `turnip-devel` | `packages/turnip-devel/PKGBUILD`: Mesa main `bebbaf4961a9` (2026-10-30), cross-built by `tools/repo/build.sh`. Only Turnip for MSM, Wayland/X11 WSI; LLVM, Gallium/OpenGL, other Vulkan drivers, optional layers/tools disabled. Shader caching uses zstd; zlib is retained for Turnip's command-stream dumps, and upstream drirc workarounds are retained. Its check inspects the built AArch64 ELF for LLVM/Clang/Gallium dependencies. | `/usr/lib/turnip-devel/` with its ICD JSON outside the loader's search path, so no program sees two GPUs; 13.1 MiB installed, 2.4 MiB compressed (measured AArch64 build) | We bump the commit when Mesa main has a Turnip fix worth having; pacman -Syu |
+| `fex-guest` | The same PKGBUILD and Mesa commit as `turnip-devel` (a split package, so the two never drift), for x86_64 and i686, built against an x86 sysroot of Arch's packages from archive.archlinux.org of 2025-07-25 (`tools/repo/sysroot-guest.sh`: the glibc 2.41 and GCC 15.1 of Valve's deps package below). Turnip, freedreno and Zink through glvnd's EGL and GLX, GBM; no LLVM. Its check loads every library with the deps package's own ld.so (x86_64 and i386) and fails on a missing library, a symbol version the deps lack, or a file both have. | Valve's FEX-Emu tool's guest tree, `/usr/share/guestos/fex-mesa`: our x86 Mesa and `graphics_provider.json`; 70 MiB installed, 16 MiB compressed. Around it, Valve's `deckard-mesa-linux-deps-x86_64` 20260820-4 (glibc, libdrm, X11, Wayland, glvnd, LLVM, ...), not ours to redistribute: `fex-guest-setup` (thor-system) downloads it from Valve's SteamOS repository, checked against the pin (Valve's database is unsigned: the pin in our signed package is the trust), and unpacks it around our files, 830 MiB | Mesa with `turnip-devel`; the deps' pin by us, then steam-setup sets the new version up at Steam's next start |
 | `kettle-framegen` (or `lsfg-vk`) | Upstream at a pinned commit (C, glslang). lsfg-vk: CMake; the DLL is the user's. | The implicit layer's library and manifest under `/usr/share/vulkan/implicit_layer.d`, enabled only by its variable | Bumped by us |
 | `proton-cachyos-arm64` | The CachyOS release asset `proton-cachyos-<ver>-arm64.tar.xz`, checked against its `.sha512sum` (Armada's `packages/proton-cachyos/build.sh`) | `/usr/share/steam/compatibilitytools.d/proton-cachyos-arm64/`, under a fixed internal name so that games set to it survive updates (Armada's `set-tool-name.py`); about 1 GB unpacked | Bumped by us |
 | `optiscaler-arm64ec` | Kettle's recipe (llvm-mingw); picture.md phase 2 | Where Proton-CachyOS looks for OptiScaler | Bumped by us |
 
-- The `thor` metapackage depends on `turnip-devel` and the frame generation layer, which are small.
+- The `thor` metapackage depends on `turnip-devel`, `fex-guest` and the frame generation layer.
+- The guest tree is plain files: pacman owns `fex-guest`'s; `fex-guest-setup` (run as root by `pkexec` from `steam-setup`, which polkit allows the active local session with no arguments and no password) downloads the pinned deps package (resumed after a cut), checks its SHA-256, unpacks its tree around ours, removes every file in the tree that is neither pacman's nor the pinned version's (an older version's, or files unpacked there by hand), and writes its stamp in `/var/lib/thor/fex-guest` last. `--check` compares the stamp with the pin; `--remove` (a pacman hook, before `fex-guest` is removed) leaves only pacman's files. `steam` opens its setup terminal when `steam-setup --check` fails, for the client or the guest; Steam starts after it also when only the guest failed (tried again at the next start). `thor-selftest` reports the check.
 - `proton-cachyos-arm64` stays optional until the device shows a game that needs it, or OptiScaler works. Its size on an SD card is the reason.
 - Arch Linux ARM supplies the system Mesa (`vulkan-freedreno`).
 - Read Armada's `patch-proton-cachyos-dxvk-probe.py` before packaging, to learn what it works around on ARM.

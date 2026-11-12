@@ -232,6 +232,11 @@ tile, the cap's, the Vulkan driver's and the Env tile are dimmed, as for an app 
 launcher's own entry is where they are set. Steam's games get theirs from Steam's launch hook. Single FEX options
 (`FEX_SMCCHECKS=full`, ...) go in the Env tile.
 
+Valve's FEX-Emu tool (x86 Proton and x86 Linux games, in the guest tree of `fex-guest`) writes a
+`FEX_APP_CONFIG` of its own only when none is set: Valve's per-game defaults (`STEAM_FEX_TSOENABLED` and
+`STEAM_FEX_MULTIBLOCK` from the app's info) and a `STEAM_COMPAT_FEX_CONFIG` override. Fast or Safe
+replaces all of that; Proton's own sets nothing, so Valve's defaults apply.
+
 ### Vulkan driver
 
 The Vulkan driver tile selects Mesa system or Mesa newest at the next start, globally, per runner or
@@ -245,6 +250,10 @@ missing, but stays configurable. Package readings never change the saved choice.
 again: if Newest has disappeared, it logs the fallback and uses the loader's defaults. Android apps
 handed to Waydroid do not get the launch environment; the tile says "no effect" there. Whether the
 private driver path reaches Proton ARM64 through pressure-vessel remains a device check.
+
+Games under Valve's FEX-Emu tool are x86 programs and load the guest tree's x86 Turnip (`fex-guest`,
+built from `turnip-devel`'s commit), whichever is chosen: the tree has an x86 manifest at Newest's
+`VK_DRIVER_FILES` path, naming the driver by its file name so that x86_64 and i386 each load their own.
 
 ## Actions
 
