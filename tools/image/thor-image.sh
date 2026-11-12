@@ -109,7 +109,8 @@ mkdir -p "$ROOT"; mount "${DEVICE}p2" "$ROOT"
 say "the FAT partition: the loader and our command line"
 mkdir -p "$WORK/boot"; mount "${DEVICE}p1" "$WORK/boot"
 mkdir -p "$WORK/boot/EFI/BOOT" "$WORK/boot/loader/entries"
-printf 'default thor.conf\ntimeout 3\n' > "$WORK/boot/loader/loader.conf"
+# (timeout 0: systemd-boot's menu only while a key is held at power-on.)
+printf 'default thor.conf\ntimeout 0\n' > "$WORK/boot/loader/loader.conf"
 if [ "$TARGET" = thor ]; then
     # /KERNEL starts as ROCKNIX's (its addresses and page size are what the ABL wants); thor-boot puts our
     # kernel, initramfs and command line into it, and the files systemd-boot loads beside it. No \dtbs:

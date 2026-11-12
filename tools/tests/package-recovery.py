@@ -322,6 +322,19 @@ for last; do :; done; echo "mv ${{last#{m.root}/run/thor-esp/}}" >> {m.root}/eve
                 self.assertEqual(self.entry(m, 'thor.conf')['options'], expected)
                 self.assertEqual(bootimg.read(m.root / 'run/thor-esp/KERNEL')['cmdline'], expected)
 
+    def test_the_loaders_menu_timeout_becomes_0_and_its_other_lines_stay(self):
+        m = self.machine()
+        loader = m.file('run/thor-esp/loader/loader.conf', 'default thor.conf\ntimeout 3\nconsole-mode keep\n')
+        result = self.run_boot(m)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(loader.read_text(), 'default thor.conf\nconsole-mode keep\ntimeout 0\n')
+        # (Already 0: not written again.)
+        (m.root / 'events').unlink()
+        result = self.run_boot(m)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn('mv loader/loader.conf', (m.root / 'events').read_text().splitlines())
+        self.assertEqual(loader.read_text(), 'default thor.conf\nconsole-mode keep\ntimeout 0\n')
+
     def test_a_second_run_waits_for_the_first(self):
         m = self.machine()
         source = (REPO / 'packages/thor-system/root/usr/bin/thor-boot').read_text()

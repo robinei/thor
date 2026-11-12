@@ -23,7 +23,9 @@ Android kept. Written 2026-10-14, before having the device; everything here is u
   menu lists Emergency mode, Recovery mode, Restart bootloader, START, Power off and Switch Boot mode,
   which toggles between Android and UEFI, with no unlocking needed (the bootloader came unlocked). So the
   stock UEFI way is day one's first: AYN's U-Boot boots our card's `BOOTAA64.EFI`, systemd-boot with
-  the entry's `devicetree` line, and no ABL is flashed.
+  the entry's `devicetree` line, and no ABL is flashed. `loader.conf` has `timeout 0` (the image's, and
+  thor-boot sets it on cards made before): systemd-boot's menu, with the previous kernel, only while a key
+  is held at power-on, which needs a USB keyboard unless the device's own keys reach it.
 - **Else OpenABL** (github.com/OpenHandheldCollective/OpenABL, v1.2 of 2026-10-24; where ROCKNIX's `next`,
   Armada and the community are moving; downloaded: `~/.cache/thor-vm/openabl/v1.2/abl_signed-SM8550.elf`,
   sha256 `2a2808d12f2d494ddd2c39093bbffa90bc43402050be1a87baf6a4c37c830163`, which the release's
@@ -46,7 +48,7 @@ Android kept. Written 2026-10-14, before having the device; everything here is u
   images (`\KERNEL`, `\boot\Image`, ...), so from the release after 1.2 our BLS entry is the only way
   OpenABL boots us (`/KERNEL` stays for ROCKNIX's ABL); 71c0040 moves its settings from UEFI variables to
   the last 4 KiB of `misc` (the Device model carried over); 9da0c8a honours `loader.conf`'s `timeout`
-  (ours, 3: Boot entries shown with a countdown, the previous kernel's among them) and
+  (ours is 0: what OpenABL then shows, and how its Boot entries are reached, is unchecked) and
   `LoaderEntryOneShot`; 7bc320c stops a Linux boot with no Device model set when the drives hold `.dtb`
   files (ours don't). Read against 1.2's and main's sources (2026-11-11), our card needs nothing changed
   for it: the entries' keys (`title`, `linux`, `initrd`, `devicetree`, `options`), their `/` paths (taken
@@ -887,7 +889,8 @@ From the review of 2026-10-21 (what Armada, ROCKNIX, Thorch and Kettle do, taken
       ("thor-boot: done"), the old release's modules are still there until the next boot
       (`/usr/lib/modules`), and still there after it while its slot is the second entry
       (`thor-prev.conf`, "…, previous kernel"; thor-old-modules keeps `/var/lib/thor/boot-releases`).
-      Then the boot menu: whether the device's keys move in systemd-boot's menu, and the previous
+      Then the boot menu (`timeout 0`: a key held at power-on): whether the device's keys bring up and
+      move in systemd-boot's menu, and the previous
       kernel boots from it with its modules (a deliberately broken kernel). And the FAT partition's
       room (`df -h` of it with KERNEL, KERNEL.new, both slots and the initramfs).
 

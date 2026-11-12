@@ -3,7 +3,7 @@
 # partition, both ways the card boots: as one selected slot for systemd-boot (which it updates too: the kernel,
 # Thor's device tree and initramfs; the loader entry's options line is the command line), and in
 # /KERNEL for the ABL, repacked (checked before it replaces the old one). It adds the options every
-# Thor boots with to the entry's. The slot left stays as a second
+# Thor boots with to the entry's, and sets the loader's menu timeout to 0. The slot left stays as a second
 # entry, the previous kernel, with its modules (thor-modules), for a kernel that boots and then fails:
 # systemd-boot's menu and OpenABL's Boot entries offer it (ROCKNIX's ABL boots only /KERNEL, the newest).
 # Run as root. pacman runs it after
@@ -135,4 +135,12 @@ fi
 mkdir -p /var/lib/thor
 printf '%s\n' $releases > /var/lib/thor/boot-releases.new
 mv /var/lib/thor/boot-releases.new /var/lib/thor/boot-releases
+# systemd-boot's menu only while a key is held at power-on: timeout 0, replacing the loader's timeout
+# line (cards made before had 3).
+loader=$mnt/loader/loader.conf
+if [ -e "$loader" ] && [ "$(awk '$1 == "timeout"' "$loader")" != "timeout 0" ]; then
+    { awk '$1 != "timeout"' "$loader"; echo "timeout 0"; } > "$loader.new"
+    mv "$loader.new" "$loader"
+    sync -f "$mnt"
+fi
 echo "thor-boot: done (slot $next; command line: $cmdline)"
