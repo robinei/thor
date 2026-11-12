@@ -8,11 +8,11 @@
 # the device after a ROCKNIX release).
 pkgname=thor
 pkgver=1
-pkgrel=4
+pkgrel=5
 pkgdesc="The AYN Thor's system: kernel, session, ClamShell and the rest (a metapackage)"
 arch=(aarch64)
 url=https://github.com/robinei/thor
 license=('MIT OR Apache-2.0')
 depends=(linux-thor thor-ucm thor-sensors vulkan-freedreno turnip-devel thor-system thor-session clamshell thor-keyring archlinuxarm-keyring
-         alsa-ucm-conf wireless-regdb evtest alsa-utils pacman-contrib base-devel squashfs-tools git)
+         alsa-ucm-conf wireless-regdb evtest alsa-utils pacman-contrib base-devel squashfs-tools git rsync)
 optdepends=('thor-firmware: the Thor'"'"'s firmware (from ROCKNIX'"'"'s release; built where it is installed, never published)')
