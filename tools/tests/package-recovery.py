@@ -542,7 +542,7 @@ class SystemInstall(unittest.TestCase):
     def test_units_are_enabled_coming_from_versions_before_them(self):
         for before, enabled in [('r402.abc1234-1', ['thor-old-modules', 'thor-drivers', 'thor-account']),
                                 ('r403.abc1234-1', ['thor-drivers', 'thor-account']), ('r410.abc1234-1', ['thor-drivers', 'thor-account']),
-                                ('r411.abc1234-1', ['thor-account']), ('r1951.abc1234-1', ['thor-account']), ('r1952.abc1234-1', [])]:
+                                ('r411.abc1234-1', ['thor-account']), ('r1954.abc1234-1', ['thor-account']), ('r1955.abc1234-1', [])]:
             with self.subTest(before=before):
                 m = Machine()
                 self.addCleanup(m.close)
