@@ -21,8 +21,8 @@ device-sticks.png dad79e33b9c10294
 device-unavailable.png 16390380417095b2
 device.png a20edc3a67a63a65
 dock-menu.png d12a3c352e0ce346
-help-end.png fd5935308bfb4ca4
-help.png ea6ec821b4f096ca
+help-end.png 43eb6919bff3a2ec
+help.png 80841f185f750ec5
 keyboard-back.png 2422d15969fab6da
 keyboard-caps.png 4f34f63268c5df41
 keyboard-fn.png f487061067e5bd83

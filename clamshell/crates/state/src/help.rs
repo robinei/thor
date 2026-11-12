@@ -14,12 +14,14 @@ use crate::controls::{self, Controls, HomeAction};
 use crate::nav::pad::PadInput;
 
 /// What a new user wouldn't find by looking: each a name and its text.
-pub const GOOD_TO_KNOW: [(&str, &str); 8] = [
+pub const GOOD_TO_KNOW: [(&str, &str); 10] = [
     ("Playing", "A on a game in the Library;\nHome comes back to it"),
     ("Menus", "hold A, or press long, on a\ntile for its menu"),
     ("Steam", "in the Library's Apps; its\ngames are in Games, Steam"),
     ("Settings", "the settings tab is for the\nprogram in front"),
     ("Second screen", "dims and goes off when\nuntouched; the times are\non the brightness tab"),
+    ("Screens off", "the brightness tab's button\nturns both off; a touch or a\nbutton brings them back"),
+    ("Power", "Sleep, Restart, Shut down:\nthe Power tab, or the\nLibrary's Tools"),
     ("Pad mouse", "the mouse in the bar, or a\ngame's Mouse tile"),
     ("Screenshots", "in ~/Pictures/Screenshots"),
     ("Help", "in the Library's Apps"),

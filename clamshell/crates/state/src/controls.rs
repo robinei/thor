@@ -36,7 +36,7 @@ pub struct Controls<A: 'static> {
 
 impl<A> Controls<A> {
     /// The inputs' names: "B", "LB / RB", "R stick down" (a stick's direction is named short, to fit
-    /// Help's column).
+    /// Help's column), and View as "View (Select)", the name it is also known by.
     pub fn label(&self, out: &mut impl Write) -> fmt::Result {
         for (i, (input, _)) in self.inputs.iter().enumerate() {
             if i > 0 {
@@ -44,6 +44,7 @@ impl<A> Controls<A> {
             }
             match input {
                 Input::StickDir(side, dir) => write!(out, "{} stick {}", if *side == Side::Left { "L" } else { "R" }, dir.name())?,
+                Input::Button(Button::View) => out.write_str("View (Select)")?,
                 input => input.label(out)?,
             }
         }
@@ -122,6 +123,7 @@ mod tests {
             row.label(&mut s).map(|()| s)
         }
         assert_eq!(label(&HOME_CHORDS[0]).as_deref(), Ok("B"));
+        assert_eq!(label(&HOME_CHORDS[1]).as_deref(), Ok("View (Select)"));
         assert_eq!(label(&HOME_CHORDS[2]).as_deref(), Ok("R stick down"));
         assert_eq!(label(&PAD[3]).as_deref(), Ok("LB / RB"));
         assert_eq!(label(&PAD[4]).as_deref(), Ok("LT / RT"));
