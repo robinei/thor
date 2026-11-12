@@ -128,10 +128,11 @@ publish() {
     echo "published: https://github.com/$GITHUB/releases/tag/$RELEASE"
 }
 
-# The packages of ours (a folder in packages/) that a package in thor.db depends on and thor.db lacks.
+# The packages of ours (those packages/*/PKGBUILD make: a PKGBUILD may make several) that a package in
+# thor.db depends on and thor.db lacks.
 lacking() {
     local ours
-    ours=" $(cd "$PACKAGES" && echo *) "
+    ours=" $(for f in "$PACKAGES"/*/PKGBUILD; do (cd "$(dirname "$f")" && source ./PKGBUILD && echo "${pkgname[@]}"); done | tr '\n' ' ') "
     bsdtar -xOf thor.db '*/desc' | awk -v ours="$ours" '
         /^%.*%$/ { section = $0; next }
         /^$/ { next }

@@ -104,7 +104,9 @@ export CARGO_TARGET_DIR=$CHECKOUT/clamshell/target/packages
 mkdir -p "$OUT" "$work/.sources"
 for p in "${PACKAGES[@]}"; do
     echo "== $p"
-    rm -f "$OUT"/"$p"-[0-9r]*.pkg.tar.*
+    # (The packages it makes: a PKGBUILD may make several.)
+    read -ra made < <(cd "$work/$p" && bash -c 'source ./PKGBUILD && echo "${pkgname[@]}"')
+    for name in "${made[@]}"; do rm -f "$OUT"/"$name"-[0-9r]*.pkg.tar.*; done
     # Downloads kept between builds (ROCKNIX's release where it already is).
     src=$CACHE/sources
     [ "$p" != thor-firmware ] || { src=$CACHE/rocknix; mkdir -p "$src"; }
@@ -121,7 +123,7 @@ for p in "${PACKAGES[@]}"; do
         makepkg --config "$work/makepkg.conf" --nodeps --noconfirm --noprogressbar "$@" >> "$work/$p.log" 2>&1) \
         || { tail -30 "$work/$p.log"; exit 1; }; }
     mk -f
-    ls "$OUT"/"$p"-[0-9r]*.pkg.tar.*
+    for name in "${made[@]}"; do ls "$OUT"/"$name"-[0-9r]*.pkg.tar.*; done
     # The GPL's corresponding source of what we build from others' GPL code (the kernel, hexagonrpc, dethrace):
     # its source package with every source in it.
     if [ "$p" = linux-thor ] || [ "$p" = thor-sensors ] || [ "$p" = dethrace ]; then
