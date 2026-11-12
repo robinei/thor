@@ -170,6 +170,8 @@ settled() {
     check "zram swap" bash -c 'swapon --show=NAME --noheadings | grep -q zram'
     check "swap file" bash -c 'swapon --show=NAME --noheadings | grep -qx /swapfile'
     check "swappiness 180" grep -qx 180 /proc/sys/vm/swappiness
+    # (Hibernation resets the Thor for now: not allowed, so every sleep is a suspend. sleep.conf.d/thor.conf.)
+    check "hibernation off, sleep suspends" bash -c '[ "$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanSuspendThenHibernate)" = "s \"no\"" ]'
     local dev
     dev=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)" 2> /dev/null)
     if [ -n "$dev" ]; then

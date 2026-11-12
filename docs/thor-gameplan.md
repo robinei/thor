@@ -414,10 +414,21 @@ To know:
   `thor-sensors.service`, and thor-boot's `qcs8550-ayn-thor.dtb` (and its test's). thor-selftest's check
   of the model (`AYN Thor`) holds; its sound card check and thor-ucm would need the card's name under
   that kernel, and the panel calibration Armada's panel driver's `frame_len_*` files.
-- Hibernate: nobody has tried it on the Thor (Thorch sets `AllowHibernation=no`, its sleep config saying
-  its power patches are written for s2idle; Armada masks it). Our suspend-then-hibernate stays, but is
-  tried on its own on day one; if hibernate doesn't come back, `SleepOperation=suspend` in our logind
-  config.
+- Hibernate: off for now. Nobody else has it on the Thor (Thorch sets `AllowHibernation=no`, its sleep
+  config saying its power patches are written for s2idle; Armada masks it; ROCKNIX, Kettle, Pocknix and
+  PB-OS don't configure it). Tried on 2026-11-12 (`systemctl hibernate`, kernel 7.2.6-thor-664da8c-3,
+  with 7.2.8's arm64 resume fixes): the journal ends at "PM: hibernation: hibernation entry", the
+  device restarts to the firmware's logo by itself, and the next boot finds no image ("PM: Image not
+  found (code -22)": the swap file's signature, written last, never was). The next kernel started 31 s
+  after the entry, too soon for a panic under `panic=30` plus the firmware's boot, so it was most likely
+  a reset by the firmware or hypervisor (an access to memory the hypervisor took from Linux), not a
+  Linux panic. The suspect: the snapshot copies every page Linux has allocated, and the ADSP's FastRPC
+  remote heap (`adsp-rpc-remote-heap`, 12 MiB of reusable CMA at 0xc6000000) is allocated and then
+  assigned away from Linux (`qcom_scm_assign_mem` to LPASS and ADSP_HEAP) for the sensors; reading it
+  faults at stage 2. Not yet shown. So `AllowHibernation=no`, `AllowSuspendThenHibernate=no` and
+  `AllowHybridSleep=no` in thor-system's sleep.conf.d: every sleep is a suspend, UPower powers off at
+  3 %, and thor-selftest checks it. If the remote heap is the cause,
+  the fix is to make it a `no-map` pool (not in the linear map, so not in the image) in our device tree.
 - The AYN key is `KEY_F24` from its own device (`gpio-keys-ayn`), not the gamepad; ClamShell already reads
   it there (`pad::device::AynKey`). Back is `BTN_BACK` on the gamepad.
 - Open on Armada: the bottom touchscreen keeping a contact after fingers lift (#757, a candidate patch,
@@ -985,7 +996,7 @@ Boot
 - SD card errors (CRC, tuning) in the journal: ROCKNIX's `sdhci-caps-mask = <0x3 0x0>` on `mmc@8804000`
   back (a dts patch of ours; Armada drops it, Thorch reverted SDR104).
 - A resume from hibernate hangs: costs that session only (the signature is reset when found); then
-  `SleepOperation=suspend` in our logind drop-in until it is fixed.
+  hibernation not allowed again (thor-system's sleep.conf.d) until it is fixed.
 
 Screens and touch
 - Both screens upside down: a 270° turn instead of `Clockwise90` in the Thor's profile (`crates/device`;
