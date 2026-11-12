@@ -146,6 +146,7 @@ pub fn load(sources: &Sources) -> Loaded {
         } else {
             Vec::new()
         },
+        dirs: Vec::new(),
     };
     b.check_tabs();
     for source in &config.sources {
@@ -439,7 +440,9 @@ mod tests {
 
     /// A scan's files are its runner's, and `also`'s; a builtin source places a built-in in a tab that
     /// ClamShell's tools join, and one not placed is there all the same; a browsed dir is a folder in the
-    /// place `in`, titled `name`; a runner's BIOS files not where its emulator looks are problems, shown in the folder of the source that names it.
+    /// place `in`, titled `name`; a runner's BIOS files not where its emulator looks are problems, shown in
+    /// the folder of the source that names it. A folder with nothing in it isn't there, and its problems
+    /// keep its id, shown in no tab; once a game is in it, it is there, saying which BIOS files it lacks.
     #[test]
     fn also_builtins_browsed_folders_and_bios() {
         let tmp = tempfile::tempdir().unwrap();
@@ -462,16 +465,15 @@ mod tests {
                           {{ "type": "builtin", "id": "device", "place": "tools" }}] }}"#
         );
         std::fs::write(root.join("library.json"), config).unwrap();
-        let lib = load(&Sources { config: Some(root.join("library.json")), ..Sources::default() }).library;
-        let tab = |name: &str| {
+        let sources = Sources { config: Some(root.join("library.json")), ..Sources::default() };
+        let lib = load(&sources).library;
+        let tab = |lib: &Library, name: &str| {
             let c = lib.collections.iter().find(|c| c.name == name).unwrap();
             c.entries.iter().map(|&i| lib.entries()[i].title.clone()).collect::<Vec<_>>()
         };
-        assert_eq!(tab("Games"), ["PlayStation", "Mario", "Zelda"], "the runner's *.sfc and also *.zip, not the notes");
-        let psx = lib.entry("place:psx").unwrap();
-        assert!(psx.is_empty_folder(), "there, with nothing in it");
-        let said = &psx.details.summary;
-        assert!(said.starts_with("Nothing here yet: its files go in") && said.contains("Needs scph5501.bin in"), "{said}");
+        assert_eq!(tab(&lib, "Games"), ["Mario", "Zelda"], "the runner's *.sfc and also *.zip, not the notes; no PlayStation, with nothing in it");
+        assert!(lib.entry("place:psx").is_none());
+        let tab = |name: &str| tab(&lib, name);
         assert_eq!(tab("Files"), ["Home"]);
         assert_eq!(tab("Tools"), ["Device", "Rescan library", "Fetch missing art again", "Sleep", "Restart", "Shut down"], "one Tools tab");
         assert_eq!(lib.collections.iter().filter(|c| c.name == "Tools").count(), 1);
@@ -486,5 +488,49 @@ mod tests {
         assert!(!lib.problems.iter().any(|p| p.text.contains("scph5500")), "{:?}", lib.problems);
         let missing = lib.problems.iter().find(|p| p.text.starts_with("psx: no folder"));
         assert_eq!(missing.map(|p| p.folder.as_deref()), Some(Some("place:psx")), "a source's problem, at its place");
+        assert!(lib.problems.iter().filter(|p| p.folder.as_deref() == Some("place:psx")).all(|p| !p.shown_in("Games", std::iter::empty())));
+        // A game copied in: the folder is there, saying what its runner lacks.
+        std::fs::create_dir_all(root.join("psx")).unwrap();
+        std::fs::write(root.join("psx/Crash.chd"), "").unwrap();
+        let lib = load(&sources).library;
+        let psx = lib.entry("place:psx").unwrap();
+        assert_eq!(psx.items.iter().map(|&i| lib.entries()[i].title.as_str()).collect::<Vec<_>>(), ["Crash"]);
+        assert_eq!(psx.details.summary, format!("Needs scph5501.bin in {r}/bios."));
+        assert!(lib.problems.iter().all(|p| !p.text.starts_with("psx: no folder")), "{:?}", lib.problems);
+    }
+
+    /// A tab with nothing in it is there if a dir source fills it, saying where its files go: the dir, or
+    /// the dir its sources' dirs are in, as library.json gives them. A folder holding only folders with
+    /// nothing in them isn't there either. Without a dir source, an empty tab isn't there.
+    #[test]
+    fn a_tab_with_nothing_in_it_says_where_its_files_go() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        std::fs::create_dir_all(root.join("roms/snes")).unwrap();
+        let config = r#"{ "places": [{ "id": "games", "name": "Games" }, { "id": "handhelds", "name": "Handhelds", "in": "games" },
+            { "id": "gba", "name": "GBA", "in": "handhelds" }, { "id": "snes", "name": "SNES", "in": "games" }, { "id": "films", "name": "Films" },
+            { "id": "apps", "name": "Apps" }],
+          "runners": [{ "id": "snes", "name": "SNES", "match": ["*.sfc"], "launch": ["snes9x", "{path}"] }, { "type": "desktop", "name": "Desktop" }],
+          "sources": [{ "type": "dir", "id": "snes", "dir": "~/roms/snes", "place": "snes", "runner": "snes" },
+            { "type": "dir", "id": "gba", "dir": "~/roms/gba", "place": "gba", "runner": "snes" },
+            { "type": "dir", "id": "films", "dir": "~/Films", "place": "films", "match": ["*.mkv"] },
+            { "type": "desktop", "place": "apps" }] }"#;
+        std::fs::write(root.join("library.json"), config).unwrap();
+        let sources = Sources { config: Some(root.join("library.json")), home: Some(root.to_path_buf()), ..Sources::default() };
+        let lib = load(&sources).library;
+        let tabs: Vec<(&str, usize, &str)> = lib.collections.iter().map(|c| (c.name.as_str(), c.entries.len(), c.hint.as_str())).collect();
+        assert_eq!(
+            tabs,
+            [("Games", 0, "Nothing here yet: its files go in the folders in ~/roms"), ("Films", 0, "Nothing here yet: its files go in ~/Films")],
+            "no Apps, no desktop files"
+        );
+        assert!(lib.entries().iter().all(|g| !g.id.starts_with(ids::PLACE)), "no Handhelds, GBA or SNES");
+        assert!(lib.problems.iter().any(|p| p.text.starts_with("films: no folder") && p.tab.as_deref() == Some("Films")), "{:?}", lib.problems);
+        // A game in SNES: the folder, and no hint.
+        std::fs::write(root.join("roms/snes/Mario.sfc"), "").unwrap();
+        let lib = load(&sources).library;
+        let games = lib.collections.iter().find(|c| c.name == "Games").unwrap();
+        assert_eq!((games.entries.iter().map(|&i| lib.entries()[i].title.as_str()).collect::<Vec<_>>(), games.hint.as_str()), (vec!["SNES"], ""));
+        assert_eq!(build::hint(&["/a/x", "/b/y"]), "Nothing here yet: its files go in /a/x, /b/y", "in no one dir");
     }
 }

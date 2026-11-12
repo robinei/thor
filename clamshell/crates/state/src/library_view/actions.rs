@@ -101,7 +101,7 @@ impl LibraryView {
             }
             return actions;
         }
-        if selected && !entry.is_empty_folder() {
+        if selected {
             actions.push(Action::Open);
         }
         let next = self.selected_index().filter(|_| selected && entry.is_group()).and_then(|g| self.library().to_continue(g));

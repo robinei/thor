@@ -67,6 +67,14 @@ Tick 1760000000
   Lights(..)
 -- top-problem-elsewhere.png
 -- top-problem-here.png
+== group top-empty-tab.png
+Tick 1760000000
+  Keymap 0 "Default"
+  PadRoute Ui
+  Lights(..)
+Tick 1760000005
+  Save Resume
+-- top-empty-tab.png
 == group bottom.png
 Tick 1760000000
   Keymap 0 "Default"

@@ -64,8 +64,9 @@ Saturn, PlayStation, Dreamcast, arcade with MAME), PSP (PPSSPP), ScummVM, Video 
 (imv), PDF (zathura), Text (`less` in foot), last Other files (`xdg-open`, any name). Each system's games
 are scanned from `~/Roms/<system>`, by ES-DE's folder names (`snes`, `megadrive`, `psx`, ...), so a
 collection from another frontend can be copied in as it is; the folders are made with the starter
-library. A system's folder with nothing in it shows dimmed, saying where its files go, and lists the BIOS
-files its runner lacks (`bios`). A runner whose program isn't on the PATH is shown as a problem (it stays:
+library. A system's folder is shown once something is in it, and lists the BIOS files its runner lacks
+(`bios`); a tab with nothing in it says where its files go (Games: in the folders in `~/Roms`). The
+problems of a folder not shown, such as its runner's missing BIOS, are listed in Tools' Rescan library. A runner whose program isn't on the PATH is shown as a problem (it stays:
 the program may come).
 
 A file is opened the same way wherever it is: a `.sfc` opened from the Files tab is SNES's, scanned or

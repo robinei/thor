@@ -292,6 +292,16 @@ fn tv_problem_library() -> Library {
     library
 }
 
+/// The demo library with nothing in its Games tab, as at a first start before any games are copied in.
+fn empty_games_library() -> Library {
+    let mut library = clamshell_library::demo::library();
+    if let Some(games) = library.collections.iter_mut().find(|c| c.name == "Games") {
+        games.entries.clear();
+        games.hint = "Nothing here yet: its files go in the folders in ~/Roms".into();
+    }
+    library
+}
+
 /// The scenario: groups of shots (see [`Group`]).
 pub fn shots(now: u64) -> Result<Vec<Group>, ParseError> {
     use Screen::{Bottom, Top};
@@ -358,6 +368,8 @@ pub fn shots(now: u64) -> Result<Vec<Group>, ParseError> {
             vec![LibraryViewEvent::Rows(8).into(), Event::Library(Box::new(tv_problem_library()))],
             vec![shot("top-problem-elsewhere.png", Top, vec![]), shot("top-problem-here.png", Top, vec![tap(Id::LibraryView(LibraryViewId::Collection(2)))])],
         ),
+        // A tab with nothing in it says where its files go.
+        group(vec![LibraryViewEvent::Rows(8).into(), Event::Library(Box::new(empty_games_library()))], vec![shot("top-empty-tab.png", Top, vec![])]),
         group(vec![], vec![shot("bottom.png", Bottom, vec![])]),
         // The windows' tab with nothing moved down: how to move a window there.
         group(vec![], vec![shot("windows-empty.png", Bottom, vec![tab(Tab::Windows)])]),

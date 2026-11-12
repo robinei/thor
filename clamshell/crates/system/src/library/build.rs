@@ -95,6 +95,9 @@ pub(super) struct Builder<'a> {
     pub(super) problems: Vec<(Option<String>, String)>,
     pub(super) away: Vec<String>,
     pub(super) mounts: Vec<crate::files::mounts::Mount>,
+    /// The dirs of the dir sources on internal storage, as library.json gives them, each with the tab its
+    /// place is in: what a tab with nothing in it says its files go in.
+    pub(super) dirs: Vec<(String, String)>,
 }
 
 impl Builder<'_> {
@@ -108,12 +111,19 @@ impl Builder<'_> {
         self.problems.push((Some(place.to_owned()), text));
     }
 
-    /// The problems, each with the tab and the folder it concerns.
+    /// The problems, each with the tab and the folder it concerns. A folder with nothing in it isn't made,
+    /// and its problems keep the id it would have: they show in no tab, only in Tools' Rescan library.
     pub(super) fn placed_problems(&self) -> Vec<clamshell_library::Problem> {
         let problem = |(place, text): &(Option<String>, String)| {
             let Some(place) = place else { return clamshell_library::Problem::new(text.clone()) };
             let (tab, path) = content::place(place);
-            let folder = self.folders.made.get(&(tab.to_owned(), path.to_owned())).and_then(|&f| self.games.get(f)).map(|g| g.id.clone());
+            let folder = match path {
+                "" => None,
+                path => Some(match self.folders.made.get(&(tab.to_owned(), path.to_owned())).and_then(|&f| self.games.get(f)) {
+                    Some(g) => g.id.clone(),
+                    None => self.folders.folder(tab, path, "").id,
+                }),
+            };
             clamshell_library::Problem { text: text.clone(), tab: Some(tab.to_owned()), folder }
         };
         self.problems.iter().map(problem).collect()
@@ -139,9 +149,10 @@ impl Builder<'_> {
     /// `dir`.
     pub(super) fn put(&mut self, place: &str, dir: &Path, entries: Vec<usize>) {
         let (tab, path) = content::place(place);
-        // A folder is made with nothing in it too: shown dimmed, saying what goes there.
+        // A folder is made only for what goes in it; the tab is there regardless (see `order`).
         let entries = match path {
             "" => entries,
+            _ if entries.is_empty() => entries,
             path => self.folders.put(&mut self.games, tab, path, dir, &entries).into_iter().collect(),
         };
         let c = match self.collections.iter().position(|c| c.name == tab) {
@@ -233,16 +244,15 @@ impl Builder<'_> {
             let fitting: Vec<usize> = entries.iter().copied().filter(fits).collect();
             self.hows.extend(fitting.into_iter().map(|i| (i, how.clone())));
         }
-        let empty = entries.is_empty();
-        self.put(&place, &dir, entries);
-        // The folder says where its files go while it has none, and which BIOS files its runner lacks.
         let (tab, path) = content::place(&place);
+        if source.on.is_none() {
+            self.dirs.push((tab.to_owned(), source.dir.clone()));
+        }
+        self.put(&place, &dir, entries);
+        // The folder, made if anything is in it, says which BIOS files its runner lacks.
         let missing = named.map(|r| self.missing_bios(r)).unwrap_or_default();
         if let Some(folder) = self.folders.made.get(&(tab.to_owned(), path.to_owned())).and_then(|&f| self.games.get_mut(f)) {
             let summary = &mut folder.details.summary;
-            if empty {
-                summary.push_str(&format!("Nothing here yet: its files go in {}.", dir.display()));
-            }
             for (file, bios) in missing {
                 if !summary.is_empty() {
                     summary.push('\n');
@@ -389,7 +399,8 @@ impl Builder<'_> {
     }
 
     /// Puts each folder's entries, from its sources and its subfolders, and each tab's entries in list
-    /// order. Tabs without entries are dropped.
+    /// order. A tab with nothing in it is kept if a dir source on internal storage fills it, saying where
+    /// its files go (see [`hint`]); others without entries are dropped.
     pub(super) fn order(&mut self) {
         let games = &self.games;
         let mut sorted: Vec<(usize, Vec<usize>)> = Vec::new();
@@ -403,7 +414,11 @@ impl Builder<'_> {
                 g.items = items;
             }
         }
-        self.collections.retain(|c| !c.entries.is_empty());
+        for c in self.collections.iter_mut().filter(|c| c.entries.is_empty()) {
+            let dirs: Vec<&str> = self.dirs.iter().filter(|(tab, _)| *tab == c.name).map(|(_, dir)| dir.as_str()).collect();
+            c.hint = hint(&dirs);
+        }
+        self.collections.retain(|c| !c.entries.is_empty() || !c.hint.is_empty());
         let games = &self.games;
         for c in &mut self.collections {
             c.entries.sort_by(|&a, &b| clamshell_library::sort::list_order(games, a, b));
@@ -548,6 +563,21 @@ impl Builder<'_> {
             Some(c) => c.entries.extend(tools),
             None => self.collections.push(Collection { icon: tab.icon, ..Collection::new(&tab.name, tools.collect()) }),
         }
+    }
+}
+
+/// What a tab with nothing in it says its files go in, from the dirs of the sources filling it as
+/// library.json gives them (`~/Roms/snes`): the dir, the dir they are all in (`~/Roms`), or the dirs. Empty
+/// for none.
+pub(super) fn hint(dirs: &[&str]) -> String {
+    let parent = |dir: &&str| Path::new(dir.trim_end_matches('/')).parent().map(Path::to_path_buf).filter(|p| !p.as_os_str().is_empty());
+    match dirs {
+        [] => String::new(),
+        [dir] => format!("Nothing here yet: its files go in {dir}"),
+        [first, rest @ ..] => match parent(first).filter(|p| rest.iter().all(|d| parent(d).as_ref() == Some(p))) {
+            Some(parent) => format!("Nothing here yet: its files go in the folders in {}", parent.display()),
+            None => format!("Nothing here yet: its files go in {}", dirs.join(", ")),
+        },
     }
 }
 

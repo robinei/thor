@@ -109,6 +109,7 @@ time-zones.png 60b68939a34351ea
 time.png 0a405fd45ad03414
 top-actions.png 027868c1be1783c4
 top-back.png eb626224a288d10d
+top-empty-tab.png c5d378415ce08368
 top-filter.png 920f21b52834f612
 top-folder.png ab2cead4b37e716a
 top-group.png cf08bdd1b3b8331f

@@ -21,12 +21,14 @@ pub struct Collection {
     /// Its top-level entries, as indices into [`Library::entries`], in title order. Groups appear as
     /// themselves, not their contents.
     pub entries: Vec<usize>,
+    /// What it says while it has no entries, such as where its files go; empty for nothing.
+    pub hint: String,
 }
 
 impl Collection {
     /// A collection of these entries named `name`, without an icon.
     pub fn new(name: &str, entries: Vec<usize>) -> Collection {
-        Collection { name: name.into(), icon: None, derived: false, entries }
+        Collection { name: name.into(), icon: None, derived: false, entries, hint: String::new() }
     }
 
     /// The same, with the icon named `icon`.
@@ -227,7 +229,7 @@ impl Library {
             let key = |i: usize| self.entries.get(i).map(|g| (&g.sort_key, &g.title));
             key(a).cmp(&key(b))
         });
-        let derived = |tab: &OwnTab, entries: Vec<usize>| Collection { name: tab.name.clone(), icon: tab.icon.clone(), derived: true, entries };
+        let derived = |tab: &OwnTab, entries: Vec<usize>| Collection { icon: tab.icon.clone(), derived: true, ..Collection::new(&tab.name, entries) };
         for (tab, games) in [(&self.recent, recent), (&self.favourites, favourites)] {
             if let Some(tab) = tab.as_ref().filter(|_| !games.is_empty()) {
                 let c = derived(tab, games);

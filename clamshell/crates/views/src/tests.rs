@@ -42,6 +42,19 @@ fn an_unread_library_isnt_said_to_be_empty() {
     assert!(top_text(&empty).contains("No games or apps found"), "{}", top_text(&empty));
 }
 
+/// A tab with nothing in it, such as Games before any are copied in, says where its files go; a tab with
+/// entries doesn't.
+#[test]
+fn an_empty_tab_says_where_its_files_go() {
+    let mut library = clamshell_library::demo::library();
+    let hint = "Nothing here yet: its files go in the folders in ~/Roms";
+    library.collections.insert(0, clamshell_library::Collection { hint: hint.into(), ..clamshell_library::Collection::new("Empty", Vec::new()) });
+    let mut state = State::new(Init { library: Some(library), ..Init::default() });
+    assert!(top_text(&state).contains(hint), "{}", top_text(&state));
+    state.apply(clamshell_state::LibraryViewEvent::CollectionStep(1).into(), &mut Vec::new());
+    assert!(!top_text(&state).contains("Nothing here yet"), "{}", top_text(&state));
+}
+
 fn demo() -> State {
     let mut state = State::new(Init { library: Some(clamshell_library::demo::library()), ..Init::default() });
     state.apply(Event::tick(1_700_000_000), &mut Vec::new());

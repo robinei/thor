@@ -119,10 +119,9 @@ pub(super) fn draw(f: &mut Frame, screen: Rect) -> usize {
     let picking = s.library_view().pick().is_some();
     // The pad starts on the selection. B goes back from the details' actions to it, clears what was typed,
     // or goes out of the open group; picking, it cancels (the header's B), and Left goes out instead.
+    // With nothing selected, as in a tab with nothing in it, it starts on the tab.
     let selection = s.library_view().selected().map(|id| Id::LibraryView(LibraryViewId::Entry(id.clone())));
-    if let Some(id) = selection.clone() {
-        f.start(id);
-    }
+    f.start(selection.clone().unwrap_or(Id::LibraryView(LibraryViewId::Collection(s.library_view().current() as u16))));
     if !picking {
         if s.library_view().in_actions(s.pointer()) {
             if let Some(id) = selection {
@@ -224,9 +223,13 @@ pub(super) fn draw(f: &mut Frame, screen: Rect) -> usize {
     f.list_moves(moves);
     // When there is nothing but ClamShell's own tools, say where games and apps come from, in the middle
     // of the screen. Not while the library is still being read at start, when the Library is empty for a moment.
+    // Otherwise a tab with nothing in it says there where its files go.
+    let line = Rect::new(pad, h * 0.5 - h * ROW_H, w - 2.0 * pad, h * ROW_H);
+    let hint = s.library_view().collection().filter(|c| c.entries.is_empty()).map_or("", |c| c.hint.as_str());
     if s.library_view().read() && s.library_view().library().entries().iter().all(|g| matches!(g.launch, Launch::Tool(_) | Launch::Builtin(_))) {
-        let line = Rect::new(pad, h * 0.5 - h * ROW_H, w - 2.0 * pad, h * ROW_H);
         widgets::centred_text(f, line, h * DETAIL, Tone::Dim, "No games or apps found: see ~/.config/clamshell/library.json");
+    } else if !hint.is_empty() && filter.is_empty() {
+        widgets::centred_text(f, line, h * DETAIL, Tone::Dim, hint);
     }
     // The selected entry. In an empty browsed folder, the folder itself, for its actions (paste, new
     // folder).
@@ -263,10 +266,10 @@ fn list_rows(f: &mut Frame, list: Rect, rows: usize, len: usize, pad: f32) {
         let at = scrolled.row(position);
         let r = Rect::new(at.x, at.y, list.w - pad * 0.6, row_h - 2.0);
         let selected = position == cursor.index;
-        // A watched video, to its end or into its credits, is dimmer, as is a folder with nothing in it.
+        // A watched video, to its end or into its credits, is dimmer.
         let tone = if selected {
             Tone::High
-        } else if (entry.mpv_file().is_some() && entry.watched()) || entry.is_empty_folder() {
+        } else if entry.mpv_file().is_some() && entry.watched() {
             Tone::Dim
         } else if s.library_view().pick().is_some_and(|p| !entry.is_group() && !p.takes(entry)) {
             // Picking, a file it doesn't take.

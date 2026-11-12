@@ -79,6 +79,15 @@ start "zelda-lttp"; back -
 == top-problem-here.png (top; the pad on both screens)
 start "tv:Cosmos"; back -
 -- library as in top-folder.png
+== top-empty-tab.png (top; the pad on both screens)
+start Collection(0); back -
+-- library
+Collection(0): ^[ListStep(0)] vTab(Dock) <"browse:Files/Home" >"ff6"
+Collection(1): ^[ListStep(0)] vTab(Keyboard) <"browse:Files/Home" >"ff6"
+Collection(2): ^[ListStep(0)] vTab(Touchpad) <"browse:Files/Home" >"ff6"
+Collection(3): ^[ListStep(0)] vTab(Sysinfo) <"browse:Files/Home" >"ff6"
+Collection(4): ^[ListStep(0)] vControl(Volume) <"browse:Files/Home" >"ff6"
+Collection(5): ^[ListStep(0)] vTab(Bluetooth) <"browse:Files/Home" >"ff6"
 == bottom.png (bottom; the pad on both screens)
 start "zelda-lttp"; back -
 -- bar
