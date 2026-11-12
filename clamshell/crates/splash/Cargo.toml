@@ -1,0 +1,21 @@
+[package]
+name = "clamshell-splash"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "The boot splash: the logo on the top screen from the display driver's start until ClamShell's first frame"
+
+[dependencies]
+clamshell-device.workspace = true
+drm.workspace = true
+rustix.workspace = true
+
+# The logo rasterised at build time (build.rs), so the program carries only its coverage.
+[build-dependencies]
+resvg.workspace = true
+
+[lints]
+workspace = true

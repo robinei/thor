@@ -1,0 +1,22 @@
+archlinux-logo.svg is /usr/share/pixmaps/archlinux-logo.svg from Arch Linux's filesystem package
+(2025.10.12-1, https://gitlab.archlinux.org/archlinux/packaging/packages/filesystem), unchanged. The
+package's files are under the 0BSD licence below.
+
+The logo is also a trademark of Arch Linux. Its trademark policy
+(https://terms.archlinux.org/docs/trademark-policy/) allows its use without commercial intent and
+without suggesting that the project is approved by, sponsored by or affiliated with Arch Linux, scaled
+in its proportions, its trademark sign intact (the SVG's own "TM" paths, drawn with it), monochrome
+allowed.
+
+Copyright Arch Linux Contributors
+
+Permission to use, copy, modify, and/or distribute this software for
+any purpose with or without fee is hereby granted.
+
+THE SOFTWARE IS PROVIDED “AS IS” AND THE AUTHOR DISCLAIMS ALL
+WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE
+FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY
+DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
+AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
+OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.

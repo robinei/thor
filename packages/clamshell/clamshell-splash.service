@@ -1,0 +1,14 @@
+[Unit]
+Description=The boot splash on the top screen until ClamShell's first frame
+# From early in boot: it waits for the display driver itself and shows the logo as soon as it is up.
+# ClamShell's unit asks it for the screens before it starts (clamshell-splash --release); it exits once
+# ClamShell's first frame is on the screen, or says why it gave up.
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+ExecStart=/usr/bin/clamshell-splash
+# (Where ClamShell's unit asks: /run/clamshell-splash/release.)
+RuntimeDirectory=clamshell-splash
+RuntimeDirectoryMode=0755

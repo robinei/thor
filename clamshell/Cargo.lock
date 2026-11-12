@@ -285,6 +285,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "clamshell-splash"
+version = "0.1.0"
+dependencies = [
+ "clamshell-device",
+ "drm",
+ "resvg",
+ "rustix 1.1.5",
+]
+
+[[package]]
 name = "clamshell-state"
 version = "0.1.0"
 dependencies = [

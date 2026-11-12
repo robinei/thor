@@ -18,6 +18,9 @@ StartLimitBurst=4
 Type=notify
 NotifyAccess=main
 WatchdogSec=30
+# The boot splash holds the screens until asked (DRM master, which ClamShell couldn't take while it
+# does); it leaves its picture up until ClamShell's first frame. Without a splash, nothing to do.
+ExecStartPre=-/usr/bin/clamshell-splash --release
 ExecStart=/usr/bin/clamshell --drm
 # However it ended (a crash, a kill), the hardware is handed back: every core online, no caps, the battery
 # to its own charging; a session that comes back sets them again as its settings say. (Its failure,

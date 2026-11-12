@@ -1,7 +1,8 @@
 [workspace]
 members = ["crates/*"]
-# Built by a plain cargo build: ClamShell and the fan daemon (the system service the image installs).
-default-members = [".", "crates/fan"]
+# Built by a plain cargo build: ClamShell, the fan daemon and the boot splash (the system services the
+# image installs).
+default-members = [".", "crates/fan", "crates/splash"]
 resolver = "3"
 
 [workspace.package]
@@ -35,6 +36,7 @@ evdev = "0.13"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 rustix = { version = "1", features = ["event", "fs", "time", "param", "process", "net", "pipe", "thread", "mm"] }
 drm-ffi = "0.9.1"
+drm = "0.14"
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd", "png-format"] }
 log = "0.4"
 libc = "0.2"

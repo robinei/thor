@@ -1,6 +1,6 @@
-# ClamShell (this repository's clamshell/): the session's program and the fan daemon, with the fan's
-# system service, and clamshell-android (Waydroid's apps as ClamShell's). Built from the checkout this
-# PKGBUILD is in.
+# ClamShell (this repository's clamshell/): the session's program, the fan daemon and the boot splash,
+# with their system services, and clamshell-android (Waydroid's apps as ClamShell's). Built from the
+# checkout this PKGBUILD is in.
 pkgname=clamshell
 pkgver=0
 pkgrel=1
@@ -51,16 +51,23 @@ package() {
     local repo target=${CARGO_TARGET_DIR:-$srcdir/target}/$(_target)
     repo=$(_repo)
     install -Dm755 -t "$pkgdir/usr/bin" "$target/release/clamshell" "$target/release/clamshell-fan" \
-        "$repo/clamshell/android/clamshell-android"
+        "$target/release/clamshell-splash" "$repo/clamshell/android/clamshell-android"
     install -Dm644 -t "$pkgdir/usr/share/clamshell/python" "$repo/clamshell/android/pyclip.py"
     # Steam's launch hook, which steam-setup links in for Valve's (docs/runners.md).
     install -Dm755 -t "$pkgdir/usr/lib/clamshell" "$repo/clamshell/steam/steam-launch-wrapper"
     install -Dm644 -t "$pkgdir/usr/lib/systemd/system" "$startdir/clamshell-fan.service"
     install -Dm644 "$startdir/clamshell-fan.tmpfiles" "$pkgdir/usr/lib/tmpfiles.d/clamshell-fan.conf"
+    # The boot splash, started with the system (sysinit.target's, from the package itself, so that an
+    # upgrade has it too).
+    install -Dm644 -t "$pkgdir/usr/lib/systemd/system" "$startdir/clamshell-splash.service"
+    install -d "$pkgdir/usr/lib/systemd/system/sysinit.target.wants"
+    ln -s ../clamshell-splash.service "$pkgdir/usr/lib/systemd/system/sysinit.target.wants/clamshell-splash.service"
     # The power group: what ClamShell's settings set (cpufreq, devfreq, the battery, the fan's mode), given
     # to it by thor-system's udev rule; the session's user is in it.
     install -Dm644 "$startdir/clamshell.sysusers" "$pkgdir/usr/lib/sysusers.d/clamshell.conf"
     # (Ours: MIT or Apache-2.0, either.)
     install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" "$repo/LICENSE-MIT" "$repo/LICENSE-APACHE"
     install -Dm644 "$srcdir/THIRD-PARTY" "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY"
+    # The splash's logo: Arch Linux's, its licence and trademark terms.
+    install -Dm644 "$repo/clamshell/crates/splash/archlinux-logo.LICENSE" "$pkgdir/usr/share/licenses/$pkgname/archlinux-logo"
 }

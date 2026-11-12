@@ -46,6 +46,7 @@ readings, ticks, windows, units ─▶ Event ───┤
 | `crates/library` | the game library's model (entries, groups, tabs), sorting, name patterns, and the parts of Steam's formats that need no disk |
 | `crates/threads` | starting threads at the ordinary priority, and one policy for starting a long-lived one again after a panic (waits that grow, given up after five quick panics), used by the UI's, the compositor's and the system's threads and for Xwayland's restarts; it depends on none of ClamShell's crates |
 | `crates/fan` | the fan daemon `clamshell-fan`, a system service setting the fan's speed from the temperatures by the curve of the mode the Fan setting picks, and the small library with its mode protocol (`clamshell_fan_mode`) |
+| `crates/splash` | the boot splash `clamshell-splash`, a system service from early in boot: the logo (Arch Linux's, rasterised at build time) on the top screen from the display driver's start, holding DRM master until ClamShell's unit asks for the screens (`clamshell-splash --release`, its `ExecStartPre`), its picture left up until ClamShell's first frame replaces it; other screens off |
 | `src/` | the program: starts the threads, connects effects to them, the command line, the control pipe and the snapshots |
 
 The UI and the system crate don't depend on each other: the binary hands the compositor a closure that
