@@ -118,7 +118,7 @@ impl State {
             Launched::Instead(Instead::App(b)) => self.show_app(b),
             Launched::Instead(Instead::Group) if self.library_view.reveal(&entry) => self.show_app(BuiltinApp::Library),
             Launched::Instead(Instead::Show) => self.show(&entry, out),
-            Launched::Instead(Instead::Power(act)) => self.on_power(act, out),
+            Launched::Instead(Instead::Power(act)) => self.on_power(act, crate::power::Asker::Tools, out),
             Launched::Instead(Instead::Group) | Launched::No => {}
         }
         launched

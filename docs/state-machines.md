@@ -418,6 +418,7 @@ timer, so the tab isn't faded for pointing after a waking touch.
 | a press that came down then is inert in the UI until it lifts: no pointing, drag, hold or tap | ui `the_waking_press_does_nothing_until_it_lifts`; views `the_screens_off_button_is_pressed_with_a_and_the_waking_touch_sets_nothing` (a waking finger on nothing that moves doesn't point; once on, it does) |
 | ScreensOff → Off and both screens off; input within 1 s of it kept off; device input, a key after that → Awake, both on | `the_screens_off_button_turns_both_screens_off_until_input` |
 | after ScreensOff, Asleep at `Sleep − ScreenOff`; CompositorInput keeps it Off without sleeping, until quiet | `after_the_screens_off_button_sleep_comes_as_after_the_screens_off_time` |
+| entering Asleep logs at info why: the seconds without input or since the Screens off button, the screens-off and sleep times, and the compositor's report | `the_state_dims_turns_the_screens_off_and_back_and_sleeps_only_when_allowed`, `after_the_screens_off_button_sleep_comes_as_after_the_screens_off_time` |
 | the pad reaches the button below the screens-off time and A presses it | views `the_screens_off_button_is_pressed_with_a_and_the_waking_touch_sets_nothing`; focus `brightness.png` |
 | Busy → sleep postponed 5 min | `a_busy_machine_sleeps_later` |
 | compositor input/quiet; watching off | `the_compositor_holds_idle_off_…`, `with_the_devices_no_longer_read_nothing_goes_idle` |
@@ -446,15 +447,18 @@ confirmed by a second on either. Both show `act_label` (views/power.rs).
 | Asked/Ready --`PowerFailed(act, why)`--> Ready, notice "Not restarted: why" | `a_refusal_is_said_and_the_tab_is_ready_again` |
 | not the device's session: Sleep, or Closing done → no `Power` effect, notice "Only in the device's own session", Ready (the programs were still closed) | `outside_the_devices_session_nothing_is_asked_of_logind` |
 | Tools' Sleep/Restart/Shut down → the same rule and confirmation | `the_tools_entries_go_the_same_way` |
+| a Sleep asked logs at info what asked it: the Power tab, the Tools' entry or the power key | `sleep_suspends_at_once`, `the_tools_entries_go_the_same_way`; the power key's `each_release_is_logged_with_why` |
 | system: `Power(act)` → logind's `SuspendThenHibernate` (where `CanSuspendThenHibernate` says yes) or `Suspend`, `Reboot`, `PowerOff`, not interactive, on a thread of its own; an error → `PowerFailed` | system `each_act_is_its_logind_method`; the calls themselves on the device (there is no fake logind bus): polkit allows them to the active local session's user by systemd's defaults (`allow_active`, `-multiple-sessions` too), which thor-system's rules leave alone |
 
 ### The power key (power_key.rs; system power/key.rs, input/watch.rs)
 
-State: `down` (when the press now down came down, and whether the screens were dark then), `acted_at`
-(the last release acted on), `resumed_at` (the last wake). Dark is the idle stage Off or later, or the
-Screens off button's `turned_off`. With the screens on (Awake or Dimmed), a press sleeps through the
-Power tab's Sleep (`State::on_power`); with them dark it only wakes them, never sleeps. It is acted on
-at the release, by the screens at the press: the press is input, so they may be lit again by then.
+State: `down` (when the press now down came down, the idle stage then and the Screens off button's
+`turned_off`), `acted_at` (the last release acted on), `resumed_at` (the last wake). Dark is the idle
+stage Off or later, or `turned_off`. With the screens on (Awake or Dimmed), a press
+sleeps through the Power tab's Sleep (`State::on_power`); with them dark it only wakes them, never
+sleeps. It is acted on at the release, by the screens at the press: the press is input, so they may be
+lit again by then. Every release logs at info what it did, its hold, and the stage at its
+press.
 
     idle --Pressed--> down (now, dark) [input: dark screens lit through idle]
     down --Pressed within 2 s (the key on another device)--> down, the first press's dark kept
@@ -489,6 +493,8 @@ logind's still (`handle-lid-switch` isn't taken), and its turning the key's wake
 | held 1 s or 5 s (the long press): no sleep, and not counted as acted on | `a_hold_is_not_a_press` |
 | a release without its press; a press whose release was missed replaced by the next | `a_release_without_its_press_does_nothing` |
 | outside the device's session: no `Power`, the notice | `outside_the_devices_session_nothing_sleeps` |
+| each release logs at info its hold, the stage at its press and what it did (sleep, or nothing and why) | `each_release_is_logged_with_why` |
+| system: the lid's switch logged at info as it closes (logind sleeps, per `HandleLidSwitch`) and opens | on the device: the journal |
 | system: the lock is `Inhibit("handle-power-key", "ClamShell", …, "block")`; held while the key's device is read, let go when not; a failure tried again after 30 s, a held lock not taken again | system `the_lock_is_logind_s_block_lock_on_the_power_key`, `the_lock_is_held_while_the_key_is_read_and_taken_again_after_a_failure`; the call itself on the device: `systemd-inhibit --list` shows ClamShell's `handle-power-key` lock (polkit's `inhibit-handle-power-key` is `allow_active`) |
 | system: a press and its release with how long it was held; a repeat or a release without its press nothing; the long press once, at 5 s, not after a release or the key found up | system `presses_and_the_long_press`; powering off, and logind leaving short and long presses alone, on the device |
 | system: a wake noticed once, by the first thread to ask | system `a_sleep_is_noticed_once`, `noticed_starts_with_no_wake` |

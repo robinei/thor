@@ -11,6 +11,8 @@
 //!   hibernation or off, not a press;
 //! - within [`ONCE_WITHIN`] of a release that was acted on, since the key may be on several input devices.
 //!
+//! Every release says in the log what it did and why, with the screens' idle stage at the press.
+//!
 //! ClamShell takes the key from logind with a `handle-power-key` lock while it reads it, and with it
 //! logind's long press: the input watch powers off when the key is held as long as logind's long press
 //! (clamshell-system's `power::key`). Without ClamShell, logind handles the key per logind.conf.
@@ -18,7 +20,8 @@
 use std::time::Duration;
 
 use crate::State;
-use crate::out::Out;
+use crate::idle::Stage;
+use crate::out::{LogLevel, Out};
 use crate::power::PowerAct;
 
 /// A release within this many seconds of a wake does nothing.
@@ -39,10 +42,57 @@ pub enum PowerKeyEvent {
     Released { held: Duration },
 }
 
+/// The press now down.
+#[derive(Debug, Clone, Copy)]
+struct Down {
+    at: u64,
+    /// The idle stage then.
+    stage: Stage,
+    /// The Screens off button had turned the screens off.
+    turned_off: bool,
+}
+
+impl Down {
+    fn dark(self) -> bool {
+        self.stage >= Stage::Off || self.turned_off
+    }
+}
+
+/// What a release does, and why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Release {
+    /// A press with the screens on: it sleeps.
+    Sleeps,
+    /// Its press wasn't seen, such as one that came down before ClamShell started.
+    Unseen,
+    /// Within [`AFTER_RESUME`] of a wake.
+    AfterResume,
+    /// Held [`HOLD`] or longer.
+    Held,
+    /// Within [`ONCE_WITHIN`] of a release acted on: the same press, from another device.
+    Again,
+    /// The screens were dark at the press: it only lit them.
+    Dark,
+}
+
+impl Release {
+    /// The reason, for the log.
+    fn says(self) -> &'static str {
+        match self {
+            Release::Sleeps => "sleep",
+            Release::Unseen => "nothing: its press wasn't seen",
+            Release::AfterResume => "nothing: just after a wake",
+            Release::Held => "nothing: held, not pressed",
+            Release::Again => "nothing: the same press as the last, from another device",
+            Release::Dark => "nothing more: the screens were dark, and it lit them",
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct PowerKey {
-    /// When the press now down came down, and whether the screens were dark then.
-    down: Option<(u64, bool)>,
+    /// The press now down.
+    down: Option<Down>,
     /// When a release was last acted on.
     acted_at: Option<u64>,
     /// When the device last woke from sleep.
@@ -50,11 +100,12 @@ pub struct PowerKey {
 }
 
 impl PowerKey {
-    /// The key came down at `now`, with the screens `dark` or not. The same press from another device,
-    /// within [`ONCE_WITHIN`], keeps the first one's screens: by then the first has lit them.
-    pub(crate) fn pressed(&mut self, dark: bool, now: u64) {
-        if self.down.is_none_or(|(at, _)| now >= at + ONCE_WITHIN) {
-            self.down = Some((now, dark));
+    /// The key came down at `now`, with the screens at idle `stage` and `turned_off` by the Screens off
+    /// button or not. The same press from another device, within [`ONCE_WITHIN`], keeps the first one's
+    /// screens: by then the first has lit them.
+    pub(crate) fn pressed(&mut self, stage: Stage, turned_off: bool, now: u64) {
+        if self.down.is_none_or(|d| now >= d.at + ONCE_WITHIN) {
+            self.down = Some(Down { at: now, stage, turned_off });
         }
     }
 
@@ -63,37 +114,44 @@ impl PowerKey {
         self.resumed_at = Some(now);
     }
 
-    /// The key came up at `now` after `held`. Whether it puts the device to sleep. A release whose press
-    /// wasn't seen, such as one that came down before ClamShell started, does nothing.
-    pub(crate) fn released(&mut self, held: Duration, now: u64) -> bool {
-        let Some((_, dark)) = self.down.take() else {
-            return false;
+    /// The key came up at `now` after `held`: what that does, and the press it ends.
+    fn released(&mut self, held: Duration, now: u64) -> (Release, Option<Down>) {
+        let Some(down) = self.down.take() else {
+            return (Release::Unseen, None);
         };
-        if self.resumed_at.is_some_and(|at| now < at + AFTER_RESUME) || held >= HOLD {
-            return false;
-        }
-        if self.acted_at.is_some_and(|at| now < at + ONCE_WITHIN) {
-            return false;
-        }
-        self.acted_at = Some(now);
-        !dark
+        let release = if self.resumed_at.is_some_and(|at| now < at + AFTER_RESUME) {
+            Release::AfterResume
+        } else if held >= HOLD {
+            Release::Held
+        } else if self.acted_at.is_some_and(|at| now < at + ONCE_WITHIN) {
+            Release::Again
+        } else {
+            self.acted_at = Some(now);
+            if down.dark() { Release::Dark } else { Release::Sleeps }
+        };
+        (release, Some(down))
     }
 }
 
 impl State {
     /// The power key. Its press is input; a release that is a press with the screens on sleeps through the
-    /// Power tab's Sleep (see the module doc).
+    /// Power tab's Sleep (see the module doc). Each release is logged with what it did.
     pub(crate) fn on_power_key(&mut self, event: PowerKeyEvent, out: &mut Out) {
         let now = self.clock.mono();
         match event {
             PowerKeyEvent::Pressed => {
-                let dark = self.idle.stage() >= crate::idle::Stage::Off || self.idle.turned_off();
-                self.power_key.pressed(dark, now);
+                self.power_key.pressed(self.idle.stage(), self.idle.turned_off(), now);
                 self.idle.own_input(now);
             }
             PowerKeyEvent::Released { held } => {
-                if self.power_key.released(held, now) {
-                    self.on_power(PowerAct::Sleep, out);
+                let (release, down) = self.power_key.released(held, now);
+                let screens = down.map_or_else(String::new, |d| {
+                    let off = if d.turned_off { ", turned off by the Screens off button" } else { "" };
+                    format!(", pressed with the screens {:?}{off}", d.stage)
+                });
+                out.log(LogLevel::Info, format!("power key: up after {} ms{screens}: {}", held.as_millis(), release.says()));
+                if release == Release::Sleeps {
+                    self.on_power(PowerAct::Sleep, crate::power::Asker::PowerKey, out);
                 }
             }
         }
@@ -246,5 +304,30 @@ mod tests {
         let fx = press(&mut s, SHORT);
         assert!(!fx.iter().any(|e| matches!(e, Effect::Power(_))), "{fx:?}");
         assert_eq!(s.bottom().notice().map(|n| &n.what), Some(&crate::bottom::notice::NoticeKind::NotDeviceSession));
+    }
+
+    fn log(s: &mut State) -> Vec<String> {
+        s.take_log().map(|(_, line)| line).collect()
+    }
+
+    /// Every release says what it did, with the screens at its press.
+    #[test]
+    fn each_release_is_logged_with_why() {
+        let mut s = device();
+        log(&mut s);
+        s.applied(Event::PowerKey(PowerKeyEvent::Released { held: SHORT }));
+        assert_eq!(log(&mut s), ["power key: up after 200 ms: nothing: its press wasn't seen"]);
+        assert!(sleeps(&press(&mut s, SHORT)));
+        assert_eq!(log(&mut s), ["power key: up after 200 ms, pressed with the screens Awake: sleep", "power: sleep, by the power key"]);
+        press(&mut s, HOLD);
+        assert_eq!(log(&mut s), ["power key: up after 1000 ms, pressed with the screens Awake: nothing: held, not pressed"]);
+        s.applied(Event::tick(1300));
+        press(&mut s, SHORT);
+        assert_eq!(log(&mut s), ["power key: up after 200 ms, pressed with the screens Off: nothing more: the screens were dark, and it lit them"]);
+        press(&mut s, SHORT);
+        assert_eq!(log(&mut s), ["power key: up after 200 ms, pressed with the screens Awake: nothing: the same press as the last, from another device"]);
+        s.applied(Event::Resumed);
+        press(&mut s, SHORT);
+        assert_eq!(log(&mut s), ["power key: up after 200 ms, pressed with the screens Awake: nothing: just after a wake"]);
     }
 }

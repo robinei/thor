@@ -24,7 +24,7 @@
 use std::sync::Arc;
 
 use crate::effect::Effect;
-use crate::out::Out;
+use crate::out::{LogLevel, Out};
 use crate::settings::{Setting, Values};
 
 /// The compositor reports no input after this many seconds without any.
@@ -294,7 +294,23 @@ impl Idle {
         }
         let wanted = self.wanted(now, policy);
         if wanted != self.stage {
+            if wanted == Stage::Asleep {
+                out.log(LogLevel::Info, self.sleep_reason(now, policy));
+            }
             self.set(wanted, now);
+        }
+    }
+
+    /// Why idle sleeps at `now`, with the times, for the log.
+    fn sleep_reason(&self, now: u64, policy: Policy) -> String {
+        let mins = |t: Option<u64>| t.map_or_else(|| "never".to_owned(), |t| format!("{} min", t / 60));
+        let times = format!("screens off after {}, sleep after {}", mins(policy.screen_off), mins(policy.sleep));
+        match self.turned_off {
+            Some(at) => format!("idle: sleep, {} s after the Screens off button ({times})", now.saturating_sub(at)),
+            None => {
+                let quiet = self.idle_for(now).unwrap_or(0);
+                format!("idle: sleep, no input for {quiet} s ({times}; the compositor {:?})", self.compositor)
+            }
         }
     }
 }
@@ -396,7 +412,10 @@ mod tests {
         let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
         s.applied(Event::tick(1000));
         s.applied(Event::Idle(IdleEvent::Watching(true)));
+        s.take_log().count();
         assert!(s.applied(Event::tick(1900)).contains(&Effect::Sleep));
+        let log: Vec<String> = s.take_log().map(|(_, line)| line).collect();
+        assert_eq!(log, ["idle: sleep, no input for 900 s (screens off after 5 min, sleep after 15 min; the compositor Silent)"], "said with why");
     }
 
     /// A refresh rate calibration measures on the main screen, so while it runs idle stays awake, and
@@ -562,7 +581,10 @@ mod tests {
         s.applied(Event::Idle(IdleEvent::CompositorQuiet));
         press_screens_off(&mut s);
         assert!(!s.applied(Event::tick(1000 + 599)).contains(&Effect::Sleep));
+        s.take_log().count();
         assert!(s.applied(Event::tick(1000 + 600)).contains(&Effect::Sleep), "10 minutes after");
+        let log: Vec<String> = s.take_log().map(|(_, line)| line).collect();
+        assert_eq!(log, ["idle: sleep, 600 s after the Screens off button (screens off after 5 min, sleep after 15 min)"], "said with why");
         // A video playing: the compositor hears it, and the screens stay off without sleeping.
         let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
         s.applied(Event::tick(1000));

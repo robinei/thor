@@ -237,6 +237,13 @@ fn watch(take_keys: bool, power_key: Option<&'static str>, sink: &impl Sink) -> 
                     presses.push(event);
                 }
                 if take_keys && d.lid && raw.kind == EventType::SWITCH && raw.code == SwitchCode::SW_LID.0 {
+                    // The lid's sleep is logind's (HandleLidSwitch); said here so that ClamShell's log has
+                    // every reason for a sleep.
+                    if raw.value != 0 {
+                        log::info!("lid closed: logind puts the device to sleep");
+                    } else {
+                        log::info!("lid open");
+                    }
                     lid(raw.value != 0);
                 }
                 // Events were dropped, perhaps the lid's among them, so read the lid as it is now.

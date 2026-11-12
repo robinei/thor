@@ -178,7 +178,7 @@ impl State {
             Id::Device(id) => self.device_view.tap(id, self.setup.account(), self.clock.mono(), out),
             Id::Setup(id) => self.setup.wizard_tap(id, out),
             Id::CloseHelp => out.events.push(Event::Entry(crate::BuiltinApp::Help.id().into(), crate::EntryAct::Quit)),
-            Id::Power(PowerId::Act(act)) => self.on_power(act, out),
+            Id::Power(PowerId::Act(act)) => self.on_power(act, crate::power::Asker::Tab, out),
             Id::Power(id) => {
                 self.sys.on_spender(id, &self.session, out);
             }

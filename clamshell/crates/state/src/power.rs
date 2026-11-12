@@ -25,6 +25,27 @@ pub const CLOSE_WAIT: u64 = 15;
 
 pub use clamshell_library::PowerAct;
 
+/// What asked for a power act, for the log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Asker {
+    /// A tap on the Power tab, or the pad's A on it.
+    Tab,
+    /// The Tools' entry of the same name.
+    Tools,
+    /// A press of the power key (see [`crate::power_key`]).
+    PowerKey,
+}
+
+impl Asker {
+    fn says(self) -> &'static str {
+        match self {
+            Asker::Tab => "the Power tab",
+            Asker::Tools => "the Tools' entry",
+            Asker::PowerKey => "the power key",
+        }
+    }
+}
+
 /// Where Restart or Shut down is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PowerStage {
@@ -70,11 +91,12 @@ impl State {
     /// A tap on Sleep, Restart or Shut down, or the pad's A on it, on the Power tab or as the Tools' entry
     /// of the same name (see [`crate::Session::launch`]). While programs close or logind was asked,
     /// nothing.
-    pub(crate) fn on_power(&mut self, act: PowerAct, out: &mut Out) {
+    pub(crate) fn on_power(&mut self, act: PowerAct, asker: Asker, out: &mut Out) {
         let now = self.clock.mono();
         match (act, self.power.stage(now)) {
             (_, PowerStage::Closing { .. } | PowerStage::Asked(_)) => {}
             (PowerAct::Sleep, _) => {
+                out.log(LogLevel::Info, format!("power: sleep, by {}", asker.says()));
                 self.power.stage = PowerStage::Ready;
                 self.ask_logind(PowerAct::Sleep, out);
             }
@@ -167,8 +189,10 @@ mod tests {
     #[test]
     fn sleep_suspends_at_once() {
         let mut s = device();
+        s.take_log().count();
         assert_eq!(power_effects(&press(&mut s, PowerAct::Sleep)), vec![PowerAct::Sleep]);
         assert_eq!(s.power_stage(), PowerStage::Ready);
+        assert_eq!(s.take_log().map(|(_, line)| line).collect::<Vec<_>>(), ["power: sleep, by the Power tab"], "said with why");
     }
 
     /// Sleep while a restart waits for its second tap: it sleeps, and the restart is no longer waiting.
@@ -277,7 +301,9 @@ mod tests {
         };
         let mut s = tools();
         let run = |s: &mut State, id: &str| s.applied(Event::Entry(id.into(), EntryAct::Play));
+        s.take_log().count();
         assert_eq!(power_effects(&run(&mut s, "tool:sleep")), vec![PowerAct::Sleep]);
+        assert!(s.take_log().any(|(_, line)| line == "power: sleep, by the Tools' entry"), "said with why");
         assert!(power_effects(&run(&mut s, "tool:restart")).is_empty());
         assert!(matches!(s.power_stage(), PowerStage::Confirming { act: PowerAct::Restart, .. }));
         assert_eq!(power_effects(&run(&mut s, "tool:restart")), vec![PowerAct::Restart]);
