@@ -1121,7 +1121,8 @@ sent dimmed. Tests:
   show, a first interval seeded at start where needed; a lost source, missing or reset counters, no time
   elapsed or clients gone give no load this time (`gpu_held`, the state keeping the last load shown and
   its graph skipping the reading) until an interval is valid; a machine without either source gives
-  none. Readings every second while shown, every five while hidden, the graphs' history kept. Tests:
+  none. Readings every second while shown, every five while hidden, none while the screens are off, the
+  graphs' history kept. Tests:
   `a_direct_gpu_reading_never_scans_processes_and_clears_the_fallback`,
   `gpu_fallback_handles_missing_reset_and_repeated_samples`.
 - Metrics watch `Watch(Metrics, on)` (the sysinfo or Power tab shown, the screens on): `hidden
@@ -1129,10 +1130,18 @@ sent dimmed. Tests:
   so the loads, rates between two readings, are of now within a moment; `shown --Shown(false)--> hidden
   [every five seconds]`. Tests: `shown_again_the_second_reading_comes_soon`,
   `the_thread_reads_at_once_when_shown_and_again_soon_after`.
+- The screens: the metrics thread is sent the bar's status watch too (`Watch(Status, on)`, its
+  `Screens(on)`): `on --Screens(false)--> off [nothing read, commands included]`, `off --Screens(true)-->
+  on [a reading at once, the next 250 ms later, then as shown or hidden says]`; commands waiting together
+  read once. The battery's and the thermal zones' files wake the firmware behind them, and nothing is
+  drawn then. Restarted, the thread starts with the screens on and is told if they are off
+  (`each_restarted_reader_is_sent_its_tabs_watch`). Tests: `with_the_screens_off_nothing_is_read`,
+  `the_thread_reads_nothing_while_the_screens_are_off`.
 - The values and graphs last read stay shown while the watch is off and once it is on again; nothing is
-  cleared. While the screens are off (idle `Off` or `Asleep`) readings update the values but add nothing
-  to the graphs, which go on from where they were at the wake, with neither a gap nor zeros for the time
-  off. Test: `readings_and_their_graphs_stay_while_the_screens_are_off_and_on_again`.
+  cleared. While the screens are off (idle `Off` or `Asleep`) a reading that comes anyway (one under
+  way) updates the values but adds nothing to the graphs, which go on from where they were at the wake,
+  with neither a gap nor zeros for the time off; the first reading after the wake has the loads over
+  the time off. Test: `readings_and_their_graphs_stay_while_the_screens_are_off_and_on_again`.
 
 ## Notifications (notifications/, apply/notifying.rs)
 

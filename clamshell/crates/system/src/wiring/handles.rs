@@ -10,6 +10,7 @@ use crate::launch::launcher;
 use crate::network::{bluetooth, wifi};
 use crate::os::worker::{Shown, Worker};
 use crate::paths::Paths;
+use crate::readings::metrics;
 use crate::session::notifications::Command as Notifications;
 use crate::session::portal::Command as Portal;
 use crate::store::{Write, Writer};
@@ -33,7 +34,7 @@ pub struct Handles {
     pub(crate) notifications: Worker<Notifications>,
     /// The file chooser served to apps, which answers their requests.
     pub(crate) portal: Worker<Portal>,
-    pub(crate) metrics: Worker<Shown>,
+    pub(crate) metrics: Worker<metrics::Command>,
     /// The bar's status, read often while the screens are on.
     pub(crate) status: Worker<Shown>,
     pub(crate) icons: Worker<(std::sync::Arc<str>, String)>,
@@ -175,10 +176,14 @@ impl Handles {
             // The Power tab shows the metrics too.
             Watch::Battery => {
                 self.battery.send(Shown(on));
-                self.metrics.send(Shown(on));
+                self.metrics.send(metrics::Command::Shown(on));
             }
-            Watch::Metrics => self.metrics.send(Shown(on)),
-            Watch::Status => self.status.send(Shown(on)),
+            Watch::Metrics => self.metrics.send(metrics::Command::Shown(on)),
+            // The screens on or off: the bar's status, and the metrics, which aren't read while they are off.
+            Watch::Status => {
+                self.status.send(Shown(on));
+                self.metrics.send(metrics::Command::Screens(on));
+            }
             // Read once as the tab opens, since it changes only through the tab.
             Watch::Time if on => self.system.send(crate::errands::Command::ReadTime),
             Watch::Time => {}

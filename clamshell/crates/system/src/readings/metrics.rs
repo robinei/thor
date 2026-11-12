@@ -2,10 +2,11 @@
 //! load and frequency, temperatures, memory and battery power. They are read once a second while they
 //! can be seen, meaning the sysinfo or Power tab is open, ClamShell's view is on the bottom screen and
 //! the screens are on. Otherwise they are read every five seconds, which keeps the graphs' history at a
-//! coarser rate.
+//! coarser rate. While the screens are off nothing is read: the graphs add nothing then, and the
+//! battery's and the thermal zones' files wake the CPU and the firmware behind them.
 //!
-//! Shown again, they are read at once and once more a quarter of a second later, so the loads, which are
-//! rates over the interval between readings, are of now within a moment.
+//! Shown again, or with the screens back on, they are read at once and once more a quarter of a second
+//! later, so the loads, which are rates over the interval between readings, are of now within a moment.
 //!
 //! Every source is optional, and what a machine lacks stays `None`. The sources are /proc/stat,
 //! /proc/meminfo, cpufreq, hwmon and thermal zones, amdgpu on a desktop or devfreq for the Thor's Adreno,
@@ -23,7 +24,7 @@ use std::time::{Duration, Instant};
 use clamshell_state::status::metrics::{MAX_CORES, Metrics};
 use clamshell_state::{Event, Reading};
 
-use crate::os::worker::{Next, Shown, Worker};
+use crate::os::worker::{Next, Worker};
 use crate::os::{drm, sys, worker};
 use crate::{Closed, Sink};
 
@@ -36,25 +37,44 @@ const HIDDEN_EVERY: Duration = Duration::from_secs(5);
 /// has no interval until its second sample.
 const AGAIN_AFTER: Duration = Duration::from_millis(250);
 
-/// Starts the metrics thread. Its commands say whether the metrics can be seen; they are read at once
-/// when they become visible.
-pub(crate) fn spawn(sink: impl Sink) -> io::Result<Worker<Shown>> {
+/// What the metrics thread is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Command {
+    /// Whether the metrics are shown (the sysinfo or Power tab): read every second, else every five.
+    Shown(bool),
+    /// Whether the screens are on ([`clamshell_state::Watch::Status`]). While they are off nothing is read.
+    Screens(bool),
+}
+
+/// Starts the metrics thread. Its commands say whether the metrics can be seen and whether the screens
+/// are on; they are read at once when either comes.
+pub(crate) fn spawn(sink: impl Sink) -> io::Result<Worker<Command>> {
     Worker::spawn(clamshell_state::Thread::Metrics.name(), move |commands| {
         let _ = follow(&sink, commands);
     })
 }
 
-/// Reads and sends the metrics as [`Pace`] says, until the UI is gone.
-fn follow(sink: &impl Sink, commands: &Receiver<Shown>) -> Result<(), Closed> {
+/// Reads and sends the metrics as [`Pace`] says, until the UI is gone. Commands that wait together are
+/// taken together, so the screens and a tab coming back at once read once.
+fn follow(sink: &impl Sink, commands: &Receiver<Command>) -> Result<(), Closed> {
     let mut previous = read_cpu_times();
     let mut gpu = GpuTimes::default();
     let mut pace = Pace::default();
-    let mut wait = HIDDEN_EVERY;
+    let mut wait = pace.next();
     loop {
-        match worker::next(commands, Some(wait)) {
-            Next::Command(Shown(shown)) => pace.show(shown),
+        match worker::next(commands, wait) {
+            Next::Command(command) => {
+                pace.take(command);
+                while let Ok(command) = commands.try_recv() {
+                    pace.take(command);
+                }
+            }
             Next::Elapsed => {}
             Next::Disconnected => return Ok(()),
+        }
+        if !pace.screens {
+            wait = pace.next();
+            continue;
         }
         let now = read_cpu_times();
         let mut m = read(&previous, &now);
@@ -69,27 +89,47 @@ fn follow(sink: &impl Sink, commands: &Receiver<Shown>) -> Result<(), Closed> {
     }
 }
 
-/// When the next reading is due. A command reads at once; shown again after being hidden, the reading
-/// after that comes [`AGAIN_AFTER`] later, and then every [`SHOWN_EVERY`]. Hidden, every [`HIDDEN_EVERY`].
-#[derive(Debug, Default)]
+/// When the next reading is due. A command reads at once, unless the screens are off; shown again after
+/// being hidden, or with the screens back on, the reading after that comes [`AGAIN_AFTER`] later, and then
+/// every [`SHOWN_EVERY`]. Hidden, every [`HIDDEN_EVERY`]. With the screens off, none.
+#[derive(Debug)]
 struct Pace {
     shown: bool,
+    /// The screens are on, as they are at the start.
+    screens: bool,
     again: bool,
 }
 
+impl Default for Pace {
+    fn default() -> Self {
+        Pace { shown: false, screens: true, again: false }
+    }
+}
+
 impl Pace {
-    fn show(&mut self, shown: bool) {
-        self.again = shown && !self.shown;
-        self.shown = shown;
+    fn take(&mut self, command: Command) {
+        match command {
+            Command::Shown(shown) => {
+                self.again |= shown && !self.shown;
+                self.shown = shown;
+            }
+            Command::Screens(on) => {
+                self.again |= on && !self.screens;
+                self.screens = on;
+            }
+        }
     }
 
-    /// The wait after a reading.
-    fn next(&mut self) -> Duration {
-        match (std::mem::take(&mut self.again), self.shown) {
+    /// The wait after a reading, or after a command with the screens off.
+    fn next(&mut self) -> Option<Duration> {
+        if !self.screens {
+            return None;
+        }
+        Some(match (std::mem::take(&mut self.again), self.shown) {
             (true, _) => AGAIN_AFTER,
             (false, true) => SHOWN_EVERY,
             (false, false) => HIDDEN_EVERY,
-        }
+        })
     }
 }
 
@@ -323,15 +363,30 @@ mod tests {
     #[test]
     fn shown_again_the_second_reading_comes_soon() {
         let mut pace = Pace::default();
-        assert_eq!(pace.next(), HIDDEN_EVERY);
-        pace.show(true);
-        assert_eq!([pace.next(), pace.next(), pace.next()], [AGAIN_AFTER, SHOWN_EVERY, SHOWN_EVERY]);
-        pace.show(true);
-        assert_eq!(pace.next(), SHOWN_EVERY, "already shown");
-        pace.show(false);
-        assert_eq!(pace.next(), HIDDEN_EVERY);
-        pace.show(true);
-        assert_eq!(pace.next(), AGAIN_AFTER);
+        assert_eq!(pace.next(), Some(HIDDEN_EVERY));
+        pace.take(Command::Shown(true));
+        assert_eq!([pace.next(), pace.next(), pace.next()], [AGAIN_AFTER, SHOWN_EVERY, SHOWN_EVERY].map(Some));
+        pace.take(Command::Shown(true));
+        assert_eq!(pace.next(), Some(SHOWN_EVERY), "already shown");
+        pace.take(Command::Shown(false));
+        assert_eq!(pace.next(), Some(HIDDEN_EVERY));
+        pace.take(Command::Shown(true));
+        assert_eq!(pace.next(), Some(AGAIN_AFTER));
+    }
+
+    /// With the screens off nothing is due, shown or not; back on, the next reading comes soon, then as
+    /// shown or hidden says.
+    #[test]
+    fn with_the_screens_off_nothing_is_read() {
+        let mut pace = Pace::default();
+        pace.take(Command::Screens(false));
+        assert_eq!(pace.next(), None);
+        pace.take(Command::Shown(false));
+        assert_eq!(pace.next(), None, "a command doesn't read with the screens off");
+        pace.take(Command::Screens(true));
+        assert_eq!([pace.next(), pace.next()], [Some(AGAIN_AFTER), Some(HIDDEN_EVERY)]);
+        pace.take(Command::Screens(true));
+        assert_eq!(pace.next(), Some(HIDDEN_EVERY), "already on");
     }
 
     /// Through the thread: hidden, nothing comes for five seconds; shown, the first reading comes at
@@ -348,11 +403,37 @@ mod tests {
         };
         assert!(reading(Duration::from_millis(300)).is_none(), "hidden: none yet");
         let start = Instant::now();
-        commands.send(Shown(true)).unwrap();
+        commands.send(Command::Shown(true)).unwrap();
         assert!(reading(Duration::from_millis(200)).is_some(), "at once");
         assert!(reading(Duration::from_millis(800)).is_some(), "soon after");
         let second = start.elapsed();
         assert!(second >= AGAIN_AFTER && second < SHOWN_EVERY, "{second:?}");
+        drop(commands);
+        thread.join().unwrap().unwrap();
+    }
+
+    /// Through the thread: with the screens off, no reading comes, not even for a command; back on, one
+    /// comes at once and the next soon after; the screens and the tab coming back together read once.
+    #[test]
+    fn the_thread_reads_nothing_while_the_screens_are_off() {
+        let (events, received) = std::sync::mpsc::channel();
+        let (commands, taken) = std::sync::mpsc::channel();
+        commands.send(Command::Screens(false)).unwrap();
+        let thread = std::thread::spawn(move || follow(&events, &taken));
+        let reading = |within: Duration| match received.recv_timeout(within) {
+            Ok(Event::Reading(Reading::Metrics(m))) => Some(m),
+            Ok(other) => panic!("{other:?}"),
+            Err(_) => None,
+        };
+        commands.send(Command::Shown(false)).unwrap();
+        assert!(reading(Duration::from_millis(300)).is_none(), "screens off: none");
+        let start = Instant::now();
+        commands.send(Command::Screens(true)).unwrap();
+        commands.send(Command::Shown(true)).unwrap();
+        assert!(reading(Duration::from_millis(200)).is_some(), "at once");
+        assert!(reading(Duration::from_millis(800)).is_some(), "soon after");
+        let second = start.elapsed();
+        assert!(second >= AGAIN_AFTER && second < SHOWN_EVERY, "one reading for both commands, then the next soon: {second:?}");
         drop(commands);
         thread.join().unwrap().unwrap();
     }
