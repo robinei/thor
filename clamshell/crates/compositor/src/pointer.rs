@@ -223,11 +223,12 @@ impl Server {
         result
     }
 
-    /// Relative-only devices, including libinput mice, also move our cursor.
+    /// Relative-only devices (libinput's mice, the pad mouse, ClamShell's touchpad) also move our cursor,
+    /// within the top screen (see [`crate::screens::Screens::clamp_top`]).
     pub(crate) fn pointer_relative(&mut self, delta: Point<f64, Logical>, unaccelerated: Point<f64, Logical>, time: InputTime) {
         self.relative_motion(delta, unaccelerated, time);
         if !self.pointer_locked() {
-            self.pointer_absolute(self.pointer.location + delta, time);
+            self.pointer_absolute(self.screens.clamp_top(self.pointer.location + delta), time);
         }
     }
 

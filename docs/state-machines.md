@@ -1649,10 +1649,15 @@ Tests (tests/pointer_tests.rs; each checks the exact sequence of host modes):
 `opening_a_menu_releases_the_pointer_capture_and_takes_the_keyboard` (a menu releases a lock). `tests/nested-compositor.py` checks that the nested host offers
 no capture. A real mouse's relative motion: on the device.
 
-- The free pointer's absolute position is clipped to the scene both screens make, adjacent with no gap
-  at their seam, on resize too; relative motion goes to the client before the clipping, so a game gets
+- The free pointer's absolute position (the nested window's) is clipped to the scene both screens make,
+  adjacent with no gap at their seam, on resize too. Relative motion (a mouse, the pad mouse, ClamShell's
+  touchpad) keeps it on the top screen: the second screen is touched, and lies below the top one on the
+  device but to its right in the scene, so a pointer there could only come back sideways; one put there
+  by an absolute position comes back to the top screen's edge with the next relative motion. Nothing
+  else puts the pointer on the second screen (no warp; touch doesn't move it), so a window moved there is
+  touched, not pointed at. Relative motion goes to the client before the clipping, so a game gets
   the whole accelerated and raw deltas; a lock keeps its position, a confinement its region. Tests:
-  `the_free_cursor_stays_in_the_scene_and_crosses_between_both_screens`,
+  `relative_motion_keeps_the_cursor_on_the_top_screen_and_brings_it_back_from_the_second`,
   `clipping_the_cursor_does_not_clip_relative_motion_sent_to_a_client`.
 
 ## Frames, buffers, screenshots and the clipboard (compositor/)

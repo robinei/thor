@@ -458,20 +458,25 @@ fn a_host_that_cannot_release_capture_ends_the_unusable_session() {
 }
 
 #[test]
-fn the_free_cursor_stays_in_the_scene_and_crosses_between_both_screens() {
+fn relative_motion_keeps_the_cursor_on_the_top_screen_and_brings_it_back_from_the_second() {
+    use clamshell_ui::Screen;
     let (_, mut server) = ServerBuilder::new().relative_motion().started();
     let time = InputTime::now();
     server.pointer_absolute((-5000.0, -5000.0).into(), time);
     assert_eq!(server.pointer.location, (0.0, 0.0).into());
     server.pointer_relative((5000.0, 5000.0).into(), (5000.0, 5000.0).into(), time);
-    assert_eq!(server.pointer.location, (1579.0, 539.0).into());
+    assert_eq!(server.pointer.location, (959.0, 539.0).into(), "the top screen's corner, not the scene's");
     server.pointer_relative((-1.0, -1.0).into(), (-1.0, -1.0).into(), time);
-    assert_eq!(server.pointer.location, (1578.0, 538.0).into(), "no off-screen distance to travel back");
-    server.pointer_absolute((959.5, 200.0).into(), time);
+    assert_eq!(server.pointer.location, (958.0, 538.0).into(), "no off-screen distance to travel back");
+    server.pointer_absolute((958.5, 200.0).into(), time);
     server.pointer_relative((1.0, 0.0).into(), (1.0, 0.0).into(), time);
-    assert_eq!(server.screen_position(server.pointer.location), (clamshell_ui::Screen::Bottom, (0.5, 200.0)));
-    server.pointer_relative((-1.0, 0.0).into(), (-1.0, 0.0).into(), time);
-    assert_eq!(server.screen_position(server.pointer.location), (clamshell_ui::Screen::Top, (959.5, 200.0)));
+    assert_eq!(server.screen_position(server.pointer.location), (Screen::Top, (959.0, 200.0)), "stopped at the seam");
+    // An absolute position (the nested window's) may be on the second screen; relative motion, even
+    // upwards only, brings it back to the top screen's edge.
+    server.pointer_absolute((1200.0, 300.0).into(), time);
+    assert_eq!(server.screen_position(server.pointer.location), (Screen::Bottom, (240.0, 300.0)));
+    server.pointer_relative((0.0, -10.0).into(), (0.0, -10.0).into(), time);
+    assert_eq!(server.pointer.location, (959.0, 290.0).into());
     server.pointer_absolute((5000.0, 5000.0).into(), time);
     assert_eq!(server.pointer.location, (1579.0, 539.0).into());
     server.resize((790, 270));

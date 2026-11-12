@@ -45,6 +45,14 @@ impl Screens {
         (point.x.clamp(0.0, f64::from(self.size.0.saturating_sub(1).max(0))), point.y.clamp(0.0, f64::from(self.size.1.saturating_sub(1).max(0)))).into()
     }
 
+    /// Keeps relative motion's pointer on the top screen. The second screen is touched, not pointed at, and
+    /// on the device it lies below the top one while in the scene it is to the right, so a pointer moved
+    /// onto it could only come back by a move sideways, with the cursor out of sight above. A pointer on it
+    /// (put there by an absolute position, the nested window's) comes back with the next relative motion.
+    pub(crate) fn clamp_top(&self, point: Point<f64, Logical>) -> Point<f64, Logical> {
+        (point.x.clamp(0.0, f64::from(self.top_width.saturating_sub(1).max(0))), point.y.clamp(0.0, f64::from(self.size.1.saturating_sub(1).max(0)))).into()
+    }
+
     /// Whether a point `x` across the scene is on the second screen, which lies right of the top one.
     pub(crate) fn below(&self, x: f64) -> bool {
         x >= f64::from(self.top_width)
