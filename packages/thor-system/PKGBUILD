@@ -4,7 +4,8 @@
 # (logind, s2idle, the wake log), the boot (thor-boot, our initramfs, the first boot's growing and swap
 # file), the checks at each boot (thor-selftest), the account helper for ClamShell's Device view
 # (thor-account, through pkexec; its status in /run/thor-account, written at boot by thor-account.service),
-# the touchscreens' and uinput's udev entries. Built from the checkout this PKGBUILD is in.
+# the x86 guest's setup for Valve's FEX tool (fex-guest-setup, through pkexec: Valve's x86 libraries
+# around fex-guest's files, and their removal with it), the touchscreens' and uinput's udev entries. Built from the checkout this PKGBUILD is in.
 pkgname=thor-system
 pkgver=0
 pkgrel=1
@@ -14,7 +15,7 @@ url=https://github.com/robinei/thor
 license=('MIT OR Apache-2.0')
 # (Not linux-thor: the test machine's image has Arch's kernel, which thor-boot leaves alone.)
 depends=(clamshell systemd polkit sudo openssh terminus-font python mkinitcpio gzip util-linux e2fsprogs cloud-guest-utils
-         gptfdisk zram-generator pipewire upower)
+         gptfdisk zram-generator pipewire upower curl zstd)
 optdepends=('linux-thor: the Thor'"'"'s kernel'
             'thor-firmware: the Thor'"'"'s firmware (built locally from ROCKNIX'"'"'s release)'
             'thor-ucm: the Thor'"'"'s sound profiles')

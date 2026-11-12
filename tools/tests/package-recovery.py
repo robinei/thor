@@ -1180,6 +1180,163 @@ class SteamIcons(unittest.TestCase):
         self.assertFalse((m.root / 'home/.local/share/icons').exists())
 
 
+class FexGuestSetup(unittest.TestCase):
+    """fex-guest-setup with a stub download of Valve's deps package and a stub pacman owning fex-guest's
+    files: the tree is taken as set up only when complete, and then holds pacman's files and the pinned
+    version's, nothing else."""
+
+    SCRIPT = REPO / 'packages/thor-system/root/usr/lib/thor/fex-guest-setup'
+    ROOTS = ['/usr/share/guestos', '/var/lib/thor', '/var/cache/thor', '/run/lock']
+    TREE = 'usr/share/guestos/fex-mesa'
+    OURS = ['graphics_provider.json', 'usr/lib/libvulkan_freedreno.so', 'usr/lib32/libvulkan_freedreno.so']
+    DEPS = {'usr/lib/libc.so.6': 'glibc', 'usr/lib/libdrm.so.2': 'libdrm', 'lib': '->usr/lib'}
+
+    def machine(self):
+        m = Machine()
+        self.addCleanup(m.close)
+        for path in self.OURS:
+            m.file(f'{self.TREE}/{path}', 'ours')
+        m.file('pacman-files', ''.join(f'{m.root}/{self.TREE}/{p}\n' for p in ['', 'usr/', 'usr/lib/', 'usr/lib32/', *self.OURS]))
+        m.command('pacman', '\n'.join([
+            'case "$*" in',
+            '    "-Qq fex-guest") echo fex-guest ;;',
+            f'    "-Qlq fex-guest") cat {m.root}/pacman-files ;;',
+            '    "-Q fex-guest") echo "fex-guest 1-1" ;;',
+            '    *) exit 1 ;;',
+            'esac']))
+        m.command('id', 'echo 0')
+        # curl: the archive to -o, all of it ("full", resumed from the -o file's size with -C -), its
+        # first half ("cut"), or something else ("other").
+        m.file('curl-mode', 'full')
+        archive = m.root / 'deps.pkg'
+        m.command('curl', '\n'.join([
+            'out= resume=',
+            'while [ $# -gt 0 ]; do case $1 in -o) out=$2; shift 2 ;; -C) resume=1; shift 2 ;; *) shift ;; esac; done',
+            'from=0',
+            '[ -z "$resume" ] || [ ! -f "$out" ] || from=$(stat -c %s "$out")',
+            f'case $(cat {m.root}/curl-mode) in',
+            f'    full) tail -c +$((from + 1)) {archive} >> "$out" ;;',
+            f'    cut) head -c $(($(stat -c %s {archive}) / 2)) {archive} > "$out"; exit 18 ;;',
+            '    other) echo other > "$out" ;;',
+            'esac']))
+        return m
+
+    def archive(self, m, files):
+        """Valve's package: FILES (path: text, or '->target' for a link) in its tree, and its .PKGINFO.
+        Its checksum."""
+        build = m.root / 'archive'
+        shutil.rmtree(build, ignore_errors=True)
+        (build / self.TREE).mkdir(parents=True)
+        (build / '.PKGINFO').write_text('pkgname = deps\n')
+        for path, text in files.items():
+            target = build / self.TREE / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if text.startswith('->'):
+                target.symlink_to(text[2:])
+            else:
+                target.write_text(text)
+        subprocess.run(['tar', '-I', 'zstd', '-cf', m.root / 'deps.pkg', '-C', build, '.PKGINFO', 'usr'], check=True)
+        return hashlib.sha256((m.root / 'deps.pkg').read_bytes()).hexdigest()
+
+    def setup(self, m, *args, sha='0' * 64, version='20260820-4'):
+        """The helper pinned to VERSION and SHA, its folders in the machine's root."""
+        source = re.sub(r'(?m)^SHA256=\w+$', f'SHA256={sha}', self.SCRIPT.read_text())
+        source = re.sub(r'(?m)^VERSION=\S+$', f'VERSION={version}', source)
+        source = re.sub('|'.join(re.escape(root) for root in self.ROOTS), lambda match: f'{m.root}{match.group()}', source)
+        script = m.file('script', source)
+        return subprocess.run(['bash', script, *args], env=m.env, capture_output=True, text=True, timeout=15)
+
+    def files(self, m):
+        tree = m.root / self.TREE
+        return sorted(str(p.relative_to(tree)) for p in tree.rglob('*') if p.is_symlink() or not p.is_dir())
+
+    def downloads(self, m):
+        return list((m.root / 'var/cache/thor/fex-guest').iterdir())
+
+    def test_a_download_that_doesnt_match_the_pin_changes_nothing(self):
+        m = self.machine()
+        sha = self.archive(m, self.DEPS)
+        m.file('curl-mode', 'other')
+        result = self.setup(m, sha=sha)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('checksum mismatch', result.stdout)
+        self.assertEqual(self.files(m), sorted(self.OURS))
+        self.assertEqual(self.downloads(m), [], 'the wrong download is kept')
+        self.assertEqual(self.setup(m, '--check', sha=sha).returncode, 1)
+
+    def test_a_cut_download_is_not_taken_as_set_up_and_the_next_try_finishes_it(self):
+        m = self.machine()
+        sha = self.archive(m, self.DEPS)
+        m.file('curl-mode', 'cut')
+        result = self.setup(m, sha=sha)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('resumed at the next try', result.stdout)
+        self.assertEqual(self.files(m), sorted(self.OURS))
+        self.assertEqual(self.setup(m, '--check', sha=sha).returncode, 1)
+        m.file('curl-mode', 'full')
+        result = self.setup(m, sha=sha)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.files(m), sorted([*self.OURS, *self.DEPS]))
+        self.assertTrue((m.root / self.TREE / 'lib').is_symlink())
+        self.assertEqual(self.downloads(m), [], 'the download is kept once unpacked')
+        check = self.setup(m, '--check', sha=sha)
+        self.assertEqual((check.returncode, check.stdout), (0, "set up: Valve's deps 20260820-4\n"))
+
+    def test_an_unpacking_cut_short_is_not_taken_as_set_up(self):
+        m = self.machine()
+        sha = self.archive(m, self.DEPS)
+        self.assertEqual(self.setup(m, sha=sha).returncode, 0)
+        # (A later run, of the same version, whose tar is killed as it unpacks.)
+        m.command('tar', 'case "$*" in *" -xf "*) exit 137 ;; esac; exec /usr/bin/tar "$@"')
+        self.assertNotEqual(self.setup(m, sha=sha).returncode, 0)
+        self.assertEqual(self.setup(m, '--check', sha=sha).returncode, 1)
+
+    def test_a_stamp_of_another_version_fails_the_check(self):
+        m = self.machine()
+        sha = self.archive(m, self.DEPS)
+        self.assertEqual(self.setup(m, sha=sha).returncode, 0)
+        self.assertEqual(self.setup(m, '--check', sha=sha).returncode, 0)
+        check = self.setup(m, '--check', sha=sha, version='20270101-1')
+        self.assertEqual(check.returncode, 1)
+        self.assertIn('not set up', check.stdout)
+
+    def test_a_new_pin_keeps_its_files_and_pacmans_and_removes_the_rest(self):
+        """The older version's files go, and so do files put in the tree by hand (Valve's own x86 Mesa,
+        unpacked there before fex-guest), with the folders they leave empty."""
+        m = self.machine()
+        old = self.archive(m, {**self.DEPS, 'usr/lib/libold.so': 'old', 'usr/share/old/data': 'old'})
+        self.assertEqual(self.setup(m, sha=old).returncode, 0)
+        m.file(f'{self.TREE}/usr/lib/libgallium-26.3.0-devel.so', 'by hand')
+        m.file(f'{self.TREE}/usr/bin/computerator', 'by hand')
+        new = self.archive(m, {**self.DEPS, 'usr/lib/libnew.so': 'new'})
+        result = self.setup(m, sha=new, version='20270101-1')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.files(m), sorted([*self.OURS, *self.DEPS, 'usr/lib/libnew.so']))
+        for folder in ['usr/share/old', 'usr/bin']:
+            self.assertFalse((m.root / self.TREE / folder).exists(), folder)
+        self.assertIn('removed 4 files', result.stdout)
+        self.assertEqual(self.setup(m, '--check', sha=new, version='20270101-1').returncode, 0)
+
+    def test_remove_leaves_only_pacmans_files(self):
+        m = self.machine()
+        sha = self.archive(m, self.DEPS)
+        self.assertEqual(self.setup(m, sha=sha).returncode, 0)
+        result = self.setup(m, '--remove', sha=sha)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.files(m), sorted(self.OURS))
+        self.assertEqual((m.root / self.TREE / 'graphics_provider.json').read_text(), 'ours')
+        self.assertEqual(self.setup(m, '--check', sha=sha).returncode, 1)
+
+    def test_the_pin_is_the_version_fex_guest_is_checked_against(self):
+        script = self.SCRIPT.read_text()
+        version = re.search(r'(?m)^VERSION=(\S+)$', script).group(1)
+        sha = re.search(r'(?m)^SHA256=(\w+)$', script).group(1)
+        pkgbuild = (REPO / 'packages/turnip-devel/PKGBUILD').read_text()
+        self.assertIn(f'\n_deps=deckard-mesa-linux-deps-x86_64-{version}-aarch64.pkg.tar.zst\n', pkgbuild)
+        sums = re.search(r'(?ms)^sha256sums=\((.*?)\)', pkgbuild).group(1).split()
+        self.assertEqual(sums[1], sha)
+
+
 class Workflow(unittest.TestCase):
     def test_the_workflow_has_a_read_only_token_and_actions_pinned_by_commit(self):
         """A compromised action, or a tag moved under it, would otherwise run with a token that can change

@@ -1,0 +1,118 @@
+#!/bin/bash
+# The x86 guest tree Valve's FEX-Emu Steam tool runs x86 programs in, /usr/share/guestos/fex-mesa (the
+# path the tool looks for). fex-guest's files are pacman's (our x86 Mesa, graphics_provider.json); around
+# them go Valve's x86 libraries, deckard-mesa-linux-deps-x86_64 (glibc, libdrm, Wayland, X11, LLVM, ...),
+# which aren't ours to redistribute: downloaded here from Valve's SteamOS repository, the version and
+# checksum pinned below. Valve's repository database isn't signed, so this pin, in our signed package, is
+# what the download is trusted by; fex-guest is checked against the same version when it is built
+# (packages/turnip-devel). Run as root through pkexec by steam-setup, at Steam's start (polkit lets the
+# active local session run it with no arguments without a password: 50-thor.rules).
+#
+#   fex-guest-setup            the download (resumed after a cut) checked, unpacked around fex-guest's
+#                              files; what is neither pacman's nor this version's removed (an older
+#                              version's, or files put there by hand); the stamp written last
+#   fex-guest-setup --check    exit 0 when the tree is set up for this version, and a line saying so
+#   fex-guest-setup --remove   all but pacman's files removed (50-thor-fex-guest.hook: before fex-guest's
+#                              removal)
+set -euo pipefail
+# (Paths sorted and compared byte by byte, whatever the caller's locale.)
+export LC_ALL=C
+VERSION=20260820-4
+FILE=deckard-mesa-linux-deps-x86_64-$VERSION-aarch64.pkg.tar.zst
+URL=https://steamdeck-packages.steamos.cloud/archlinux-deckard-hotfixes/release/0.5.x/$FILE
+SHA256=91ca10ed81e33dc3801e795506948628e5a48233beaab911b4f30446c7368467
+TREE=/usr/share/guestos/fex-mesa
+# (The tree's folder in Valve's package.)
+MEMBER=usr/share/guestos/fex-mesa
+STATE=/var/lib/thor/fex-guest
+CACHE=/var/cache/thor/fex-guest
+LOCK=/run/lock/fex-guest-setup
+
+check() {
+    if [ "$(cat "$STATE/stamp" 2> /dev/null)" = "$VERSION $SHA256" ]; then
+        echo "set up: Valve's deps $VERSION"
+    else
+        echo "not set up for Valve's deps $VERSION (Steam's start sets it up)"
+        return 1
+    fi
+}
+
+# The tree's paths pacman owns (fex-guest's), relative to it.
+pacmans() {
+    pacman -Qlq fex-guest | sed -n "s|^$TREE/\(.*[^/]\)/*\$|\1|p"
+}
+
+# Removes every file and link in the tree whose path isn't in the sorted list KEEP, then every empty
+# folder not in it.
+prune() {  # KEEP
+    local path count=0
+    while IFS= read -r path; do
+        rm -f -- "${TREE:?}/$path"
+        count=$((count + 1))
+    done < <(comm -23 <(cd "$TREE" && find . -mindepth 1 ! -type d -printf '%P\n' | sort) "$1")
+    while IFS= read -r path; do
+        rmdir --ignore-fail-on-non-empty -- "$TREE/$path"
+    done < <(comm -23 <(cd "$TREE" && find . -mindepth 1 -type d -printf '%P\n' | sort) "$1" | sort -r)
+    [ "$count" = 0 ] || echo "removed $count files that were neither fex-guest's nor Valve's deps $VERSION"
+}
+
+case ${1:-} in
+    --check) check; exit ;;
+    --remove | "") ;;
+    *) echo "usage: fex-guest-setup [--check | --remove]"; exit 2 ;;
+esac
+[ "$(id -u)" = 0 ] || { echo "fex-guest-setup: run it as root (pkexec)"; exit 1; }
+mkdir -p "$STATE" "$CACHE" "$(dirname "$LOCK")"
+exec 9>> "$LOCK"
+flock 9
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+if [ "${1:-}" = --remove ]; then
+    rm -f "$STATE/stamp"
+    rm -rf "$CACHE"
+    if pacman -Qq fex-guest > /dev/null 2>&1; then
+        pacmans | sort -u > "$work/keep"
+        [ ! -d "$TREE" ] || prune "$work/keep"
+    else
+        rm -rf "$TREE"
+    fi
+    echo "Valve's x86 libraries removed from $TREE"
+    exit 0
+fi
+
+pacman -Qq fex-guest > /dev/null 2>&1 || { echo "fex-guest isn't installed: no guest tree to set up"; exit 1; }
+for tool in curl sha256sum tar zstd; do
+    command -v "$tool" > /dev/null || { echo "missing: $tool"; exit 1; }
+done
+part=$CACHE/$FILE.part
+# A download cut short is resumed; one that doesn't match the checksum once whole is removed, so that
+# the next try starts again.
+if ! echo "$SHA256  $part" | sha256sum -c --status 2> /dev/null; then
+    echo "== Valve's x86 libraries for FEX, $VERSION: $URL"
+    status=0
+    curl -fL --retry 3 -C - -o "$part" "$URL" || status=$?
+    if [ "$status" = 33 ]; then
+        # (The server wouldn't resume it.)
+        rm -f "$part"
+        echo "the download failed: the server wouldn't resume it (started again at the next try)"
+        exit 1
+    fi
+    [ "$status" = 0 ] || { echo "the download failed, curl's exit status $status (resumed at the next try)"; exit 1; }
+    if ! echo "$SHA256  $part" | sha256sum -c --status; then
+        rm -f "$part"
+        echo "checksum mismatch: $URL (removed; nothing in $TREE changed)"
+        exit 1
+    fi
+fi
+# The stamp goes first and comes back last: an unpacking cut short is not taken as set up.
+rm -f "$STATE/stamp"
+echo "== unpacking into $TREE"
+tar -I zstd -tf "$part" "$MEMBER" | sed -n "s|^$MEMBER/\(.*[^/]\)/*\$|\1|p" > "$work/deps"
+tar -I zstd -xf "$part" -C "$TREE" --strip-components 4 "$MEMBER"
+{ cat "$work/deps"; pacmans; } | sort -u > "$work/keep"
+prune "$work/keep"
+echo "$VERSION $SHA256" > "$STATE/stamp.new"
+mv -f "$STATE/stamp.new" "$STATE/stamp"
+rm -f "$part"
+echo "== the x86 guest is set up: Valve's deps $VERSION around fex-guest $(pacman -Q fex-guest | cut -d' ' -f2)"

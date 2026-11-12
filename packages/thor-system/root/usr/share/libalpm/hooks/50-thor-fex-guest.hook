@@ -1,0 +1,11 @@
+# Valve's x86 libraries out of the FEX guest tree before fex-guest goes (fex-guest-setup --remove), so
+# that pacman's removal leaves no tree behind.
+[Trigger]
+Type = Package
+Operation = Remove
+Target = fex-guest
+
+[Action]
+Description = Removing Valve's x86 libraries from the FEX guest tree...
+When = PreTransaction
+Exec = /usr/lib/thor/fex-guest-setup --remove

@@ -213,6 +213,15 @@ settled() {
         done
     fi
 
+    # The x86 guest for Valve's FEX tool: fex-guest, and Valve's x86 libraries around it, which Steam's
+    # start sets up (not yet: info, not a failure).
+    if pacman -Qq fex-guest > /dev/null 2>&1; then
+        local guest
+        if guest=$(/usr/lib/thor/fex-guest-setup --check); then ok "x86 guest for FEX: $guest"; else info "x86 guest for FEX: $guest"; fi
+    else
+        info "x86 guest for FEX: fex-guest not installed"
+    fi
+
     # ClamShell, from its log this boot: what the panels' connectors said of their size (DSI panels have
     # no EDID, and sysfs doesn't say), its panics, its threads given up, its restarts by systemd.
     local log panics

@@ -66,6 +66,17 @@ What ClamShell reads to decide (input devices, the compositor's idle protocol, t
 `/proc/net/dev`) is read-only. Suspending goes through logind as the session's user, as the session's
 polkit rules allow.
 
+## The FEX guest's setup
+
+`fex-guest-setup` (thor-system's) runs as root through pkexec, which polkit allows the active local
+session's user without asking, and only with no arguments (`50-thor.rules` compares the command line
+with the program). What any program of the user's can make it do is therefore fixed: download the one
+file it pins (Valve's x86 libraries, checked against the SHA-256 in our signed package before anything
+is unpacked), unpack that file's tree into `/usr/share/guestos/fex-mesa`, and remove the files there
+that are neither pacman's nor that file's. At worst a program has it download the file again, which
+`--check` would have said wasn't needed. The x86 programs Valve's FEX tool runs from the tree run as
+the user, in Steam's container.
+
 ## The account, sudo and ssh
 
 The session's user, `thor`, logs in on its own (tty1's autologin: the device is the session), in `wheel`,
