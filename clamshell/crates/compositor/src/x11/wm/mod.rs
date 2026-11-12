@@ -9,7 +9,7 @@ use super::{
     transport::Transport,
 };
 use crate::{Process, server::Server, surface::Surface, windows::ClientWindow};
-use clamshell_state::{WindowEvent, presentation::WindowLayout};
+use clamshell_state::WindowEvent;
 use smithay::{
     backend::renderer::utils::with_renderer_surface_state,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
@@ -76,7 +76,7 @@ struct Window {
     wants_map: bool,
     queried: bool,
     input_only: bool,
-    layout: Option<WindowLayout>,
+    told: Option<crate::geometry::Told>,
     opened: bool,
     /// The serial Xwayland gave its surface (see `super::shell`), and the surface once it is committed.
     serial: Option<u64>,
@@ -873,6 +873,55 @@ mod tests {
         assert!(
             matches!(recording.records.back().map(|r| &r.input), Some(crate::trace::Input::Batch(events)) if matches!(events.as_slice(), [WindowEvent::Changed(_), WindowEvent::Title { window, title }] if *window == id && title == "dialog title"))
         );
+    }
+
+    /// The `_NET_WM_STATE` last set in `sent`, the requests written to the server.
+    fn wm_state(wm: &Wm, sent: &[u8]) -> Option<Vec<u32>> {
+        let mut packets = sent;
+        let mut state = None;
+        while packets.len() >= 4 {
+            let size = usize::from(u16::from_ne_bytes([packets[2], packets[3]])) * 4;
+            let (request, rest) = packets.split_at(size);
+            if request[0] == CHANGE_PROPERTY_REQUEST && u32::from_ne_bytes(request[8..12].try_into().unwrap()) == wm.atoms.get("_NET_WM_STATE") {
+                let count = u32::from_ne_bytes(request[20..24].try_into().unwrap()) as usize;
+                state = Some(request[24..24 + count * 4].chunks_exact(4).map(|b| u32::from_ne_bytes(b.try_into().unwrap())).collect());
+            }
+            packets = rest;
+        }
+        state
+    }
+
+    /// A window that fills the screen is maximized, so that an app keeps its own bars; one that asks
+    /// for fullscreen with a `_NET_WM_STATE` message is made fullscreen, and maximized again when it asks
+    /// no longer. The state it was mapped with is read once, and our own setting of it isn't read back,
+    /// lest a reply to an older read undo a later request.
+    #[test]
+    fn a_window_is_maximized_and_fullscreen_when_it_asks() {
+        use std::io::Read;
+        let Placed { mut server, mut wm, mut wire, mut peer, sent, .. } = placed();
+        let maximized = vec![wm.atoms.get("_NET_WM_STATE_MAXIMIZED_VERT"), wm.atoms.get("_NET_WM_STATE_MAXIMIZED_HORZ")];
+        let fullscreen = wm.atoms.get("_NET_WM_STATE_FULLSCREEN");
+        assert_eq!(wm_state(&wm, &sent), Some(maximized.clone()));
+        let mut bytes = [0; 4096];
+        // Remove, add, toggle, toggle: the action of each message and the state it gives.
+        for (action, expected) in [(1, vec![fullscreen]), (0, maximized.clone()), (2, vec![fullscreen]), (2, maximized.clone())] {
+            let message = ClientMessageEvent::new(32, 10, wm.atoms.get("_NET_WM_STATE"), [action, fullscreen, 0, 1, 0]);
+            wm.event(&<[u8; 32]>::from(&message), &mut wire, &mut server).unwrap();
+            wm.settle(&mut wire, &mut server).unwrap();
+            wire.turn(Instant::now()).unwrap();
+            let count = peer.read(&mut bytes).unwrap();
+            assert_eq!(wm_state(&wm, &bytes[..count]), Some(expected));
+        }
+        let notify = PropertyNotifyEvent {
+            response_type: PROPERTY_NOTIFY_EVENT,
+            sequence: 0,
+            window: 10,
+            atom: wm.atoms.get("_NET_WM_STATE"),
+            time: 0,
+            state: Property::NEW_VALUE,
+        };
+        wm.event(&<[u8; 32]>::from(&notify), &mut wire, &mut server).unwrap();
+        assert_eq!(wm.windows[0].refresh, 0, "our own setting isn't read back");
     }
 }
 

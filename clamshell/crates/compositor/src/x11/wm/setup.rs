@@ -87,8 +87,17 @@ impl Wm {
             0,
             false,
         )?;
-        let supported: Vec<u32> =
-            ["_NET_WM_STATE", "_NET_WM_STATE_FULLSCREEN", "_NET_ACTIVE_WINDOW", "_NET_WM_WINDOW_TYPE"].iter().map(|name| self.atoms.get(name)).collect();
+        let supported: Vec<u32> = [
+            "_NET_WM_STATE",
+            "_NET_WM_STATE_FULLSCREEN",
+            "_NET_WM_STATE_MAXIMIZED_VERT",
+            "_NET_WM_STATE_MAXIMIZED_HORZ",
+            "_NET_ACTIVE_WINDOW",
+            "_NET_WM_WINDOW_TYPE",
+        ]
+        .iter()
+        .map(|name| self.atoms.get(name))
+        .collect();
         Self::property(&self.atoms, wire, self.root, "_NET_SUPPORTED", AtomEnum::ATOM.into(), &supported)?;
         self.ready = true;
         log::info!("compositor: asynchronous X11 window manager ready");

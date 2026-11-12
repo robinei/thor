@@ -1272,9 +1272,14 @@ The compositor configures a window the same way for X11 and Wayland (`geometry::
 window at its size, a Fullscreen one at the screen's area or at its game's resolution (an X11 game at the
 mode Xwayland emulates for it), and any other X11 window at its own size clipped to the area, centred in
 it; any other Wayland window gets no size (0×0: the client chooses within the bounds, the area, and one
-larger is scaled down), and is centred as it is drawn. Fullscreen sets the xdg fullscreen state, and
-keyboard focus sets Activated. Drawing and input use one `Geometry` (viewport, origin, scale)
-per window. A scaled Fullscreen window is fitted by its picture (the surface `picture_surface` picks, such
+larger is scaled down), and is centred as it is drawn. A Fullscreen window is told it is maximized (xdg
+Maximized; X11 _NET_WM_STATE_MAXIMIZED_VERT and _HORZ), so that an app keeps its own bars (a browser's
+tabs and address bar), unless its client asked to be fullscreen (xdg `set_fullscreen`, before or after
+its first configure; X11 _NET_WM_STATE_FULLSCREEN in the _NET_WM_STATE it is mapped with, or a
+_NET_WM_STATE message to add or toggle it): then it is told fullscreen, at the same size and place. A
+Centred window is told neither, whatever it asks. Asking to be maximized or not changes nothing and is
+answered with the configure the window has. Keyboard focus sets Activated. Drawing and input use one
+`Geometry` (viewport, origin, scale) per window. A scaled Fullscreen window is fitted by its picture (the surface `picture_surface` picks, such
 as Wine's game subsurface), in the picture's own shape when that differs from its place by more than 2 %.
 Native never scales up. A press on the black around a top window reaches neither the window nor the Library
 behind it.
@@ -1302,6 +1307,9 @@ configures and outputs are told again only when the state, the windows or the ar
 (`Server::configure_windows`).
 
     window --role or limits Changed--> the same place and selection, a new presentation [configure]
+    filling window, maximized --set_fullscreen, or _NET_WM_STATE add/toggle FULLSCREEN--> fullscreen [configure]
+    filling window, fullscreen --unset_fullscreen, or _NET_WM_STATE remove/toggle FULLSCREEN--> maximized [configure]
+    centred window --set_fullscreen or unset_fullscreen--> the same [the configure it has]
     window --moved below or above--> a new area [configure to it; until the client answers, its old buffer is fitted]
 
 Tests: in the state `dialogs_and_fixed_windows_are_centred_and_games_fit_ignored_sizes`,
@@ -1313,10 +1321,15 @@ Tests: in the state `dialogs_and_fixed_windows_are_centred_and_games_fit_ignored
 `a_fixed_window_is_configured_to_its_size_centred_however_large`,
 `a_centred_window_keeps_its_own_size_within_the_area_and_an_unknown_one_is_the_clients`,
 `an_emulated_mode_is_configured_only_when_fullscreen`,
+`a_filling_window_is_told_maximized_unless_it_asked_for_fullscreen`,
 `a_mode_stretched_over_the_screen_keeps_its_shape`,
 `integer_scaling_shows_the_largest_whole_multiple_of_the_picture`,
 `a_picture_in_part_of_its_window_is_what_is_fitted`; the compositor's lifecycle test above (a client that
-stops acknowledging configure is fitted below at once), `a_centred_wayland_window_chooses_its_own_size`. The fullscreen and activated states, and the black
+stops acknowledging configure is fitted below at once), `a_centred_wayland_window_chooses_its_own_size`; told maximized or fullscreen, the compositor's
+`an_app_is_maximized_and_fullscreen_when_it_asks`,
+`a_window_asking_for_fullscreen_before_its_first_configure_is_configured_so`, X11's
+`a_window_is_maximized_and_fullscreen_when_it_asks` (the messages; our own setting of _NET_WM_STATE isn't
+read back) and `the_state_a_window_is_mapped_with_says_whether_it_asks_for_fullscreen`. The activated state, and the black
 around a window, are checked by `tests/nested-compositor.py` (real pixels above, below, on return and at
 Home; X11 fixed-size and transient windows centred on black). `tests/picture-scaling.py` checks that test
 games (Wine's subsurface and viewport, SDL 3 on Wayland and on X11, at the desktop's size and at a lower
@@ -2121,11 +2134,12 @@ or malformed clears its fact.
 | — | CreateNotify on the root | known | PropertyChange selected; no queries | wm `outstanding_…` |
 | — | ReparentNotify into the root | known | as CreateNotify; its size asked for (GetGeometry; ReparentNotify carries none), one more answer it waits for; a size the client asks for before the answer wins | wm `reparenting_finds_and_forgets_top_level_windows` |
 | known or placed | ReparentNotify into another window | removed | Closed if open | same |
-| known | MapRequest | querying | attributes, nine properties, the PID (waiting for room under the 256) | same |
-| querying | every reply, then its process identified (asked for once the rest are in; `a_window_opens_once_its_process_is_identified`) | placed | Opened; ConfigureWindow (the presentation's geometry; _NET_WM_STATE fullscreen or empty; WM_STATE Normal); MapWindow; then focus | wm `placement_is_configured_before_mapping_and_focus_waits_for_the_servers_time` (the request order), `an_unchanged_window_sends_no_x11_requests` (nothing again when unchanged) |
+| known | MapRequest | querying | attributes, ten properties (_NET_WM_STATE only here: ours to set once mapped), the PID (waiting for room under the 256) | same |
+| querying | every reply, then its process identified (asked for once the rest are in; `a_window_opens_once_its_process_is_identified`) | placed | Opened; ConfigureWindow (the presentation's geometry; _NET_WM_STATE maximized, fullscreen if it asks, or empty when centred; WM_STATE Normal); MapWindow; then focus | wm `placement_is_configured_before_mapping_and_focus_waits_for_the_servers_time` (the request order), `an_unchanged_window_sends_no_x11_requests` (nothing again when unchanged) |
 | querying or placed | an error reply to its query | removed | Closed if open | GAP |
 | placed | WL_SURFACE_SERIAL (two 32-bit halves) and the surface committed with that serial through `xwayland_shell_v1` | drawable | the surface bound once; drawn, hit and paced as a Wayland one. A serial is never reused, unlike a surface's id; serial 0 is a protocol error | wm `a_window_is_paired_with_the_surface_committed_with_its_serial`; `a_committed_serial_pairs_its_surface_once_and_only_xwayland_sees_the_shell` |
 | placed | PropertyNotify of a property it reads | placed | the property read again (once more if it changes meanwhile); changes held to the frame, then compared with the state's facts and sent as Changed and Title (one batch when both), with the colour of its bound surface | wm `x11_title_changes_reach_the_state_once_per_frame`, `x11_facts_deferred_to_the_frame_settle_with_their_title`, `an_x11_window_reports_its_surfaces_colour`; nested "X11 property changes enter the ordinary window-event ring" |
+| placed | a _NET_WM_STATE message adding, removing or toggling FULLSCREEN | placed | _NET_WM_STATE fullscreen or maximized (a filling window) | wm `a_window_is_maximized_and_fullscreen_when_it_asks` |
 | placed | ConfigureRequest | placed | the size asked for kept and configured again; position and stacking ignored | GAP |
 | placed, fullscreen | _XWAYLAND_RANDR_EMU_MONITOR_RECTS gives a mode's size | placed | configured at that size; Xwayland scales it to the screen | GAP |
 | placed | the state closes it | placed | WM_DELETE_WINDOW if offered, else KillClient | nested "X11 client receives WM_DELETE_WINDOW"; KillClient: GAP |

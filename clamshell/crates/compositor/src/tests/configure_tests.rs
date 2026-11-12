@@ -87,3 +87,67 @@ fn a_window_a_rule_sends_down_by_the_title_after_its_initial_commit_is_configure
     });
     assert_eq!(checked, 1);
 }
+
+/// An app is configured maximized at the screen's size, so that it keeps its own bars (a browser's tabs
+/// and address bar); asking for fullscreen (a browser's F11, a video player) it is configured fullscreen
+/// at the same size, and asking no longer, maximized again. Asking to be maximized or not is answered with
+/// the configure it has.
+#[test]
+fn an_app_is_maximized_and_fullscreen_when_it_asks() {
+    use xdg_toplevel::State as S;
+    let (mut display, mut server) = ServerBuilder::new().started();
+    let client = spawn_client(&mut display, launched(), |globals, mut queue, steps| {
+        let mut client = Client::default();
+        let window = open_toplevel(&globals, &mut queue, &mut client, "browser", None);
+        let mut ask = |client: &mut Client, request: &dyn Fn(&xdg_toplevel::XdgToplevel)| {
+            let before = client.states.len();
+            request(&window.top);
+            // The request is answered at the server's turn, after the roundtrip's own answer.
+            while client.states.len() == before {
+                queue.roundtrip(client).unwrap();
+            }
+            (*client.sizes.last().unwrap(), client.states.last().unwrap().clone())
+        };
+        let opened = (*client.sizes.last().unwrap(), client.states.last().unwrap().clone());
+        let fullscreen = ask(&mut client, &|top| top.set_fullscreen(None));
+        let back = ask(&mut client, &|top| top.unset_fullscreen());
+        let unmaximized = ask(&mut client, &|top| top.unset_maximized());
+        steps.step([opened, fullscreen, back, unmaximized]);
+    });
+    let checked = client.serve(&mut display, &mut server, Server::frame, |_, server, configures| {
+        let area = server.area(false).size;
+        let size = (area.w, area.h);
+        let [opened, fullscreen, back, unmaximized] = configures;
+        assert_eq!(opened, (size, vec![S::Maximized, S::Activated]));
+        assert_eq!(fullscreen, (size, vec![S::Fullscreen, S::Activated]));
+        assert_eq!(back, (size, vec![S::Maximized, S::Activated]));
+        assert_eq!(unmaximized, back, "still maximized");
+    });
+    assert_eq!(checked, 1);
+}
+
+/// A window that asks for fullscreen before its first configure (mpv, a game) is first configured so.
+#[test]
+fn a_window_asking_for_fullscreen_before_its_first_configure_is_configured_so() {
+    let (mut display, mut server) = ServerBuilder::new().started();
+    let client = spawn_client(&mut display, launched(), |globals, mut queue, steps| {
+        let qh = queue.handle();
+        let compositor: wl_compositor::WlCompositor = globals.bind(&qh, 1..=6, ()).unwrap();
+        let shell: xdg_wm_base::XdgWmBase = globals.bind(&qh, 1..=6, ()).unwrap();
+        let surface = compositor.create_surface(&qh, ());
+        let xdg = shell.get_xdg_surface(&surface, &qh, ());
+        let top = xdg.get_toplevel(&qh, ());
+        top.set_app_id("player".into());
+        top.set_fullscreen(None);
+        surface.commit();
+        let mut client = Client::default();
+        while client.states.is_empty() {
+            queue.roundtrip(&mut client).unwrap();
+        }
+        steps.step(client.states.clone());
+    });
+    let checked = client.serve(&mut display, &mut server, Server::frame, |_, _, states| {
+        assert_eq!(states, vec![vec![xdg_toplevel::State::Fullscreen, xdg_toplevel::State::Activated]], "one configure, fullscreen");
+    });
+    assert_eq!(checked, 1);
+}

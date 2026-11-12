@@ -161,7 +161,7 @@ impl Wm {
             wants_map: false,
             queried: false,
             input_only: false,
-            layout: None,
+            told: None,
             opened: false,
             serial: None,
             surface: None,
@@ -291,6 +291,7 @@ impl Wm {
                 }
                 if let Some(window) = self.windows.iter_mut().find(|w| w.xid == event.window)
                     && let Some(index) = PROPERTIES.iter().position(|name| self.atoms.get(name) == event.atom)
+                    && event.atom != self.atoms.get("_NET_WM_STATE")
                 {
                     window.refresh |= 1 << index;
                 }
@@ -312,6 +313,22 @@ impl Wm {
                 }
                 if event.format == 32 && event.type_ == self.atoms.get("_NET_ACTIVE_WINDOW") {
                     self.activate(event.window, server);
+                }
+                // EWMH: the action (remove, add, toggle) and up to two of the states it is for.
+                if event.format == 32
+                    && event.type_ == self.atoms.get("_NET_WM_STATE")
+                    && let Some(window) = self.windows.iter_mut().find(|w| w.xid == event.window)
+                    && let [action, first, second, ..] = event.data.as_data32()
+                    && [first, second].contains(&self.atoms.get("_NET_WM_STATE_FULLSCREEN"))
+                {
+                    let fullscreen = window.properties.fullscreen;
+                    window.properties.fullscreen = match action {
+                        0 => false,
+                        1 => true,
+                        2 => !fullscreen,
+                        _ => fullscreen,
+                    };
+                    log::debug!("X11 window {} asks to be fullscreen: {}", window.id, window.properties.fullscreen);
                 }
             }
             Some(CONFIGURE_REQUEST_EVENT) => {

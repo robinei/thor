@@ -2,6 +2,7 @@
 //! the focus set and closes carried out; and each window's facts, sent to the state.
 
 use super::*;
+use crate::geometry::Told;
 
 impl Wm {
     pub(super) fn settle(&mut self, wire: &mut Transport, server: &mut Server) -> io::Result<()> {
@@ -168,6 +169,7 @@ impl Window {
                 facts_dirty: false,
                 shown: crate::windows::Shown::of(server.core.state(), self.id),
                 frames: Default::default(),
+                fullscreen: false,
             });
             server.windows_changed();
         }
@@ -184,12 +186,14 @@ impl Window {
         let own = (i32::from(self.size.0), i32::from(self.size.1)).into();
         // A fullscreen game that switched mode is configured to it, so that Xwayland emulates it: the window
         // at the mode's size is scaled to the screen, and comes to us as a smaller buffer scaled by a viewport.
-        let Some(configure) = crate::geometry::configure(model, &shown, area, Some(own), self.properties.emulated) else { return Ok(()) };
+        let Some(configure) = crate::geometry::configure(model, &shown, area, Some(own), self.properties.emulated, self.properties.fullscreen) else {
+            return Ok(());
+        };
         // An X11 window has a size: one the client chooses is its own.
         let geometry = Rectangle::new(area.loc + configure.offset, configure.size.unwrap_or(own));
-        let layout = if configure.fullscreen { WindowLayout::Fullscreen } else { WindowLayout::Centred };
-        if self.configured != Some(geometry) || self.layout != Some(layout) {
-            log::debug!("X11 configure {} to {geometry:?}: {layout:?}, limits {:?}, emulated {:?}", self.id, self.properties.limits, self.properties.emulated);
+        let told = configure.told;
+        if self.configured != Some(geometry) || self.told != Some(told) {
+            log::debug!("X11 configure {} to {geometry:?}: {told:?}, limits {:?}, emulated {:?}", self.id, self.properties.limits, self.properties.emulated);
             wire.request(
                 ConfigureWindowRequest {
                     window: self.xid,
@@ -205,12 +209,16 @@ impl Window {
                 0,
                 false,
             )?;
-            let fullscreen = [atoms.get("_NET_WM_STATE_FULLSCREEN")];
-            Wm::property(atoms, wire, self.xid, "_NET_WM_STATE", AtomEnum::ATOM.into(), if configure.fullscreen { &fullscreen } else { &[] })?;
+            let states: &[u32] = match told {
+                Told::Centred => &[],
+                Told::Maximized => &[atoms.get("_NET_WM_STATE_MAXIMIZED_VERT"), atoms.get("_NET_WM_STATE_MAXIMIZED_HORZ")],
+                Told::Fullscreen => &[atoms.get("_NET_WM_STATE_FULLSCREEN")],
+            };
+            Wm::property(atoms, wire, self.xid, "_NET_WM_STATE", AtomEnum::ATOM.into(), states)?;
             Wm::property(atoms, wire, self.xid, "WM_STATE", atoms.get("WM_STATE"), &[1, 0])?;
             wire.request(MapWindowRequest { window: self.xid }, 0, false)?;
             self.configured = Some(geometry);
-            self.layout = Some(layout);
+            self.told = Some(told);
         }
         Ok(())
     }

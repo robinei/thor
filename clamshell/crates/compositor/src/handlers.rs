@@ -228,6 +228,20 @@ impl XdgShellHandler for Server {
     fn grab(&mut self, surface: PopupSurface, seat: WlSeat, serial: Serial) {
         self.grab_popup(surface, seat, serial);
     }
+    fn fullscreen_request(&mut self, surface: ToplevelSurface, _: Option<smithay::reexports::wayland_server::protocol::wl_output::WlOutput>) {
+        self.fullscreen_asked(&surface, true);
+    }
+    fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
+        self.fullscreen_asked(&surface, false);
+    }
+    // Where a window is and how large is the state's: a request to change it is answered with the configure
+    // it has.
+    fn maximize_request(&mut self, surface: ToplevelSurface) {
+        Self::reconfigure(&surface);
+    }
+    fn unmaximize_request(&mut self, surface: ToplevelSurface) {
+        Self::reconfigure(&surface);
+    }
     fn reposition_request(&mut self, surface: PopupSurface, positioner: PositionerState, token: u32) {
         surface.with_pending_state(|pending| {
             pending.geometry = positioner.get_geometry();
@@ -243,6 +257,31 @@ impl smithay::wayland::shell::xdg::dialog::XdgDialogHandler for Server {
 }
 
 impl Server {
+    /// Answers a request with the configure `surface` has, once it was sent its first: the protocol wants
+    /// a configure in reply, even an unchanged one.
+    fn reconfigure(surface: &ToplevelSurface) {
+        if surface.is_initial_configure_sent() {
+            surface.send_configure();
+        }
+    }
+
+    /// The client of `surface` asks for it to be fullscreen, or not: a window that fills the screen is
+    /// configured so at the end of the turn (see `Server::configure_windows`), and any other is answered
+    /// with the configure it has.
+    fn fullscreen_asked(&mut self, surface: &ToplevelSurface, asked: bool) {
+        let Some(client) = self.windows.iter_mut().find(|client| client.window.toplevel().is_some_and(|top| top.wl_surface() == surface.wl_surface())) else {
+            return;
+        };
+        log::debug!("compositor: window {} asks to be fullscreen: {asked}", client.id);
+        client.fullscreen = asked;
+        let fills = client.shown.presentation.is_some_and(|p| p.layout == clamshell_state::presentation::WindowLayout::Fullscreen);
+        if fills {
+            self.windows_changed();
+        } else {
+            Self::reconfigure(surface);
+        }
+    }
+
     /// A request changed a fact of `surface`'s window: told to the state at the frame (see
     /// [`Server::flush_facts`]), once however many come before it.
     fn facts_changed(&mut self, surface: &ToplevelSurface) {

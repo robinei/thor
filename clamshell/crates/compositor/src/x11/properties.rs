@@ -30,6 +30,8 @@ pub(super) const NAMES: &[&str] = &[
     "_NET_ACTIVE_WINDOW",
     "_NET_WM_STATE",
     "_NET_WM_STATE_FULLSCREEN",
+    "_NET_WM_STATE_MAXIMIZED_VERT",
+    "_NET_WM_STATE_MAXIMIZED_HORZ",
     "WM_HINTS",
     "_NET_WM_WINDOW_TYPE_TOOLTIP",
     "CLIPBOARD",
@@ -52,6 +54,9 @@ pub(super) const PROPERTIES: &[&str] = &[
     "WM_PROTOCOLS",
     "WM_HINTS",
     "_XWAYLAND_RANDR_EMU_MONITOR_RECTS",
+    // Read with the others before the window is mapped, as its client set it; ours to set after (EWMH), so
+    // not read again on a change (see `Wm::event`).
+    "_NET_WM_STATE",
 ];
 #[derive(Default)]
 pub(super) struct Atoms(pub Vec<(&'static str, u32)>);
@@ -79,6 +84,9 @@ pub(super) struct Properties {
     /// The size of the mode its client switched to, which Xwayland emulates for a window of that size by
     /// scaling it to the screen (the first of `_XWAYLAND_RANDR_EMU_MONITOR_RECTS`, x, y, width, height).
     pub emulated: Option<(u32, u32)>,
+    /// Whether its client asks for it to be fullscreen: `_NET_WM_STATE_FULLSCREEN` in the `_NET_WM_STATE`
+    /// it is mapped with, or a `_NET_WM_STATE` message since.
+    pub fullscreen: bool,
 }
 impl Properties {
     pub fn update(&mut self, name: &str, reply: &GetPropertyReply, atoms: &Atoms) {
@@ -143,6 +151,7 @@ impl Properties {
                     _ => None,
                 };
             }
+            "_NET_WM_STATE" => self.fullscreen = words(AtomEnum::ATOM.into()).contains(&atoms.get("_NET_WM_STATE_FULLSCREEN")),
             "WM_HINTS" => {
                 let hints = words(AtomEnum::WM_HINTS.into());
                 self.input = hints.first().filter(|flags| **flags & 1 != 0).and_then(|_| hints.get(1)).map(|v| *v != 0);
@@ -267,5 +276,25 @@ mod tests {
         properties.update("WM_PROTOCOLS", &GetPropertyReply::default(), &atoms);
         assert_eq!(properties.input, None);
         assert!(!properties.delete && !properties.take_focus);
+    }
+
+    /// A game maps its window with `_NET_WM_STATE_FULLSCREEN` (SDL, Wine) to ask for fullscreen.
+    #[test]
+    fn the_state_a_window_is_mapped_with_says_whether_it_asks_for_fullscreen() {
+        let atoms = Atoms(NAMES.iter().enumerate().map(|(i, name)| (*name, 100 + i as u32)).collect());
+        let mut properties = Properties::default();
+        let state = |values: &[u32]| GetPropertyReply {
+            format: 32,
+            type_: AtomEnum::ATOM.into(),
+            value: values.iter().flat_map(|v| v.to_ne_bytes()).collect(),
+            ..GetPropertyReply::default()
+        };
+        properties.update("_NET_WM_STATE", &state(&[999, atoms.get("_NET_WM_STATE_FULLSCREEN")]), &atoms);
+        assert!(properties.fullscreen);
+        properties.update("_NET_WM_STATE", &state(&[atoms.get("_NET_WM_STATE_MAXIMIZED_VERT")]), &atoms);
+        assert!(!properties.fullscreen);
+        properties.update("_NET_WM_STATE", &state(&[atoms.get("_NET_WM_STATE_FULLSCREEN")]), &atoms);
+        properties.update("_NET_WM_STATE", &GetPropertyReply::default(), &atoms);
+        assert!(!properties.fullscreen, "absent");
     }
 }

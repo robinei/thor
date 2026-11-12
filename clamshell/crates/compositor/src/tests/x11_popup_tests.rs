@@ -72,6 +72,7 @@ fn x11_popups_share_parent_scaling_keep_tooltips_passive_and_cancel_dismissed_co
             facts_dirty: false,
             shown: crate::windows::Shown::of(server.core.state(), 1),
             frames: Default::default(),
+            fullscreen: false,
         });
         server.windows_changed();
         server.place();

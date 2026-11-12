@@ -23,6 +23,9 @@ pub(crate) struct ClientWindow {
     /// What the state says of how it is shown, read once per state revision (see [`Shown`]).
     pub shown: Shown,
     pub frames: crate::frames::Frames,
+    /// Whether its client asked for it to be fullscreen (`set_fullscreen`; an X11 window's wish is the
+    /// window manager's, see `x11::wm`).
+    pub fullscreen: bool,
 }
 
 /// How the state says a window is shown: its presentation and its entry's settings for the picture.
@@ -80,6 +83,7 @@ impl Server {
             facts_dirty: false,
             shown: Shown::of(self.core.state(), self.next_id),
             frames: Default::default(),
+            fullscreen: false,
         });
         self.next_id = next;
         self.windows_changed();
@@ -205,9 +209,9 @@ impl Server {
         }
     }
 
-    /// Tells each window its configure (its size, bounds, fullscreen and activated states; Smithay sends
-    /// nothing when they are unchanged) and the output it is on, when the state, the windows or the areas
-    /// changed since it last did.
+    /// Tells each window its configure (its size, bounds, maximized or fullscreen and activated states;
+    /// Smithay sends nothing when they are unchanged) and the output it is on, when the state, the windows
+    /// or the areas changed since it last did.
     fn configure_windows(&mut self) {
         let from = ConfiguredFrom { revision: self.core.state_revision(), windows: self.windows_epoch, areas: [self.area(false), self.area(true)] };
         if self.configured_from == Some(from) {
@@ -226,15 +230,18 @@ impl Server {
                 // An xdg toplevel has no size of its own apart from what it was configured to, so a centred one
                 // of no fixed size chooses its size within the bounds (one larger is scaled down). Its place
                 // is the X11 side's alone: it is centred as it is drawn.
-                let Some(configure) = crate::geometry::configure(window, &client.shown, area, None, None) else { continue };
+                let Some(configure) = crate::geometry::configure(window, &client.shown, area, None, None, client.fullscreen) else { continue };
                 surface.with_pending_state(|pending| {
                     pending.size = configure.size;
                     pending.bounds = Some(area.size);
+                    use crate::geometry::Told;
                     use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State;
-                    if configure.fullscreen {
-                        pending.states.set(State::Fullscreen);
-                    } else {
-                        pending.states.unset(State::Fullscreen);
+                    for (state, on) in [(State::Maximized, configure.told == Told::Maximized), (State::Fullscreen, configure.told == Told::Fullscreen)] {
+                        if on {
+                            pending.states.set(state);
+                        } else {
+                            pending.states.unset(state);
+                        }
                     }
                     if focus == Some(client.id) {
                         pending.states.set(State::Activated);

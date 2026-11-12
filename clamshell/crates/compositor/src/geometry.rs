@@ -89,50 +89,67 @@ impl Geometry {
 
 /// How a window is configured: its size (`None`: the client chooses, within its bounds), where it is
 /// placed in its area (only X11 has a place: an xdg toplevel is centred as it is drawn, see [`Geometry::new`]),
-/// and whether it is told it is fullscreen.
+/// and the state it is told it is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Configure {
     pub size: Option<Size<i32, Logical>>,
     pub offset: Point<i32, Logical>,
-    pub fullscreen: bool,
+    pub told: Told,
+}
+
+/// The state a window is told it is in. A window that fills the screen is told it is maximized, so that
+/// an app keeps its own bars (a browser's tabs), unless it asked to be fullscreen (a game, a video player,
+/// a browser's F11); a centred one is told neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Told {
+    Centred,
+    Maximized,
+    Fullscreen,
 }
 
 /// The configure of a window of `facts` shown as `shown` says in `area`, whose own size is `own`, the same
-/// for X11 and Wayland: a fixed size as it is, a fullscreen window the size it fills (the area, or the
+/// for X11 and Wayland: a fixed size as it is, a filling window the size it fills (the area, or the
 /// resolution its game is set to, which [`Geometry`] scales up to the area), and any other its own size
 /// within the area. `emulated` is the mode Xwayland emulates for an X11 game that switched to one: a
-/// fullscreen window is configured to it, and Xwayland scales it to the screen. `None` while the state
-/// has no presentation for it.
+/// filling window is configured to it, and Xwayland scales it to the screen. `asked` is whether the
+/// client asked to be fullscreen: a filling window is told fullscreen if so, else maximized. `None` while
+/// the state has no presentation for it.
 pub(crate) fn configure(
     facts: &WindowFacts,
     shown: &crate::windows::Shown,
     area: Rectangle<i32, Logical>,
     own: Option<Size<i32, Logical>>,
     emulated: Option<(u32, u32)>,
+    asked: bool,
 ) -> Option<Configure> {
     let policy = shown.presentation?;
-    let fullscreen = policy.layout == WindowLayout::Fullscreen;
+    let fills = policy.layout == WindowLayout::Fullscreen;
     let size = if let Some((w, h)) = facts.limits.fixed_size() {
         Some((i32::try_from(w).unwrap_or(i32::MAX), i32::try_from(h).unwrap_or(i32::MAX)).into())
-    } else if fullscreen {
+    } else if fills {
         Some(fill_size(shown.clarity, area.size))
     } else {
         own.filter(|own| own.w > 0 && own.h > 0).map(|own| (own.w.min(area.size.w), own.h.min(area.size.h)).into())
     };
     let size = match emulated {
-        Some((w, h)) if fullscreen => Some((i32::try_from(w).unwrap_or(i32::MAX), i32::try_from(h).unwrap_or(i32::MAX)).into()),
+        Some((w, h)) if fills => Some((i32::try_from(w).unwrap_or(i32::MAX), i32::try_from(h).unwrap_or(i32::MAX)).into()),
         _ => size,
     };
-    let offset = if fullscreen {
+    let offset = if fills {
         (0, 0).into()
     } else {
         let size = size.unwrap_or_default();
         ((area.size.w - size.w).max(0) / 2, (area.size.h - size.h).max(0) / 2).into()
     };
-    Some(Configure { size, offset, fullscreen })
+    let told = match (fills, asked) {
+        (false, _) => Told::Centred,
+        (true, false) => Told::Maximized,
+        (true, true) => Told::Fullscreen,
+    };
+    Some(Configure { size, offset, told })
 }
 
-/// What a fullscreen window fills in an area of `area`: the area, or the resolution its game is set to (a
+/// What a filling window fills in an area of `area`: the area, or the resolution its game is set to (a
 /// fraction of it, `docs/picture.md`), which the window is then scaled up from.
 fn fill_size(clarity: clamshell_state::presentation::Clarity, area: Size<i32, Logical>) -> Size<i32, Logical> {
     let (w, h) = clarity.resolution.size_on((area.w.max(0) as u32, area.h.max(0) as u32));
@@ -180,16 +197,26 @@ mod tests {
     fn a_fixed_window_is_configured_to_its_size_centred_however_large() {
         let fixed = WindowFacts { limits: WindowLimits { min: (1240, 1000), max: (1240, 1000) }, ..WindowFacts::default() };
         let area = Rectangle::from_size((620, 500).into());
-        let configured = configure(&fixed, &shown(&fixed, false, Resolution::Native), area, None, None).unwrap();
-        assert_eq!(configured, Configure { size: Some((1240, 1000).into()), offset: (0, 0).into(), fullscreen: false });
+        let configured = configure(&fixed, &shown(&fixed, false, Resolution::Native), area, None, None, false).unwrap();
+        assert_eq!(configured, Configure { size: Some((1240, 1000).into()), offset: (0, 0).into(), told: Told::Centred });
         let small = WindowFacts { limits: WindowLimits { min: (320, 240), max: (320, 240) }, ..WindowFacts::default() };
         let configured = configure_of(&small, area, Some((100, 100).into()));
         assert_eq!((configured.size, configured.offset), (Some((320, 240).into()), (150, 130).into()), "centred, its own size aside");
     }
 
+    #[test]
+    fn a_filling_window_is_told_maximized_unless_it_asked_for_fullscreen() {
+        let app = WindowFacts::default();
+        let area = Rectangle::from_size((960, 540).into());
+        let maximized = configure(&app, &shown(&app, false, Resolution::Native), area, None, None, false).unwrap();
+        assert_eq!(maximized, Configure { size: Some((960, 540).into()), offset: (0, 0).into(), told: Told::Maximized });
+        let fullscreen = configure(&app, &shown(&app, false, Resolution::Native), area, None, None, true).unwrap();
+        assert_eq!(fullscreen, Configure { told: Told::Fullscreen, ..maximized }, "the same size and place");
+    }
+
     /// The configure of a window of `facts` in `area`, of its own size `own`, as a non-game's.
     fn configure_of(facts: &WindowFacts, area: Rectangle<i32, Logical>, own: Option<smithay::utils::Size<i32, Logical>>) -> Configure {
-        configure(facts, &shown(facts, false, Resolution::Native), area, own, None).unwrap()
+        configure(facts, &shown(facts, false, Resolution::Native), area, own, None, false).unwrap()
     }
 
     #[test]
@@ -197,23 +224,24 @@ mod tests {
         let dialog = WindowFacts { parent: Some(1), ..WindowFacts::default() };
         let area = Rectangle::new((960, 40).into(), (620, 500).into());
         let configured = configure_of(&dialog, area, Some((400, 300).into()));
-        assert_eq!(configured, Configure { size: Some((400, 300).into()), offset: (110, 100).into(), fullscreen: false });
+        assert_eq!(configured, Configure { size: Some((400, 300).into()), offset: (110, 100).into(), told: Told::Centred });
         assert_eq!(configure_of(&dialog, area, Some((1000, 300).into())).size, Some((620, 300).into()), "clamped to the area");
         for unknown in [None, Some((0, 300).into())] {
             let configured = configure_of(&dialog, area, unknown);
             assert_eq!((configured.size, configured.offset), (None, (310, 250).into()), "the client chooses");
         }
-        assert_eq!(configure(&dialog, &Shown::default(), area, None, None), None, "no presentation yet");
+        assert_eq!(configure(&dialog, &Shown::default(), area, None, None, false), None, "no presentation yet");
     }
 
     #[test]
     fn an_emulated_mode_is_configured_only_when_fullscreen() {
         let game = WindowFacts::default();
         let area = Rectangle::from_size((1920, 1080).into());
-        let full = configure(&game, &shown(&game, true, Resolution::Native), area, Some((800, 600).into()), Some((640, 480))).unwrap();
-        assert_eq!(full, Configure { size: Some((640, 480).into()), offset: (0, 0).into(), fullscreen: true });
+        let full = configure(&game, &shown(&game, true, Resolution::Native), area, Some((800, 600).into()), Some((640, 480)), true).unwrap();
+        assert_eq!(full, Configure { size: Some((640, 480).into()), offset: (0, 0).into(), told: Told::Fullscreen });
         let dialog = WindowFacts { parent: Some(1), ..WindowFacts::default() };
-        let centred = configure(&dialog, &shown(&dialog, true, Resolution::Native), area, Some((800, 600).into()), Some((640, 480))).unwrap();
+        let centred = configure(&dialog, &shown(&dialog, true, Resolution::Native), area, Some((800, 600).into()), Some((640, 480)), true).unwrap();
+        assert_eq!(centred.told, Told::Centred, "a centred window asking for fullscreen isn't told it is");
         assert_eq!(centred.size, Some((800, 600).into()));
     }
 
@@ -222,8 +250,8 @@ mod tests {
         let game = WindowFacts::default();
         let shown = shown(&game, true, Resolution::TwoThirds);
         let area = Rectangle::from_size((1920, 1080).into());
-        let configured = configure(&game, &shown, area, Some((400, 300).into()), None).unwrap();
-        assert_eq!(configured, Configure { size: Some((1280, 720).into()), offset: (0, 0).into(), fullscreen: true });
+        let configured = configure(&game, &shown, area, Some((400, 300).into()), None, false).unwrap();
+        assert_eq!(configured, Configure { size: Some((1280, 720).into()), offset: (0, 0).into(), told: Told::Maximized });
         let size = configured.size.unwrap();
         let geometry = Geometry::new(area, Rectangle::from_size(size), shown.presentation.unwrap(), Picture::default()).unwrap();
         assert_eq!((geometry.scale, geometry.origin), (Scale::from(1.5), (0.0, 0.0).into()), "filling the screen");

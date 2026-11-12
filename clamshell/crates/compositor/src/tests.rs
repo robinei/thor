@@ -26,6 +26,8 @@ use crate::server::Server;
 #[derive(Default)]
 pub(crate) struct Client {
     sizes: Vec<(i32, i32)>,
+    /// The states of each toplevel configure (in the protocol's order), in the order they came.
+    states: Vec<Vec<xdg_toplevel::State>>,
     presentation_clock: Option<u32>,
     presented: Vec<(u32, Duration)>,
     discarded: Vec<u32>,
@@ -76,8 +78,13 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Client {
 }
 impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Client {
     fn event(state: &mut Self, _: &xdg_toplevel::XdgToplevel, event: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let xdg_toplevel::Event::Configure { width, height, .. } = event {
+        if let xdg_toplevel::Event::Configure { width, height, states } = event {
             state.sizes.push((width, height));
+            let words = states.chunks_exact(4).map(|b| u32::from_ne_bytes(b.try_into().unwrap()));
+            let mut states: Vec<_> = words.filter_map(|w| xdg_toplevel::State::try_from(w).ok()).collect();
+            // In the protocol's order, as their order says nothing.
+            states.sort_by_key(|state| *state as u32);
+            state.states.push(states);
         }
     }
 }
