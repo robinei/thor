@@ -7,8 +7,13 @@
 //! that hold a lot of memory. Each row has a bar for its share of the work, and its CPU, GPU and memory.
 //! The battery reports only its total drain, so programs are ranked by work, not watts. Tapping a row,
 //! other than the system's, opens its menu in place of the tab, with Quit and Force kill.
+//!
+//! Along the bottom are Sleep, Restart and Shut down (see [`clamshell_state::power`]). Restart and Shut
+//! down read "Tap again to restart" while they wait for the second tap. The Library's Tools entries of
+//! the same names say the same ([`act_label`]).
 
 use clamshell_state::PowerId;
+use clamshell_state::power::{PowerAct, PowerStage};
 use clamshell_state::settings::Setting;
 use clamshell_state::status::battery::Group;
 use clamshell_state::{Id, State};
@@ -38,6 +43,8 @@ const STROKE: f32 = 2.0;
 /// A program row's height as a fraction of the area's height, and its name column as a fraction of the
 /// width.
 const ROW_H: f32 = 0.072;
+/// The height of the row of Sleep, Restart and Shut down, as a fraction of the area's height.
+const ACTS_H: f32 = 0.09;
 const NAME_W: f32 = 0.3;
 /// The size of secondary text (the list's title and the figures), as a fraction of the text size.
 const SMALL: f32 = 0.85;
@@ -59,6 +66,8 @@ pub(super) fn draw(f: &mut Frame) {
     let graph = rest.take_top(f.body().h * GRAPH_H);
     let graph = Rect::new(graph.x, graph.y + pad * 0.5, graph.w, graph.h - pad * 1.5);
     history(f, graph, size);
+
+    acts(f, rest.take_bottom(f.body().h * ACTS_H), size);
 
     // What is using the machine, as many programs as fit.
     let title_y = rest.y + pad * 0.3;
@@ -96,6 +105,36 @@ pub(super) fn draw(f: &mut Frame) {
         } else {
             row(f);
         }
+    }
+}
+
+/// Sleep, Restart and Shut down, side by side.
+fn acts(f: &mut Frame, row: Rect, size: f32) {
+    let w = row.w / PowerAct::ALL.len() as f32;
+    for (i, act) in PowerAct::ALL.into_iter().enumerate() {
+        let (label, tone) = act_label(f.s, act, Tone::Fn);
+        f.text_button(Id::Power(PowerId::Act(act)), Rect::new(row.x + i as f32 * w, row.y, w, row.h), size, tone, label, Align::Center);
+    }
+}
+
+/// What Sleep, Restart or Shut down says now, and in which tone: its name in `ready`; "Tap again to
+/// restart" in red while it waits for the second tap; what is under way while programs close or logind
+/// was asked, when the others are dim, as they then do nothing. The Power tab's buttons and the Library's
+/// Tools entries both show this.
+pub(super) fn act_label(s: &State, act: PowerAct, ready: Tone) -> (&'static str, Tone) {
+    let name = match act {
+        PowerAct::Sleep => "Sleep",
+        PowerAct::Restart => "Restart",
+        PowerAct::ShutDown => "Shut down",
+    };
+    match s.power_stage() {
+        PowerStage::Confirming { act: waiting, .. } if waiting == act => {
+            (if act == PowerAct::Restart { "Tap again to restart" } else { "Tap again to shut down" }, Tone::Stop)
+        }
+        PowerStage::Closing { act: going, .. } if going == act => ("Closing programs", Tone::Dim),
+        PowerStage::Asked(going) if going == act => (if act == PowerAct::Restart { "Restarting" } else { "Shutting down" }, Tone::Dim),
+        PowerStage::Closing { .. } | PowerStage::Asked(_) => (name, Tone::Dim),
+        PowerStage::Ready | PowerStage::Confirming { .. } => (name, ready),
     }
 }
 

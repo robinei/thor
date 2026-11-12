@@ -760,6 +760,7 @@ Pointer(Activate(Tab(Power)))
 -- power.png
 -- power-full.png
 -- power-menu.png
+-- power-confirm.png
 == group top-filter.png
 Tick 1760000000
   Keymap 0 "Default"

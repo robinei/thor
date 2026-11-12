@@ -659,6 +659,15 @@ pub fn shots(now: u64) -> Result<Vec<Group>, ParseError> {
                 shot("power-full.png", Bottom, vec![Reading::Status(Status { battery: Some(100), charging: true, full: true, ..Status::default() }).into()]),
                 // A program's row in the Power tab tapped: its menu (Quit, Force kill).
                 shot("power-menu.png", Bottom, vec![tap(Id::Power(clamshell_state::PowerId::Spender(0)))]),
+                // Back to the tab, and Restart tapped once: it waits for the second tap.
+                shot(
+                    "power-confirm.png",
+                    Bottom,
+                    vec![
+                        tap(Id::Power(clamshell_state::PowerId::Back)),
+                        tap(Id::Power(clamshell_state::PowerId::Act(clamshell_state::power::PowerAct::Restart))),
+                    ],
+                ),
             ],
         ),
         // The Library narrowed by what is typed with no field open: the filter line on the top screen.

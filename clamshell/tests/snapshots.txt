@@ -80,9 +80,10 @@ lights.png a7a8e2efe549765c
 notice-long.png f6f57067c8d99572
 portal-replace.png 7dc20c67a3a6f51e
 portal-save.png 829355a7ee610113
-power-full.png 059b26e480d90776
+power-confirm.png ede0665f2ba6b97d
+power-full.png b987aa6e4a7075c9
 power-menu.png 21750f549e2b1474
-power.png 8e5637c7843459b5
+power.png 8d33d5a8481756f6
 settings-env.png e733ebc86e24e662
 settings-global.png 2ad5c8927efc6971
 settings-menu.png 81241f20e081f1fd

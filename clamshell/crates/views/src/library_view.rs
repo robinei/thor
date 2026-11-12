@@ -469,6 +469,10 @@ fn actions(f: &mut Frame, entry: &Entry, r: Rect, action_h: f32, pad: f32) -> f3
                 None => (Fmt::of(format_args!("Starting…")), Tone::Dim),
             },
             Action::Open if running => (Fmt::of(format_args!("Running · show it")), Tone::Go),
+            Action::Open if let clamshell_state::Launch::Tool(clamshell_state::Tool::Power(act)) = entry.launch => {
+                let (label, tone) = super::power::act_label(s, act, Tone::Normal);
+                (Fmt::of(format_args!("{label}")), tone)
+            }
             Action::Open if matches!(entry.launch, clamshell_state::Launch::Tool(_)) => (Fmt::of(format_args!("Run")), Tone::Normal),
             Action::Open if entry.browsed.is_some() => (Fmt::of(format_args!("Open")), Tone::Normal),
             Action::Open => (Fmt::of(format_args!("Play")), Tone::Normal),

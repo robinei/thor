@@ -683,10 +683,12 @@ Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Vo
 -- screen
 Tile(Sleep): ^PadMouse vPower(Spender(0)) <Tile(ChargeLimit) >Tab(Windows)
 Tile(ChargeLimit): ^Tab(Wifi) vPower(Spender(0)) <Tab(Bluetooth) >Tile(Sleep)
-Power(Spender(0)): ^Tile(ChargeLimit) vPower(Spender(1)) <Tab(Settings) >Tile(Sleep)
-Power(Spender(1)): ^Power(Spender(0)) vPower(Spender(2)) <Tab(Settings) >Tile(Sleep)
-Power(Spender(2)): ^Power(Spender(1)) vPower(Spender(4)) <Tab(Settings) >Tile(Sleep)
-Power(Spender(4)): ^Power(Spender(2)) v- <Tab(Settings) >Tile(Sleep)
+Power(Act(Sleep)): ^Power(Spender(2)) v- <Tab(Settings) >Power(Act(Restart))
+Power(Act(Restart)): ^Power(Spender(2)) v- <Power(Act(Sleep)) >Power(Act(ShutDown))
+Power(Act(ShutDown)): ^Power(Spender(2)) v- <Power(Act(Restart)) >Tile(Sleep)
+Power(Spender(0)): ^Tile(ChargeLimit) vPower(Spender(1)) <Power(Act(Sleep)) >Power(Act(ShutDown))
+Power(Spender(1)): ^Power(Spender(0)) vPower(Spender(2)) <Power(Act(Sleep)) >Power(Act(ShutDown))
+Power(Spender(2)): ^Power(Spender(1)) vPower(Act(Restart)) <Power(Act(Sleep)) >Power(Act(ShutDown))
 == power-full.png (bottom; the pad on both screens)
 start Tab(Power); back -
 -- bar as in bottom.png except
@@ -703,6 +705,12 @@ Tab(Bluetooth), Tab(Wifi), Tab(Power): vPower(Quit)
 Power(Back): ^Tab(Settings) vPower(Quit) <Tab(Settings) >Tab(Dock)
 Power(Quit): ^Power(Back) vPower(ForceKill) <Power(Back) >Tab(Touchpad)
 Power(ForceKill): ^Power(Quit) v- <Power(Back) >Tab(Touchpad)
+== power-confirm.png (bottom; the pad on both screens)
+start Power(Act(Restart)); back -
+-- bar as in bottom.png except
+Tab(Windows), PadMouse, Tab(Time): vTile(Sleep)
+Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vTile(ChargeLimit)
+-- screen as in power.png
 == top-filter.png (top; the pad on both screens)
 start Key[2,7]; back -
 -- library
