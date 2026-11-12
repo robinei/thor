@@ -156,6 +156,7 @@ pub const TARGETS: &[Form<Id>] = &[
     form("setup-next", "Setup's Next (Done on its last step)", |_| Ok(Id::Setup(SetupId::Next))),
     form("account-password", "the Device view's Password: its editor (the current password first, when there is one)", |_| Ok(Id::Device(DeviceId::Password))),
     form("remote-login", "the Device view's Remote login switch", |_| Ok(Id::Device(DeviceId::Ssh))),
+    form("gyro-calibrate", "the Device view's gyro calibration", |_| Ok(Id::Device(DeviceId::Gyro))),
     form("device-close", "the Device view's way back to the Library", |_| Ok(Id::Device(DeviceId::Close))),
     form("enqueue", "the Library's Enqueue (added to what its runner plays, else played)", |_| Ok(Id::LibraryView(LibraryViewId::Enqueue))),
     form("up", "out of the Library's open group", |_| Ok(Id::LibraryView(LibraryViewId::Up))),
