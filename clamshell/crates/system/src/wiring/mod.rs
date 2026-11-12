@@ -141,7 +141,7 @@ fn rescan(command: Rescan, sources: &Sources, paths: &Paths, queue: &meta::Queue
 /// until a game brings its own. `layout` is the touch layout the UI keeps up to date. The library is read
 /// on a thread, as the Tools tab's rescan reads it, and sent with what its metadata fetch finds.
 pub fn start<S: Sink + Clone>(env: &Config, paths: &Paths, sources: &Sources, global: &Values, sink: S) -> Handles {
-    let backlights = Backlights::new(env.backlights.clone());
+    let backlights = Backlights::new(env.backlights.clone(), env.profile);
     // The last sound command carried out, which the status and mixer threads read with the sound.
     let carried = crate::audio::sound::Carried::default();
     if !paths.has_user_systemd() {

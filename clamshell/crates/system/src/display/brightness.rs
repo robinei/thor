@@ -1,4 +1,5 @@
-//! The screens' brightness. Each backlight is set to the level times its share, through logind, which
+//! The screens' brightness. Each backlight is set to the level times its share, from the profile's
+//! lowest visible raw value up to its maximum, through logind, which
 //! lets the session's user set it without root (sysfs is root's), or for a stand-in by writing its
 //! files. It runs on a thread of its own, so a stuck PipeWire in the sound thread doesn't hold it up.
 //! While a finger slides, only the latest level is set.
@@ -6,6 +7,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use clamshell_device::DeviceProfile;
 use clamshell_state::levels::Share;
 
 use crate::os::dbus::Kept;
@@ -13,15 +15,17 @@ use crate::os::sys;
 use crate::os::worker::{self, Quiet, Worker};
 
 /// The backlights: the devices of a sysfs class directory. That is /sys/class/backlight, or another
-/// directory laid out the same way for tests and for desktops without one.
+/// directory laid out the same way for tests and for desktops without one. The profile says each one's
+/// lowest visible raw value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Backlights {
     dir: PathBuf,
+    profile: DeviceProfile,
 }
 
 impl Backlights {
-    pub(crate) fn new(dir: PathBuf) -> Backlights {
-        Backlights { dir }
+    pub(crate) fn new(dir: PathBuf, profile: DeviceProfile) -> Backlights {
+        Backlights { dir, profile }
     }
 
     fn devices(&self) -> Vec<PathBuf> {
@@ -36,10 +40,18 @@ impl Backlights {
     /// The first backlight's brightness, 0-100, or `None` without a backlight.
     pub(crate) fn level(&self) -> Option<u8> {
         let dir = self.devices().into_iter().next()?;
+        let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
         let max = sys::read::<u32>(dir.join("max_brightness"))?.max(1);
         let now = sys::read::<u32>(dir.join("brightness"))?;
-        Some((f64::from(now) * 100.0 / f64::from(max)).round().clamp(0.0, 100.0) as u8)
+        Some(level(now, self.profile.backlight_minimum(name), max))
     }
+}
+
+/// A backlight's raw value as a level, 0-100: the inverse of [`raw`] with a share of 100.
+fn level(now: u32, min: u32, max: u32) -> u8 {
+    let min = min.min(max.saturating_sub(1));
+    let span = f64::from(max - min);
+    (f64::from(now.saturating_sub(min)) * 100.0 / span).round().clamp(0.0, 100.0) as u8
 }
 
 /// Sets each backlight to `level` times its share, both 0-100. Shares are by backlight name, and a
@@ -50,28 +62,30 @@ pub(crate) struct Command {
     pub(crate) shares: Vec<Share>,
 }
 
-/// A level times a share, both 0-100, as a backlight's raw value. It is never 0, which turns some panels
-/// off.
-fn raw(level: u8, share: u8, max: u32) -> u32 {
+/// A level times a share, both 0-100, as a backlight's raw value, from `min`, the lowest raw value that
+/// shows anything, at 0 to `max` at 100. It is never 0, which turns some panels off.
+fn raw(level: u8, share: u8, min: u32, max: u32) -> u32 {
     let share = f64::from(level.min(100)) / 100.0 * f64::from(share.min(100)) / 100.0;
-    ((f64::from(max) * share).round() as u32).clamp(1, max.max(1))
+    let min = min.min(max);
+    ((f64::from(min) + f64::from(max - min) * share).round() as u32).clamp(min.max(1), max.max(1))
 }
 
 /// Starts the thread that sets the brightness. Only the latest of the waiting commands is carried out.
 pub(crate) fn spawn(backlights: Backlights) -> io::Result<Worker<Command>> {
     let mut setter = Setter::default();
     let system = backlights.dir == Path::new(SYSTEM);
-    worker::spawn_coalescing(
-        clamshell_state::Thread::Brightness.name(),
-        |_| (),
-        move |Command { level, shares }| {
-            for dir in backlights.devices() {
-                let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-                let share = shares.iter().find(|s| s.backlight == name).map_or(100, |s| s.share);
-                setter.set(&dir, level, share, system);
-            }
-        },
-    )
+    worker::spawn_coalescing(clamshell_state::Thread::Brightness.name(), |_| (), move |command| backlights.set(&mut setter, &command, system))
+}
+
+impl Backlights {
+    /// Sets each backlight as `command` says, through `setter`.
+    fn set(&self, setter: &mut Setter, Command { level, shares }: &Command, system: bool) {
+        for dir in self.devices() {
+            let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            let share = shares.iter().find(|s| s.backlight == name).map_or(100, |s| s.share);
+            setter.set(&dir, *level, share, self.profile.backlight_minimum(name), system);
+        }
+    }
 }
 
 /// The system's backlights, which only root may write.
@@ -92,11 +106,11 @@ impl Default for Setter {
 }
 
 impl Setter {
-    fn set(&mut self, dir: &Path, level: u8, share: u8, system: bool) {
+    fn set(&mut self, dir: &Path, level: u8, share: u8, min: u32, system: bool) {
         let (Some(name), Some(max)) = (dir.file_name().and_then(|n| n.to_str()), sys::read::<u32>(dir.join("max_brightness"))) else {
             return;
         };
-        let value = raw(level, share, max);
+        let value = raw(level, share, min, max);
         if !system {
             match std::fs::write(dir.join("brightness"), value.to_string()) {
                 Ok(()) => self.set.ok(),
@@ -147,12 +161,44 @@ mod tests {
 
     #[test]
     fn levels_as_raw_values_never_turn_the_panel_off() {
-        assert_eq!(raw(100, 100, 4095), 4095);
-        assert_eq!(raw(50, 100, 255), 128);
-        assert_eq!(raw(50, 50, 400), 100, "the level times the share");
-        assert_eq!(raw(0, 100, 255), 1);
-        assert_eq!(raw(5, 5, 255), 1, "never off");
-        assert_eq!(raw(200, 200, 10), 10);
+        assert_eq!(raw(100, 100, 0, 4095), 4095);
+        assert_eq!(raw(50, 100, 0, 255), 128);
+        assert_eq!(raw(50, 50, 0, 400), 100, "the level times the share");
+        assert_eq!(raw(0, 100, 0, 255), 1);
+        assert_eq!(raw(5, 5, 0, 255), 1, "never off");
+        assert_eq!(raw(200, 200, 0, 10), 10);
+    }
+
+    /// A panel that shows nothing below a raw value has its levels spread from that value to its maximum,
+    /// so that the lowest level, and a dimmed one, stay visible; the read level is the same mapping back.
+    #[test]
+    fn levels_start_at_the_lowest_visible_raw_value() {
+        assert_eq!(raw(0, 100, 200, 65535), 200, "the lowest level shows");
+        assert_eq!(raw(1, 30, 200, 65535), 396);
+        assert_eq!(raw(50, 100, 200, 65535), 32868);
+        assert_eq!(raw(100, 100, 200, 65535), 65535);
+        assert_eq!(raw(50, 100, 300, 255), 255, "a minimum above the maximum");
+        for l in [0, 1, 33, 50, 100] {
+            assert_eq!(level(raw(l, 100, 200, 65535), 200, 65535), l);
+            assert_eq!(level(raw(l, 100, 0, 255), 0, 255), l);
+        }
+    }
+
+    /// Each backlight is set from its own minimum.
+    #[test]
+    fn each_backlight_is_set_from_its_minimum() {
+        let tmp = tempfile::tempdir().unwrap();
+        let profile = DeviceProfile::thor();
+        for name in ["ae94000.dsi.0", "ae96000.dsi.0"] {
+            std::fs::create_dir_all(tmp.path().join(name)).unwrap();
+            std::fs::write(tmp.path().join(name).join("max_brightness"), "65535\n").unwrap();
+        }
+        let backlights = Backlights::new(tmp.path().to_path_buf(), profile);
+        backlights.set(&mut Setter::default(), &Command { level: 0, shares: Vec::new() }, false);
+        let read = |name: &str| std::fs::read_to_string(tmp.path().join(name).join("brightness")).unwrap();
+        assert_eq!(read("ae94000.dsi.0"), "200", "the bottom one at its minimum");
+        assert_eq!(read("ae96000.dsi.0"), "1");
+        assert_eq!(backlights.level(), Some(0), "read back through its minimum");
     }
 
     #[test]
@@ -164,10 +210,10 @@ mod tests {
             std::fs::write(dir.join(name).join("max_brightness"), "255\n").unwrap();
             std::fs::write(dir.join(name).join("brightness"), format!("{now}\n")).unwrap();
         }
-        let backlights = Backlights::new(dir.to_path_buf());
+        let backlights = Backlights::new(dir.to_path_buf(), DeviceProfile::generic());
         assert_eq!(backlights.names(), vec!["a", "b"]);
         assert_eq!(backlights.level(), Some(50));
-        assert_eq!(Backlights::new(dir.join("none")).level(), None);
+        assert_eq!(Backlights::new(dir.join("none"), DeviceProfile::generic()).level(), None);
     }
 
     #[test]
@@ -177,7 +223,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("max_brightness"), "255\n").unwrap();
         std::fs::write(dir.join("bl_power"), "0\n").unwrap();
-        Setter::default().set(&dir, 50, 100, false);
+        Setter::default().set(&dir, 50, 100, 0, false);
         assert_eq!(std::fs::read_to_string(dir.join("brightness")).unwrap(), "128");
         assert!(!powered_down(&dir));
         std::fs::write(dir.join("bl_power"), "4\n").unwrap();

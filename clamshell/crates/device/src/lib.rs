@@ -16,6 +16,9 @@ pub struct Screen {
     pub rotation: Rotation,
     /// Role hint only: backlights themselves are discovered at runtime.
     pub backlight: Option<&'static str>,
+    /// The backlight's lowest raw value that still shows anything: the levels above 0 are spread from it
+    /// to its maximum. 0 for a panel that shows something at every raw value above 0.
+    pub backlight_minimum: u32,
     pub colour: PanelColour,
     /// The panel's width and height in millimetres, in its own orientation as its connector gives them,
     /// for a connector that gives none.
@@ -83,6 +86,9 @@ const THOR_REFRESH: RefreshCalibration = RefreshCalibration {
         RefreshRate { hz: 120, attribute: "frame_len_120", low: 0x10, high: 0x80, tolerance_millihz: 200, big_error_millihz: 400, tints_at_2_mod_4: true },
     ],
 };
+/// The Thor's bottom backlight (`ae94000.dsi.0`, maximum 65535) shows nothing at raw 100 and is first
+/// visible at 200, measured on the device.
+const THOR_BOTTOM_BACKLIGHT_MINIMUM: u32 = 200;
 /// The two-screen machine's fixed facts, identified once and passed to their readers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeviceProfile {
@@ -113,6 +119,7 @@ impl DeviceProfile {
                 connector: "DSI-2",
                 rotation: Rotation::Clockwise90,
                 backlight: Some("ae96000.dsi.0"),
+                backlight_minimum: 0,
                 colour: PanelColour::icna3520(),
                 millimetres: None,
             },
@@ -120,6 +127,7 @@ impl DeviceProfile {
                 connector: "DSI-1",
                 rotation: Rotation::Clockwise90,
                 backlight: Some("ae94000.dsi.0"),
+                backlight_minimum: THOR_BOTTOM_BACKLIGHT_MINIMUM,
                 colour: PanelColour { link_bits_per_channel: Some(8), ..PanelColour::srgb() },
                 // 1080 by 1240 pixels, at 16.5 per millimetre.
                 millimetres: Some((65, 75)),
@@ -138,8 +146,22 @@ impl DeviceProfile {
     pub const fn vm() -> Self {
         Self {
             name: "vm",
-            top: Screen { connector: "Virtual-1", rotation: Rotation::Normal, backlight: None, colour: PanelColour::virtual_screen(), millimetres: None },
-            bottom: Screen { connector: "Virtual-2", rotation: Rotation::Normal, backlight: None, colour: PanelColour::virtual_screen(), millimetres: None },
+            top: Screen {
+                connector: "Virtual-1",
+                rotation: Rotation::Normal,
+                backlight: None,
+                backlight_minimum: 0,
+                colour: PanelColour::virtual_screen(),
+                millimetres: None,
+            },
+            bottom: Screen {
+                connector: "Virtual-2",
+                rotation: Rotation::Normal,
+                backlight: None,
+                backlight_minimum: 0,
+                colour: PanelColour::virtual_screen(),
+                millimetres: None,
+            },
             touchscreens: VM_TOUCH,
             refresh_calibration: None,
             controls: input::Controls::thor(),
@@ -168,8 +190,22 @@ impl DeviceProfile {
     pub const fn generic() -> Self {
         Self {
             name: "generic",
-            top: Screen { connector: "ClamShell-Top", rotation: Rotation::Normal, backlight: None, colour: PanelColour::srgb(), millimetres: None },
-            bottom: Screen { connector: "ClamShell-Bottom", rotation: Rotation::Normal, backlight: None, colour: PanelColour::srgb(), millimetres: None },
+            top: Screen {
+                connector: "ClamShell-Top",
+                rotation: Rotation::Normal,
+                backlight: None,
+                backlight_minimum: 0,
+                colour: PanelColour::srgb(),
+                millimetres: None,
+            },
+            bottom: Screen {
+                connector: "ClamShell-Bottom",
+                rotation: Rotation::Normal,
+                backlight: None,
+                backlight_minimum: 0,
+                colour: PanelColour::srgb(),
+                millimetres: None,
+            },
             touchscreens: &[],
             refresh_calibration: None,
             controls: input::Controls::generic(),
@@ -180,6 +216,11 @@ impl DeviceProfile {
             control_layout: layout::ControlLayout::standard(),
             preview: preview::Preview::reference(),
         }
+    }
+    /// The lowest raw value that shows anything of the backlight named `name` (see
+    /// [`Screen::backlight_minimum`]), 0 for one the profile doesn't name.
+    pub fn backlight_minimum(&self, name: &str) -> u32 {
+        [self.top, self.bottom].iter().find(|s| s.backlight == Some(name)).map_or(0, |s| s.backlight_minimum)
     }
     pub const fn screen(&self, role: ScreenRole) -> Screen {
         match role {
