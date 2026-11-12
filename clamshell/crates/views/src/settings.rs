@@ -271,6 +271,7 @@ fn draw_tile(f: &mut Frame, r: Rect, tile: Tile) {
         caption_tone: if face.active && face.origin != TileOrigin::Inherited { Tone::Normal } else { Tone::Dim },
         dot: (face.origin == TileOrigin::Own).then_some(Tone::Normal),
         note: face.note,
+        below: "",
     };
     // No background, since the grid's alignment gives the structure. A press still lights it.
     widgets::tile(f, face.id.clone(), r, &TILE, tile_face, |f, r| {

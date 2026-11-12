@@ -20,7 +20,7 @@ use clamshell_ui::toolkit::widgets::{self, CAPTION_Y, HeaderRight, TileFace, Til
 use clamshell_ui::toolkit::{Frame, PadUse};
 
 use super::art;
-use super::format::{Bytes, MaybeShare, Share};
+use super::format::{Bytes, MaybeShare, Share, Starting};
 
 /// The grid always has room for at least this many rows, so that a few entries still get normal-sized
 /// tiles.
@@ -86,18 +86,27 @@ pub(super) fn draw(f: &mut Frame) {
     list.end(f, area.x + area.w + pad * 0.3);
 }
 
-/// An entry's tile: its picture over its name, in colour while it runs and grey otherwise.
+/// An entry's tile: its picture over its name, in colour while it runs, grey otherwise, and pulsing while
+/// it starts.
 fn entry_tile(f: &mut Frame, r: Rect, i: usize, id: &std::sync::Arc<str>, several: bool) {
     let s = f.s;
     let Some(entry) = s.entry(id) else {
         return;
     };
-    let running = s.session().runs(id);
+    let starting = s.starting(id);
+    // A starting entry's picture pulses, grey and in colour by turns each second of the state's clock,
+    // until its window comes or the launch fails.
+    let grey = match starting {
+        Some(_) => s.clock().mono() % 2 == 1,
+        None => !s.session().runs(id),
+    };
     let in_force = several && s.session().program() == Some(id);
     let moving = s.dock().moving() == Some(id);
     let caption_tone = if moving { Tone::Accent } else { Tone::Normal };
     let note = if s.session().suspended(id) { "Suspended" } else { "" };
-    let face = TileFace { caption: &entry.title, caption_tone, dot: in_force.then_some(Tone::Go), note };
+    let below = starting.map(|starting| Fmt::<64>::of(format_args!("{}", Starting(starting))));
+    let below = below.as_deref().unwrap_or("");
+    let face = TileFace { caption: &entry.title, caption_tone, dot: in_force.then_some(Tone::Go), note, below };
     // For a file, the picture of the app showing it, if its window says which app that is.
     let picture = s.session().app_showing(id, s.library_view().library()).unwrap_or(entry);
     widgets::tile(f, Id::Dock(DockId::Entry(i as u16)), r, &TILE, face, |f, r| {
@@ -105,7 +114,7 @@ fn entry_tile(f: &mut Frame, r: Rect, i: usize, id: &std::sync::Arc<str>, severa
         let h = r.h * (CAPTION_Y - ART_TOP - ART_ROOM);
         let w = if picture.box_front.is_some() { h * 2.0 / 3.0 } else { h };
         let art = Rect::new(r.x + (r.w - w) / 2.0, r.y + r.h * ART_TOP, w, h);
-        art::art(f.c, f.images, picture, art, ART_RADIUS, clamshell_ui::gfx::Align::Center, !running);
+        art::art(f.c, f.images, picture, art, ART_RADIUS, clamshell_ui::gfx::Align::Center, grey);
     });
     if s.session().tray_of(id).is_some() {
         tray_mark(f, r, i);

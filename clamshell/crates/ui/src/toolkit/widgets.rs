@@ -297,12 +297,14 @@ impl TileShape {
 }
 
 /// What a tile shows besides its picture: the caption under it, a dot in the top right corner (for
-/// example for a game's own setting, or the game in front), and small dim text in the top left corner.
+/// example for a game's own setting, or the game in front), small dim text in the top left corner, and
+/// small dim text centred under the caption (a dock entry's "Starting…").
 pub struct TileFace<'a> {
     pub caption: &'a str,
     pub caption_tone: Tone,
     pub dot: Option<Tone>,
     pub note: &'a str,
+    pub below: &'a str,
 }
 
 /// The caption's size and top and the corner note's size, as fractions of the tile's height.
@@ -332,6 +334,12 @@ pub fn tile(f: &mut Frame, id: Id, r: Rect, shape: &TileShape, face: TileFace, p
         }
         if !face.note.is_empty() {
             f.c.text(r.x + r.h * 0.07, r.y + r.h * 0.05, r.h * NOTE, Tone::Dim, face.note);
+        }
+        if !face.below.is_empty() {
+            let size = r.h * NOTE;
+            let line = Rect::new(r.x, line.y + line.h, r.w, size * 1.4);
+            let w = f.c.text_width(size, face.below).min(r.w);
+            f.c.text_fit(Rect::new(r.x + (r.w - w) / 2.0, line.y, r.w, line.h), size, Tone::Dim, face.below, Keep::Start);
         }
     });
 }

@@ -119,9 +119,8 @@ State: `Session.launching`, `running` (each with `origin: Ours | Found{pid} | Wi
 | Idle | Play of another tool | Idle | `Tool` | running `play_of_a_tool_asks_for_it_and_of_an_unknown_id_does_nothing` |
 | Idle | Play of a group | Idle | the Library reveals it, `Show(Library)` | dock `library_view_pins_and_unpins_any_entry_…` |
 | Idle | Play of an id not in the library | Idle | nothing | same |
-| Idle | Play, OpenAnother, autostart, a Steam game found by app id | Launching | runner resumed if paused; `Save(Resume)`; `Launch`; `front_launch` if in front; Starting notice (from Play) | tests `a_launch_says_it_is_starting`; background `a_runner_paused_together…` |
+| Idle | Play, OpenAnother, autostart, a Steam game found by app id | Launching | runner resumed if paused; `Save(Resume)`; `Launch`; `front_launch` if in front; Starting notice when the user asked for it (see Starting) | tests `a_launch_says_it_is_starting`; background `a_runner_paused_together…` |
 | Idle | Play of a Heroic game (Heroic's entry in the library) | Running(Windows) until `LAUNCHER_WAIT`, known by Heroic's mark; Heroic's entry Launching, in the background | `Launch` of Heroic's entry with `--no-gui` and the game's URL; `front_launch` of the game if in front | running `a_heroic_game_is_launched_by_heroic_and_runs_as_its_own_entry` |
-| Launching, or Running unseen in front: a launcher's game (Steam, Heroic, Lutris) | the Library's Open row | same | "Starting · LAUNCHER first" while the launcher doesn't run, or runs with no window or tray icon yet having been started for this launch (`Session::launcher_first`: a unit of the launcher's named with the game's launch's time and counter, as the launcher thread names Steam's when it starts it for a game, system `steam_started_for_a_game_has_a_unit_of_its_own`); else "Starting…". A Steam that ran before (`-silent`: no window, no tray icon) isn't first, nor a launcher the library has no entry for; Heroic, its launch not named after the game's, is first until its unit is listed | running `steam_first_only_while_steam_was_started_for_the_game`, `a_heroic_game_is_launched_by_heroic_and_runs_as_its_own_entry` |
 | Launching | the same launched again | Launching | nothing | running `an_entry_runs_its_plays_count_…` |
 | Launching | `Units` lists its unit | Running(Ours) | second screen may go dark again | running `a_launch_runs_while_a_unit_…`; tests `…start_and_end_come_to_the_same_in_any_order` |
 | Launching | LaunchFailed, browsed file or app-id launch | Running(Windows, unseen, until now+15 s) | — | running `a_file_handed_to_another_program_…` (browsed); `a_failed_launch_known_by_app_id_waits_for_its_window` |
@@ -149,6 +148,41 @@ State: `Session.launching`, `running` (each with `origin: Ours | Found{pid} | Wi
 | Quitting | its windows still there 10 s after they were asked to close (a close refused) | Running, not quitting: paused hidden again, not ended when its windows close later | — | running `a_quit_refused_is_given_up` |
 | Running | ForceKill | Quitting(ended), so that nothing quits it again while it still runs (Quits when closed) | thaw, EndRun{force} or EndProcesses{force} | same; background `a_force_killed_entry_isnt_quit_again_by_quits_closed`, `force_kill_thaws_a_paused_entry_then_ends_it` |
 | not running | Quit / ForceKill | unchanged | nothing | running `quit_and_force_kill_of_an_entry_not_running_do_nothing` |
+
+### Starting (apply/launching.rs `launch_asked`, apply/queries.rs `State::starting`)
+
+A launch the user asked for (the Library's Play, a stopped dock tile, Open another, Enqueue) shows the
+Starting notice ("Starting TITLE…", 2 s) once launched. Autostart, a launcher's game launched once its
+launcher has started, and a Steam game found by its window get none. After the notice, an entry says it
+is starting for as long as `Session::starting` holds (its launch asked for and not listed, or it runs with
+no window yet, waited for in front or by its windows): on its dock tile, under its name, and in the
+Library's details, in the Open row, both worded by one function (views `format::Starting`): "Starting…",
+or "Starting · LAUNCHER first". The dock tile's picture also pulses, grey and in colour by turns with each
+second of the state's clock (the 1 s tick), so snapshots, at a fixed clock, are fixed too.
+
+    not starting --launch asked for--> starting [Starting notice]
+    starting --its unit listed, no window yet--> starting, as long as the game takes (a Steam game's first start: minutes)
+    starting --its window comes (seen), LaunchFailed, no answer in LAUNCH_WAIT, the unit gone without a window--> not starting (NotStarted notice where the launch failed)
+    starting (listed) --Home or another launch in front--> not starting (no longer waited for in front)
+
+"LAUNCHER first" (`Session::launcher_first`) only while the launcher of the entry's game (Steam, Heroic,
+Lutris) doesn't run, or runs with no window or tray icon yet having been started for this launch: a unit
+of the launcher's named with the game's launch's time and counter, as the launcher thread names Steam's
+when it starts it for a game (system `steam_started_for_a_game_has_a_unit_of_its_own`). A Steam that ran
+before, which shows no window or tray icon (`-silent`), isn't first; nor is a launcher the library has no
+entry for, whose running isn't known. Heroic, started by the game's launch as a launch of its own entry,
+is first until its unit is listed, Heroic's launch not being named after the game's.
+
+| Case | Test |
+|---|---|
+| Library's Play: the notice | tests `a_launch_says_it_is_starting` |
+| a stopped dock tile: the notice for a moment, starting through its start until the window | tests `a_launch_from_the_dock_says_it_is_starting_until_its_window_comes` |
+| Open another: the notice | tests `open_another_says_it_is_starting` |
+| Enqueue of a file alone: the notice | enqueue `a_file_alone_with_nothing_playing_plays_as_itself` |
+| LaunchFailed: not starting, NotStarted notice | tests `a_failed_launch_is_no_longer_starting` |
+| Steam first while Steam was started for it (through the 40 s of logging on); not when launched again with Steam running | running `steam_first_only_while_steam_was_started_for_the_game` |
+| Heroic first until it is up | running `a_heroic_game_is_launched_by_heroic_and_runs_as_its_own_entry` |
+| the dock tile starting, and its pulse a second later | snapshots `dock-starting.png`, `dock-starting-pulse.png`; views `format::tests::starting` |
 
 ### Steam's interface (system/launch/steam.rs, packages/thor-session)
 

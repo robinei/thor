@@ -27,6 +27,14 @@ use launch_unit::LaunchUnit;
 use running::{Launching, Running};
 use windows::{Group, Window, WindowFacts, WindowPlace};
 
+/// A launch that is starting, as the dock tile and the Library's details say it (see
+/// [`crate::State::starting`]): the launcher that starts first, if one does (see
+/// [`Session::launcher_first`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Starting {
+    pub first: Option<&'static str>,
+}
+
 /// What was in front, as [`Session::follow_front`] goes back to it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum InFront {

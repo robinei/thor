@@ -13,6 +13,15 @@ impl State {
         self.session.entry(self.library_view.library(), id)
     }
 
+    /// Entry `id`'s launch, if it is starting (see [`crate::Session::starting`]).
+    pub fn starting(&self, id: &str) -> Option<crate::session::Starting> {
+        if !self.session.starting(id) {
+            return None;
+        }
+        let first = self.entry(id).and_then(|g| self.session.launcher_first(g, self.library_view.library()));
+        Some(crate::session::Starting { first })
+    }
+
     /// Whether the dock menu offers Open another for `id`. It does when `id` is running and another launch
     /// of it makes sense (see [`crate::Entry::another`]).
     pub fn opens_another(&self, id: &str) -> bool {

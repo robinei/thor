@@ -695,6 +695,19 @@ activate 8
 Pointer(LongPress(Dock(Entry(1))))
   Watch Battery on
 -- dock-menu.png
+== group dock-starting.png
+Tick 1760000000
+  Keymap 0 "Default"
+  PadRoute Ui
+  Lights(..)
+Entry("ff6", TogglePin)
+  Save Dock(..)
+Entry("ff6", Play)
+  Launch ff6 as ff6_dcd14e18fef443c1
+  Save Resume
+  Apply settings of ff6
+-- dock-starting.png
+-- dock-starting-pulse.png
 == group wifi.png
 Tick 1760000000
   Keymap 0 "Default"

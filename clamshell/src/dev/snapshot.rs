@@ -773,6 +773,15 @@ pub fn shots(now: u64) -> Result<Vec<Group>, ParseError> {
                 shot("dock-menu.png", Bottom, vec![demo::running().remove(0), PointerEvent::LongPress(Id::Dock(clamshell_state::DockId::Entry(1))).into()]),
             ],
         ),
+        // A pinned game asked for and still without its window: its tile says it is starting and pulses,
+        // grey and in colour by turns each second.
+        group(
+            vec![Event::Entry("ff6".into(), clamshell_state::EntryAct::TogglePin), Event::Entry("ff6".into(), clamshell_state::EntryAct::Play)],
+            vec![
+                shot("dock-starting.png", Bottom, vec![tab(Tab::Dock), PointerEvent::HideFocus.into()]),
+                shot("dock-starting-pulse.png", Bottom, vec![Event::tick(now + 1)]),
+            ],
+        ),
         group(
             vec![],
             vec![

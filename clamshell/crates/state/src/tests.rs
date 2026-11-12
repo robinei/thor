@@ -101,6 +101,51 @@ fn a_launch_says_it_is_starting() {
     assert!(matches!(s.bottom().notice().map(|n| &n.what), Some(crate::bottom::notice::NoticeKind::Starting(t)) if t == "A Link to the Past"));
 }
 
+/// A tap on a stopped dock tile says it is starting as the Library's Play does, with the notice for a
+/// moment, and the entry is starting, as its tile and the Library's details say, until its window comes.
+#[test]
+fn a_launch_from_the_dock_says_it_is_starting_until_its_window_comes() {
+    let mut s = state();
+    s.applied(Event::tick(1000));
+    s.applied(Event::Entry("zelda-lttp".into(), EntryAct::TogglePin));
+    let i = s.dock().items().iter().position(|item| &*item.id == "zelda-lttp").unwrap();
+    tap(&mut s, Id::Dock(DockId::Entry(u16::try_from(i).unwrap())));
+    assert!(matches!(notice(&s), Some(crate::bottom::notice::NoticeKind::Starting(t)) if t == "A Link to the Past"));
+    assert_eq!(s.starting("zelda-lttp"), Some(crate::session::Starting { first: None }), "asked for");
+    crate::testkit::start(&mut s, "zelda-lttp");
+    s.applied(Event::tick(1060));
+    assert_eq!(notice(&s), None, "the notice lasts a moment");
+    assert!(s.starting("zelda-lttp").is_some(), "started, a minute on, no window yet");
+    show_window(&mut s, "zelda-lttp", 7);
+    assert_eq!(s.starting("zelda-lttp"), None, "its window came");
+}
+
+/// A launch that fails is no longer starting, and the notice says it didn't start.
+#[test]
+fn a_failed_launch_is_no_longer_starting() {
+    let mut s = state();
+    s.applied(Event::Entry("zelda-lttp".into(), EntryAct::Play));
+    assert!(s.starting("zelda-lttp").is_some());
+    launch_failed(&mut s, "zelda-lttp");
+    assert_eq!(s.starting("zelda-lttp"), None);
+    assert!(matches!(notice(&s), Some(crate::bottom::notice::NoticeKind::NotStarted(_))));
+}
+
+/// Open another, asked for from the dock's menu, says it is starting as Play does.
+#[test]
+fn open_another_says_it_is_starting() {
+    let mut library = clamshell_library::demo::library();
+    if let Some(g) = library.entries_mut().iter_mut().find(|g| &*g.id == "zelda-lttp") {
+        g.another = true;
+    }
+    let mut s = state_with(library);
+    launch(&mut s, "zelda-lttp");
+    s.applied(Event::tick(10_000));
+    assert_eq!(notice(&s), None);
+    s.applied(Event::Entry("zelda-lttp".into(), EntryAct::OpenAnother));
+    assert!(matches!(notice(&s), Some(crate::bottom::notice::NoticeKind::Starting(t)) if t == "A Link to the Past"), "{:?}", notice(&s));
+}
+
 #[test]
 fn a_launch_that_ends_without_a_window_didnt_start() {
     let mut s = state();

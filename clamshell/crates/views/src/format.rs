@@ -164,6 +164,19 @@ impl Display for HoursMinutes {
     }
 }
 
+/// A launch starting (see [`clamshell_state::State::starting`]): "Starting…", or "Starting · Steam first"
+/// while its launcher starts first. The dock tile and the Library's details both say it so.
+pub struct Starting(pub clamshell_state::session::Starting);
+
+impl Display for Starting {
+    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+        match self.0.first {
+            Some(launcher) => write!(f, "Starting · {launcher} first"),
+            None => f.write_str("Starting…"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -207,5 +220,12 @@ mod tests {
         assert_eq!(show(Variables(2)), "2 variables");
         assert_eq!(show(Duration(190)), "3 h 10 min");
         assert_eq!(show(HoursMinutes(125)), "2:05");
+    }
+
+    #[test]
+    fn starting() {
+        use clamshell_state::session::Starting as S;
+        assert_eq!(show(Starting(S { first: None })), "Starting…");
+        assert_eq!(show(Starting(S { first: Some("Steam") })), "Starting · Steam first");
     }
 }

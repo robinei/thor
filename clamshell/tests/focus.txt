@@ -658,6 +658,14 @@ Dock(Back): ^Tab(Dock) vDock(Pin) <Tab(Dock) >Tab(Settings)
 Dock(Pin): ^Dock(Back) vDock(Autostart) <Dock(Back) >Tab(Touchpad)
 Dock(Autostart): ^Dock(Pin) vDock(Move) <Dock(Back) >Tab(Touchpad)
 Dock(Move): ^Dock(Autostart) v- <Dock(Back) >Tab(Touchpad)
+== dock-starting.png (bottom; the pad on both screens)
+start Tab(Dock); back -
+-- bar as in bottom.png
+-- screen as in launcher-running.png
+== dock-starting-pulse.png (bottom; the pad on both screens)
+start Tab(Dock); back -
+-- bar as in bottom.png
+-- screen as in launcher-running.png
 == wifi.png (bottom; the pad on both screens)
 start Tab(Wifi); back -
 -- bar as in bottom.png except

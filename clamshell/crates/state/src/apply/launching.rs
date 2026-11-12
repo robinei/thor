@@ -51,10 +51,15 @@ impl State {
             self.show(&entry, out);
             return;
         }
+        self.launch_asked(entry, None, out);
+    }
+
+    /// Launches `entry` in front, as the user asked for it (Play, the dock, Open another, Enqueue), with
+    /// the Starting notice at once if it was launched. The notice lasts a moment; the dock tile and the
+    /// Library's details say it is starting until its window comes (see [`State::starting`]).
+    fn launch_asked(&mut self, entry: Arc<str>, command: Option<Launch>, out: &mut Out) {
         let title = self.library_view.entry(&entry).map(|g| g.title.clone());
-        // The notice comes at once, since a start may take a while: Android's first start, a Steam
-        // game's, or Proton's setup.
-        if self.launch(entry, None, Start::Front, out) == Launched::Yes
+        if self.launch(entry, command, Start::Front, out) == Launched::Yes
             && let Some(title) = title
         {
             self.bottom.notice_mut().show(crate::bottom::notice::NoticeKind::Starting(title), self.clock.mono());
@@ -98,7 +103,7 @@ impl State {
     /// The dock menu's Open another: launches `id` again, if that is offered (see [`State::opens_another`]).
     fn open_another(&mut self, id: Arc<str>, out: &mut Out) {
         if self.opens_another(&id) {
-            self.launch(id, None, Start::Front, out);
+            self.launch_asked(id, None, out);
         }
     }
 
@@ -138,7 +143,7 @@ impl State {
             self.play(enqueued.entry, out);
         } else {
             let entry = self.library_view.entry_of_file(&enqueued.entry).unwrap_or(enqueued.entry);
-            self.launch(entry, Some(enqueued.runner.command_for(&enqueued.files)), Start::Front, out);
+            self.launch_asked(entry, Some(enqueued.runner.command_for(&enqueued.files)), out);
         }
     }
 }
