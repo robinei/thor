@@ -1,5 +1,6 @@
-//! The screens' brightness. Each backlight is set to the level times its share, from the profile's
-//! lowest visible raw value up to its maximum, through logind, which
+//! The screens' brightness. Each backlight is set to the level times its share (the second screen's to its
+//! own level, which differs while it is dimmed alone), from the profile's lowest visible raw value up to
+//! its maximum, through logind, which
 //! lets the session's user set it without root (sysfs is root's), or for a stand-in by writing its
 //! files. It runs on a thread of its own, so a stuck PipeWire in the sound thread doesn't hold it up.
 //! While a finger slides, only the latest level is set.
@@ -15,8 +16,8 @@ use crate::os::sys;
 use crate::os::worker::{self, Quiet, Worker};
 
 /// The backlights: the devices of a sysfs class directory. That is /sys/class/backlight, or another
-/// directory laid out the same way for tests and for desktops without one. The profile says each one's
-/// lowest visible raw value.
+/// directory laid out the same way for tests and for desktops without one. The profile says which one is
+/// the second screen's and each one's lowest visible raw value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Backlights {
     dir: PathBuf,
@@ -54,11 +55,12 @@ fn level(now: u32, min: u32, max: u32) -> u8 {
     (f64::from(now.saturating_sub(min)) * 100.0 / span).round().clamp(0.0, 100.0) as u8
 }
 
-/// Sets each backlight to `level` times its share, both 0-100. Shares are by backlight name, and a
-/// backlight not listed has a share of 100.
+/// Sets each backlight to `level` times its share, the second screen's to `bottom` times its share, all
+/// 0-100. Shares are by backlight name, and a backlight not listed has a share of 100.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Command {
     pub(crate) level: u8,
+    pub(crate) bottom: u8,
     pub(crate) shares: Vec<Share>,
 }
 
@@ -79,11 +81,12 @@ pub(crate) fn spawn(backlights: Backlights) -> io::Result<Worker<Command>> {
 
 impl Backlights {
     /// Sets each backlight as `command` says, through `setter`.
-    fn set(&self, setter: &mut Setter, Command { level, shares }: &Command, system: bool) {
+    fn set(&self, setter: &mut Setter, Command { level, bottom, shares }: &Command, system: bool) {
         for dir in self.devices() {
             let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
             let share = shares.iter().find(|s| s.backlight == name).map_or(100, |s| s.share);
-            setter.set(&dir, *level, share, self.profile.backlight_minimum(name), system);
+            let level = if self.profile.bottom.backlight == Some(name) { *bottom } else { *level };
+            setter.set(&dir, level, share, self.profile.backlight_minimum(name), system);
         }
     }
 }
@@ -184,9 +187,10 @@ mod tests {
         }
     }
 
-    /// Each backlight is set from its own minimum.
+    /// The second screen's backlight is set to its own level, from its minimum, and the other to the
+    /// level.
     #[test]
-    fn each_backlight_is_set_from_its_minimum() {
+    fn the_bottom_backlight_has_its_own_level_and_minimum() {
         let tmp = tempfile::tempdir().unwrap();
         let profile = DeviceProfile::thor();
         for name in ["ae94000.dsi.0", "ae96000.dsi.0"] {
@@ -194,10 +198,10 @@ mod tests {
             std::fs::write(tmp.path().join(name).join("max_brightness"), "65535\n").unwrap();
         }
         let backlights = Backlights::new(tmp.path().to_path_buf(), profile);
-        backlights.set(&mut Setter::default(), &Command { level: 0, shares: Vec::new() }, false);
+        backlights.set(&mut Setter::default(), &Command { level: 60, bottom: 0, shares: Vec::new() }, false);
         let read = |name: &str| std::fs::read_to_string(tmp.path().join(name).join("brightness")).unwrap();
-        assert_eq!(read("ae94000.dsi.0"), "200", "the bottom one at its minimum");
-        assert_eq!(read("ae96000.dsi.0"), "1");
+        assert_eq!(read("ae94000.dsi.0"), "200", "the bottom one dimmed, at its minimum");
+        assert_eq!(read("ae96000.dsi.0"), "39321");
         assert_eq!(backlights.level(), Some(0), "read back through its minimum");
     }
 

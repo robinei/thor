@@ -781,6 +781,7 @@ impl State {
             running: self.session.running_entries(),
             stage: self.idle.stage(),
             levels: &self.levels,
+            bottom_dimmed: self.bottom_dimmed(),
             program,
             settings: applied,
             refresh: self.refresh_wanted(&applied),

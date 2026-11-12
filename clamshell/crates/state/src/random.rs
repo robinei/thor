@@ -206,7 +206,7 @@ struct Sent {
     /// The tabs' watches on, as sent (all but Status and Account).
     watched: Vec<Watch>,
     /// The last Brightness's level.
-    brightness: Option<u8>,
+    brightness: Option<(u8, u8)>,
     /// The last SizeTouchpad.
     touchpad: Option<crate::bottom::touch::TouchLayout>,
     /// Each slice's last Freeze.
@@ -1079,7 +1079,7 @@ fn check(s: &mut State, sent: &mut Sent, w: &World, effects: &[Effect], before: 
             Effect::Watch(Watch::Account, on) => sent.account = *on,
             Effect::Compositor(Compositor::Outputs { top, bottom }) => sent.outputs = (*top, *bottom),
             Effect::Compositor(Compositor::Refresh(hz)) => sent.refresh = *hz,
-            Effect::Brightness { level, .. } => sent.brightness = Some(*level),
+            Effect::Brightness { level, bottom, .. } => sent.brightness = Some((*level, *bottom)),
             Effect::SizeTouchpad(layout) => sent.touchpad = *layout,
             Effect::Players(players) => sent.players.clone_from(players),
             Effect::Lights(lit) => sent.lights = Some(*lit),
@@ -1144,10 +1144,12 @@ fn check(s: &mut State, sent: &mut Sent, w: &World, effects: &[Effect], before: 
     // (The refresh rate calibration keeps the bottom screen off while it runs.)
     let outputs = (screens_on, !s.bottom_off() && !s.device_view().calibrating());
     ensure!(sent.outputs == outputs, "2: outputs sent {:?}, state {outputs:?}", sent.outputs);
-    // Once ClamShell set a level, the screens have it, or a third of it (at least 1) while dimmed.
+    // Once ClamShell set a level, the screens have it, or a third of it (at least 1) while dimmed; the
+    // second screen also while it is dimmed alone.
     if let Some(level) = s.levels().brightness().level {
         let dimmed = s.idle().stage() >= Stage::Dimmed;
-        let want = if dimmed { (level / 3).max(1).min(level) } else { level };
+        let third = (level / 3).max(1).min(level);
+        let want = (if dimmed { third } else { level }, if dimmed || s.bottom_dimmed() { third } else { level });
         ensure!(sent.brightness == Some(want), "2: brightness sent {:?}, level {level}, dimmed {dimmed}", sent.brightness);
     }
     // The refresh, from the rates the model told: the calibration's while it runs; else the settings' (the

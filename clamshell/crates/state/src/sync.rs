@@ -35,6 +35,9 @@ pub(crate) struct Wanted<'a> {
     /// How far idle has gone, and the levels, for the screens' brightness while dimmed.
     pub(crate) stage: Stage,
     pub(crate) levels: &'a Levels,
+    /// Whether the second screen is dimmed by itself (see [`crate::State::bottom_dimmed`]), which dims
+    /// its backlight alone.
+    pub(crate) bottom_dimmed: bool,
     /// The entry whose settings the hardware is to have, and those settings (see
     /// [`crate::State::hardware_settings`]): the entry waited for to come in front, else the program in force.
     pub(crate) program: Option<&'a Arc<str>>,
@@ -80,9 +83,9 @@ pub(crate) struct Sent {
     in_use: Option<u64>,
     /// The idle stage the screens were last set for.
     stage: Stage,
-    /// The brightness last sent, its level and the shares, or None if none was (see
-    /// [`Levels::wanted_brightness`]).
-    brightness: Option<(u8, Vec<crate::levels::Share>)>,
+    /// The brightness last sent, its level, the second screen's and the shares, or None if none was (see
+    /// [`Levels::wanted_brightnesses`]).
+    brightness: Option<(u8, u8, Vec<crate::levels::Share>)>,
     /// Whether a brightness was ever sent: ClamShell has set the backlights, so what they read is no
     /// longer the brightness (see [`Levels::read`]). A restart of the brightness thread keeps it.
     brightness_touched: bool,
@@ -276,18 +279,19 @@ impl Sent {
         }
     }
 
-    /// The screens' brightness when it differs from what was sent: the level, or the shares.
+    /// The screens' brightness when it differs from what was sent: the levels, or the shares. The second
+    /// screen is dimmed with the main one, or by itself.
     fn brightness(&mut self, w: &Wanted, out: &mut Out) {
-        let Some(level) = w.levels.wanted_brightness(w.stage >= Stage::Dimmed, self.brightness_touched) else {
+        let Some((level, bottom)) = w.levels.wanted_brightnesses(w.stage >= Stage::Dimmed, w.bottom_dimmed, self.brightness_touched) else {
             return;
         };
         let shares = &w.levels.brightness().shares;
-        if self.brightness.as_ref().is_some_and(|(sent, sent_shares)| *sent == level && sent_shares == shares) {
+        if self.brightness.as_ref().is_some_and(|(sent, sent_bottom, sent_shares)| (*sent, *sent_bottom) == (level, bottom) && sent_shares == shares) {
             return;
         }
-        self.brightness = Some((level, shares.clone()));
+        self.brightness = Some((level, bottom, shares.clone()));
         self.brightness_touched = true;
-        out.effects.push(w.levels.brightness_at(level));
+        out.effects.push(w.levels.brightness_at(level, bottom));
     }
 
     /// Whether ClamShell has set the backlights (see [`Sent::brightness_touched`]).

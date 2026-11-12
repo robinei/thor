@@ -649,3 +649,29 @@ fn help_shows_every_control_and_every_line_whole() {
         assert!(text.contains(name) && says.split('\n').all(|line| text.contains(line)), "{name}: {says}");
     }
 }
+
+/// The bottom screen is dimmed by its backlight, never drawn dimmed: no dim over it when it is dimmed
+/// alone, or with the main screen.
+#[test]
+fn the_bottom_screen_is_never_drawn_dimmed() {
+    use clamshell_state::idle::IdleEvent;
+    use clamshell_ui::gfx::record::Op;
+    let dim: clamshell_ui::gfx::record::Rgba8 = clamshell_ui::gfx::Rgb(0).alpha(clamshell_ui::DIM).into();
+    let drawn_dim = |state: &State| {
+        let mut cache = DrawCache::load();
+        let mut rec = Recording::default();
+        let mut targets = Vec::new();
+        let mut canvas = Canvas::new(&mut rec, (1240, 1080), 1.0, &mut cache);
+        let (mut images, mut scratch) = (Images::synchronous(), Scratch::default());
+        let mut f = Frame::new(&mut canvas, state, &mut images, &mut scratch, &mut targets);
+        bottom(&mut f, Rect::new(0.0, 0.0, 1240.0, 1080.0));
+        f.finish();
+        rec.cmds().iter().any(|c| matches!(c.op, Op::Fill { color, .. } if color == dim))
+    };
+    let mut state = demo();
+    state.apply(Event::Idle(IdleEvent::Watching(true)), &mut Vec::new());
+    state.apply(Event::tick(1_700_000_000 + 60), &mut Vec::new());
+    assert!(state.bottom_dimmed() && !drawn_dim(&state), "put down");
+    state.apply(Event::Idle(IdleEvent::DeviceInput), &mut Vec::new());
+    assert!(state.bottom_dimmed() && !drawn_dim(&state), "the pad in use");
+}

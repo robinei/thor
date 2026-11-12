@@ -120,10 +120,12 @@ pub enum Effect {
         sound: Sound,
         number: u64,
     },
-    /// Set the screens' brightness. Each backlight is set to `level` times its share. Both are 0-100, and
-    /// a backlight without a share counts as 100.
+    /// Set the screens' brightness. Each backlight is set to `level` times its share, the second screen's
+    /// (the profile's bottom backlight) to `bottom` times its share, which is `level` but while that screen
+    /// is dimmed alone. All are 0-100, and a backlight without a share counts as 100.
     Brightness {
         level: u8,
+        bottom: u8,
         shares: Vec<Share>,
     },
     /// What the stick lights show, left then right (see [`crate::lights`]). Sent when it changes, and

@@ -225,6 +225,12 @@ impl Recording {
         &self.text
     }
 
+    /// The commands, for tests of what a view draws.
+    #[cfg(any(test, feature = "dev"))]
+    pub fn cmds(&self) -> &[Cmd] {
+        &self.cmds
+    }
+
     /// The bytes of a text command's text; none for any other command.
     pub(super) fn text_of(&self, op: &Op) -> &[u8] {
         match *op {

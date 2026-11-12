@@ -349,6 +349,7 @@ bottom screen to open the windows' tab and turn on (`Bottom::show_below`).
 | the screens back from idle Off to Awake (any input): a use, so a bottom screen that went off untouched with them comes back with them | `untouched_it_goes_off_with_the_screens_and_comes_back_with_them` |
 | Resumed (the device woken from sleep): a use, as a touch is, so a screen off or dimmed by itself is lit again; one off by hand, or dark for a game, stays so | `waking_the_device_brings_back_the_bottom_screen_off_by_itself` |
 | settle: dimmed after the `DimAfter` setting's time untouched (1 min by default; the time the screens dim without input; never with 0), unless windows are shown; other input (the pad, keys, the top screen) or an app keeping the screen on doesn't keep it lit | `the_bottom_screen_dims_untouched_and_lights_when_used`; idle `pad_input_keeps_the_top_lit_but_lets_the_bottom_dim`, `an_app_keeping_the_screen_on_keeps_the_top_lit` |
+| dimmed is by its backlight alone (`Brightness{bottom}`, a third of the level as idle's dim), never drawn: put down, both backlights at the dim level; the pad in use, the bottom one dimmed and the top not; a touch, its backlight back at once | `the_bottom_screen_dims_alone_by_its_backlight`; views `the_bottom_screen_is_never_drawn_dimmed`; system `the_bottom_backlight_has_its_own_level_and_minimum` |
 | dark (`bottom_dark`): for a game set to darken it, until woken, and never while a window is shown there; while dark, or off, or showing a window, the tab's readings aren't watched | `the_dark_second_screen_watches_nothing_and_a_window_there_keeps_it_lit` |
 | Wake tap sets `woken`; a game starting resets it | `dark_for_a_game_…`, `a_game_can_start_the_pad_mouse_…`, `a_game_starting_lets_a_woken_screen_go_dark_again`; touch or pad focus don't wake a dark screen (kept by decision, S16 in the history notes) |
 
@@ -370,9 +371,9 @@ latest press came down while presses are swallowed). The stage is recomputed eve
 comes after the global `DimAfter` setting's time without input of any kind (15 s to 10 min, 1 min by
 default, or never), whatever the screen-off time (with "never" too; with screens off sooner than the
 dim they go off without dimming first); Off and Asleep after the settings' times.
-Dimmed lowers the backlights to a third (both screens, by their shares); it is how the top screen dims.
-The bottom screen's drawn dim (bottom/screen.rs) follows its own touches after the same 60 s, and a
-touch is input too, so with no input both dim at once; the randomized test holds that the stage is
+Dimmed lowers the backlights to a third (both screens, by their shares). The bottom screen's own dim
+(bottom/screen.rs) lowers its backlight alone to the same third, so the two dimmed screens match; it
+follows its own touches after the same 60 s, and a touch is input too, so with no input both dim at once; the randomized test holds that the stage is
 never Dimmed with the bottom screen lit, unless it shows windows (invariant 8), and slides the setting.
 
 `DimAfter` and `ScreenOff` ("Screens off after", 1, 2, 5, 10 min or never) are slider rows on the
@@ -980,8 +981,9 @@ that has any of them and isn't a full keyboard; one key alone is enough (the Tho
 pmic_resin's only key): system `devices_with_any_hardware_key_are_taken_and_keyboards_not`,
 `hardware_keys_and_their_presses`, and `keys_step_the_levels_and_show_them_for_a_moment` for both
 volume keys. Real key devices are checked on the device. The brightness is sync's
-(`Levels::wanted_brightness`): ClamShell's level; dimmed, a third of the known level; back from dimmed,
-the level known before; nothing while ClamShell neither set a level nor touched the backlights. The
+(`Levels::wanted_brightness`, `Levels::wanted_brightnesses`): ClamShell's level; dimmed, a third of
+the known level; the second screen's the same, or a third while it is dimmed alone (`State::bottom_dimmed`;
+invariant 2 of the randomized test); back from dimmed, the level known before; nothing while ClamShell neither set a level nor touched the backlights. The
 backlight's reading stands for the level only until ClamShell first sets the backlights, after which
 they hold what it set (dimmed, say), so a reading taken while dimmed and coming after the wake changes
 nothing: `a_dimmed_reading_after_the_wake_leaves_the_brightness_as_it_was`. A level set while dimmed is

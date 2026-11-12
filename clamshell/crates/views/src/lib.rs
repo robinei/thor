@@ -142,13 +142,9 @@ pub fn bottom(f: &mut Frame, screen: Rect) {
         f.c.fill(body, clamshell_ui::gfx::Rgb(0).alpha(POINTING_FADE));
     }
     bar::draw_slider_over(f, screen, body.y);
-    // The area below the bar holds the tab, or a window moved down, and is a touchpad.
+    // The area below the bar holds the tab, or a window moved down, and is a touchpad. (Untouched a while,
+    // the screen is dimmed by its backlight, not drawn dimmed: see `State::bottom_dimmed`.)
     (f.out.content, f.out.point_area) = (Some(body), Some(body));
-    // Dimmed when untouched for a while and the pad is in use elsewhere, as the screens are before they
-    // go off.
-    if f.s.bottom_dimmed() {
-        f.c.fill(screen, clamshell_ui::gfx::Rgb(0).alpha(clamshell_ui::DIM));
-    }
 }
 
 #[cfg(test)]

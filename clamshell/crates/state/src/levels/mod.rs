@@ -271,9 +271,19 @@ impl Levels {
         }
     }
 
-    /// The screens at brightness `level`, each scaled by its share.
-    pub(crate) fn brightness_at(&self, level: u8) -> Effect {
-        Effect::Brightness { level, shares: self.brightness.shares.clone() }
+    /// The screens' brightness levels, the main screen's then the second's, as they should be at idle
+    /// stage `dimmed` or not, with the second screen also dimmed by itself (`bottom_dimmed`, see
+    /// [`crate::State::bottom_dimmed`]), as [`Levels::wanted_brightness`] has them. With nothing to set for
+    /// the main screen but the second dimmed, the main screen keeps the known level.
+    pub(crate) fn wanted_brightnesses(&self, dimmed: bool, bottom_dimmed: bool, touched: bool) -> Option<(u8, u8)> {
+        let bottom = self.wanted_brightness(dimmed || bottom_dimmed, touched)?;
+        let top = self.wanted_brightness(dimmed, touched).or(self.brightness.level.or(self.untouched))?;
+        Some((top, bottom))
+    }
+
+    /// The screens at brightness `level`, the second at `bottom`, each scaled by its share.
+    pub(crate) fn brightness_at(&self, level: u8, bottom: u8) -> Effect {
+        Effect::Brightness { level, bottom, shares: self.brightness.shares.clone() }
     }
 
     /// A status reading of the volume, mute and brightness, and of the last sound command carried out when
@@ -582,11 +592,11 @@ mod tests {
         read(&mut s, Reading::Backlights(vec!["top".into(), "bottom".into()]));
         assert_eq!(s.levels().level(Level::Backlight(1)), Some(100));
         let share = |backlight: &str, share| Share { backlight: backlight.into(), share };
-        assert_eq!(set(&mut s, Level::Backlight(1), 70), vec![Effect::Brightness { level: 60, shares: vec![share("bottom", 70)] }]);
+        assert_eq!(set(&mut s, Level::Backlight(1), 70), vec![Effect::Brightness { level: 60, bottom: 60, shares: vec![share("bottom", 70)] }]);
         // The bar keeps the screens the same relative to each other.
         s.applied(Slide::Start { control: Control::Brightness, x: 300.0, width: 620.0 }.into());
         let fx = s.applied(Slide::To { x: 360.0 }.into());
-        assert!(matches!(fx.as_slice(), [Effect::Brightness { level, shares }] if *level > 60 && *shares == [share("bottom", 70)]), "{fx:?}");
+        assert!(matches!(fx.as_slice(), [Effect::Brightness { level, shares, .. }] if *level > 60 && *shares == [share("bottom", 70)]), "{fx:?}");
         s.applied(Slide::End.into());
         assert_eq!(s.applied(LevelEvent::Step(Level::Brightness, -1).into()).len(), 1);
         // Saved a moment later, and restored after a restart.
@@ -678,6 +688,6 @@ mod tests {
         s.applied(Event::tick(1100));
         assert_eq!(s.idle().stage(), crate::idle::Stage::Dimmed);
         let fx = s.applied(LevelEvent::Set(Level::Brightness, 90).into());
-        assert!(fx.contains(&Effect::Brightness { level: 30, shares: vec![] }), "{fx:?}");
+        assert!(fx.contains(&Effect::Brightness { level: 30, bottom: 30, shares: vec![] }), "{fx:?}");
     }
 }

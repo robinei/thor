@@ -302,6 +302,28 @@ fn home_start_brings_back_a_screen_off_by_itself() {
     assert!(!s.bottom_off());
 }
 
+/// All dimming is by backlight, a third of the level, so both screens' dimmed levels match. Put down,
+/// idle dims both backlights; with the pad in use again the main screen comes back and the untouched
+/// bottom one stays dimmed alone; a touch on it brings its backlight back at once.
+#[test]
+fn the_bottom_screen_dims_alone_by_its_backlight() {
+    use crate::idle::{IdleEvent, Stage};
+    let brightness = |fx: &[Effect]| fx.iter().find_map(|e| if let Effect::Brightness { level, bottom, .. } = e { Some((*level, *bottom)) } else { None });
+    let mut s = state();
+    s.applied(Event::tick(1000));
+    s.applied(crate::Reading::Status(crate::status::Status { brightness: Some(60), ..Default::default() }).into());
+    s.applied(crate::LevelEvent::Set(crate::Level::Brightness, 60).into());
+    s.applied(Event::Idle(IdleEvent::Watching(true)));
+    let fx = s.applied(Event::tick(1000 + DIM_AFTER));
+    assert!(s.idle().stage() == Stage::Dimmed && s.bottom_dimmed());
+    assert_eq!(brightness(&fx), Some((20, 20)), "put down: both at the dim level");
+    let fx = s.applied(Event::Idle(IdleEvent::DeviceInput));
+    assert!(s.idle().stage() == Stage::Awake && s.bottom_dimmed());
+    assert_eq!(brightness(&fx), Some((60, 20)), "the pad in use: the bottom one dimmed alone");
+    let fx = s.applied(Event::BottomTouched);
+    assert_eq!(brightness(&fx), Some((60, 60)), "a touch: its backlight back at once");
+}
+
 #[test]
 fn the_bottom_screen_dims_untouched_and_lights_when_used() {
     let mut s = state();
