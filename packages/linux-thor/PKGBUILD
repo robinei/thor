@@ -26,7 +26,7 @@ _armada=664da8c6d73c05b3dc55d7c7286dee33f61124a5
 # (Armada's commit's time: the version after the kernel's, so that their newer commit is a newer package.)
 _armada_time=202610291947
 pkgver=$_kver.$_armada_time
-pkgrel=4
+pkgrel=5
 pkgdesc="Armada's Linux kernel for the AYN Thor (SM8550), with its modules and device trees"
 arch=(aarch64)
 url=https://github.com/armada-os/armada
@@ -76,7 +76,11 @@ source=("https://cdn.kernel.org/pub/linux/kernel/v${_kver%%.*}.x/linux-$_kver.ta
         # topology goes, callbacks before probe's data (0001..0006); the battery firmware's USB type
         # from USB_ADAP_TYPE (0007); pmic_glink's altmode worker kept until the devices resume
         # (0008); DP link training's failure reported after a last reinit, HPD state changed under
-        # its lock (0009, 0010). Not yet tried on a Thor.
+        # its lock (0009, 0010). Not yet tried on a Thor. And two of ath12k's for the station's power
+        # save: its setting applied again since the MLO rework (0011: 4b66d18918f8, Linux 6.17,
+        # reverted in 6.18 over a WCN7850 throughput report; without it the vdev's power save is
+        # never on; `iw dev ... set power_save off` turns it off), and the station waking for the
+        # AP's DTIM (0012: af50baccaa5f, Linux 7.3). Not yet tried on a Thor.
         # sap-*: SteamOS-ARM-Port's (github.com/hashtagbasit/SteamOS-ARM-Port,
         # external-and-mods/kernel-sm8550/patches, at 4f1892e, not upstream): the VM close's fence
         # wait bounded at 3 s (0009, seen there on a Thor). Not yet tried on our kernel.
@@ -128,6 +132,8 @@ source=("https://cdn.kernel.org/pub/linux/kernel/v${_kver%%.*}.x/linux-$_kver.ta
         stable-0012-arm64-hibernate-clone-only-the-linear-map-that-exists-at-runtime.patch
         stable-0013-arm64-hibernate-pass-hvc_set_vectors-args-to-the-resume-hvc.patch
         stable-0014-asoc-codecs-lpass-wsa-macro-rewrite-the-interpolator-volume-after-enabling-clocks.patch
+        upstream-0011-wifi-ath12k-fix-missing-station-power-save-configuration.patch
+        upstream-0012-wifi-ath12k-set-dtim-policy-to-stick-mode-for-station-interface.patch
         thor-0006-dts-thor-ramoops.patch)
 sha256sums=(039aef84f2b0994aeda3f4fcfc3d02ec9d7a9bbb9020ea264c43f446c860f606
             SKIP
@@ -176,6 +182,8 @@ sha256sums=(039aef84f2b0994aeda3f4fcfc3d02ec9d7a9bbb9020ea264c43f446c860f606
             f3e9a8fc16d8dca2c65a6010bf7b3cd4d17d96c92408ddcd314a46b071f4460b
             55b9cad2e841bfc887876fe5dd09390d8d7ead05283e9fba92fd33297417ff26
             2b09ab90e5aad8b47cfb5d6a6288997225e15ffa73a6206217474a030abbb392
+            6de77b91ef7a29896bf118c658c8cb9c698c455fa2bf98f4c27aa86ed9f73ca8
+            7b6a06b258141141188d938fa773e767ef16499e05b500aab72b45820bdbb09e
             ddd1704753c69da74c38c9016c962f016b67234144c1986be2f3ff1da9d61fec)
 # Linus Torvalds', Greg Kroah-Hartman's (keys/pgp, as Arch's linux has them).
 validpgpkeys=(ABAF11C65A2970B130ABE3C479BE3E4300411886
