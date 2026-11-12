@@ -11,10 +11,11 @@
 //!    rad/s in the sensor's frame, with the hub's time in 19.2 MHz ticks.
 //!
 //! The samples are turned into the frame of ClamShell's [`Rate`], which is the Steam Deck's (x right, y
-//! up the screen, z toward the player), in degrees per second. The stream runs while the pad thread has
-//! the controller, as an evdev motion sensor's does, but not over sleep. The source is dropped before
-//! sleep, and its Drop stops the stream (see `crate::power::sleep::spawn_hold`). It is found again
-//! after.
+//! up the screen, z toward the player), in degrees per second. The stream runs only while the pad thread
+//! has the gyro open: while something uses it, and not over sleep. Closing drops the source, and its Drop
+//! stops the stream; it is found again when it is wanted again (see the pad module and
+//! `crate::power::sleep::spawn_hold`). Opening takes a few round trips to the hub before the samples
+//! come, which a calibration's wait allows for (`motion::ASK_WAIT`).
 
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
@@ -76,7 +77,7 @@ impl SensorHub {
             qrtr::lookup(&socket, node, facts.service)?;
             Ok::<_, io::Error>(SensorHub { socket, node, facts, service: None, gyro: None, refused: 0, txn: 0, buf: vec![0; 65536] })
         })();
-        hub.map_err(|e| log::warn!("pad: the sensor hub: {e}")).ok().inspect(|_| log::info!("pad: gyro from the sensor hub, once it is up"))
+        hub.map_err(|e| log::warn!("pad: the sensor hub: {e}")).ok()
     }
 
     /// Sends a request to the hub and returns whether it was sent. A send can fail when the ADSP is gone
@@ -107,7 +108,8 @@ impl SensorHub {
     fn control(&mut self, pkt: &[u8]) {
         match qrtr::control(pkt) {
             Some((qrtr::NEW_SERVER, service, node, port)) if service == self.facts.service && (node != 0 || port != 0) => {
-                log::info!("pad: the sensor hub is up");
+                // Each time the gyro is opened: the pad logs the opening.
+                log::debug!("pad: the sensor hub is up");
                 self.service = Some((node, port));
                 self.gyro = None;
                 self.refused = 0;
@@ -145,7 +147,7 @@ impl SensorHub {
                         pb_fixed32(&mut config, 1, f32::from(self.facts.rate_hz).to_bits());
                         if self.request(suid, MSG_STD_SENSOR_CONFIG, &config) {
                             self.gyro = Some(suid);
-                            log::info!("pad: the gyro streams at {} Hz", self.facts.rate_hz);
+                            log::debug!("pad: the gyro streams at {} Hz", self.facts.rate_hz);
                         }
                     }
                 }
@@ -173,6 +175,10 @@ impl Drop for SensorHub {
 impl MotionSource for SensorHub {
     fn fd(&self) -> BorrowedFd<'_> {
         self.socket.as_fd()
+    }
+
+    fn name(&self) -> &str {
+        "the sensor hub"
     }
 
     fn fetch(&mut self, out: &mut Vec<Sample>) -> io::Result<()> {

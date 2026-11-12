@@ -312,6 +312,7 @@ impl PadRouter {
         // Calibrate on every route, so it learns at rest whatever the pad does.
         let (rate, calibrated) = self.calibration.correct(sample.rate, dt);
         if let Some(ok) = calibrated {
+            log::info!("pad: the gyro {}", if ok { "calibrated" } else { "not calibrated (moved)" });
             out.events.push(Event::GyroCalibrated(ok));
         }
         if self.route == PadRoute::Game {
@@ -323,6 +324,20 @@ impl PadRouter {
     /// says how it went, failed if no samples come in time (see [`PadRouter::tick`]).
     pub(crate) fn calibrate(&mut self, now: Instant) {
         self.calibration.ask(now);
+    }
+
+    /// Whether a calibration of the gyro is in progress, which needs it open.
+    pub(crate) fn calibrating_gyro(&self) -> bool {
+        self.calibration.deadline().is_some()
+    }
+
+    /// The gyro was closed: its rate is taken as still, so a stick it moved goes back, and its next
+    /// sample, once it is open again, starts afresh.
+    pub(crate) fn gyro_stopped(&mut self, out: &mut Out) {
+        self.gyro_at = None;
+        if self.route == PadRoute::Game {
+            self.with_game_snapshot(|remap, snapshot| remap.motion(super::motion::Rate::default(), 0.0, snapshot, out));
+        }
     }
 
     /// Called when the controller is gone. Whatever the route holds down outside the game's pad is let

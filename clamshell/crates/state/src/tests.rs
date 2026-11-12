@@ -698,3 +698,84 @@ fn quit_saves_what_waits_then_ends() {
         .collect();
     assert_eq!(kinds, ["brightness", "resume", "quit"], "{fx:?}");
 }
+
+/// The keymaps there are at start, with keymap 1's gyro on the pointer.
+fn keymaps_with_the_gyro() -> crate::keymap::Keymaps {
+    use crate::keymap::{Binding, Input, Output};
+    let mut keymaps = crate::keymap::Keymaps::initial();
+    assert!(keymaps.get_mut(1).unwrap().set(Input::Gyro, Some(Binding::to(Output::Pointer))));
+    keymaps
+}
+
+/// The Gyro effects among `fx`.
+fn gyro(fx: &[Effect]) -> Vec<bool> {
+    fx.iter().filter_map(|e| if let Effect::Gyro(on) = e { Some(*on) } else { None }).collect()
+}
+
+/// The gyro's stream is open while a game whose keymap maps the gyro has the pad, after the keymap and the
+/// route; it closes when the Library comes in front, opens again with the game, and closes as the screens
+/// go off for idle.
+#[test]
+fn the_gyro_is_open_while_a_game_using_it_has_the_pad() {
+    let mut s = started(Init { keymaps: keymaps_with_the_gyro(), ..init() });
+    s.applied(Event::Idle(crate::idle::IdleEvent::Watching(true)));
+    s.settings_mut().set(Some(&"zelda-lttp".into()), Setting::Keymap, Some(1));
+    assert!(gyro(&s.applied(Event::tick(1000))).is_empty(), "closed at start: not sent");
+    let zelda = launch(&mut s, "zelda-lttp");
+    let mut fx = s.observed(vec![win_of(7, "zelda3", &zelda)]);
+    fx.extend(s.applied(WindowEvent::Activate(7).into()));
+    let route = fx.iter().position(|e| *e == Effect::PadRoute(PadRoute::Game));
+    let open = fx.iter().position(|e| *e == Effect::Gyro(true));
+    assert!(route.is_some() && open.is_some() && route < open, "the route, then the gyro: {fx:?}");
+    assert_eq!(gyro(&s.applied(Event::Home)), [false], "the Library in front");
+    assert_eq!(gyro(&s.applied(WindowEvent::Activate(7).into())), [true], "the game again");
+    assert!(gyro(&s.applied(Event::tick(1001))).is_empty(), "once");
+    assert_eq!(s.idle().stage(), crate::idle::Stage::Awake);
+    assert_eq!(gyro(&s.applied(Event::tick(1300))), [false], "the screens off for idle");
+    assert_eq!(s.idle().stage(), crate::idle::Stage::Off);
+    assert_eq!(gyro(&s.applied(Event::Idle(crate::idle::IdleEvent::DeviceInput))), [true], "back");
+}
+
+/// A game whose keymap doesn't map the gyro, or maps it to nothing, leaves it closed.
+#[test]
+fn a_keymap_without_the_gyro_leaves_it_closed() {
+    use crate::keymap::{Binding, Input, Output};
+    let mut keymaps = crate::keymap::Keymaps::initial();
+    assert!(!keymaps.get(1).unwrap().uses_gyro(), "the initial keymap");
+    keymaps.get_mut(1).unwrap().set(Input::Gyro, Some(Binding::to(Output::Nothing)));
+    assert!(!keymaps.get(1).unwrap().uses_gyro(), "mapped to nothing");
+    let mut s = started(Init { keymaps, ..init() });
+    s.settings_mut().set(Some(&"zelda-lttp".into()), Setting::Keymap, Some(1));
+    s.applied(Event::tick(1000));
+    let zelda = launch(&mut s, "zelda-lttp");
+    let mut fx = s.observed(vec![win_of(7, "zelda3", &zelda)]);
+    fx.extend(s.applied(WindowEvent::Activate(7).into()));
+    assert_eq!(s.pad().route(), PadRoute::Game);
+    assert!(gyro(&fx).is_empty(), "{fx:?}");
+}
+
+/// The gyro in a layer other than Base counts: the layer may come on in the game.
+#[test]
+fn the_gyro_in_another_layer_counts() {
+    use crate::keymap::{Binding, Input, Output, Side};
+    let mut k = crate::keymap::Keymap::new(1, "aim");
+    let layer = k.add_layer("aim").unwrap();
+    assert!(!k.uses_gyro());
+    assert!(k.set_in(layer, Input::Gyro, Some(Binding::to(Output::Stick(Side::Right)))));
+    assert!(k.uses_gyro());
+}
+
+/// A restarted pad thread starts with the gyro closed, so it is sent again whether it is wanted open.
+#[test]
+fn a_restarted_pad_is_sent_the_gyro() {
+    let mut s = started(Init { keymaps: keymaps_with_the_gyro(), ..init() });
+    s.settings_mut().set(Some(&"zelda-lttp".into()), Setting::Keymap, Some(1));
+    s.applied(Event::tick(1000));
+    let zelda = launch(&mut s, "zelda-lttp");
+    let mut fx = s.observed(vec![win_of(7, "zelda3", &zelda)]);
+    fx.extend(s.applied(WindowEvent::Activate(7).into()));
+    assert_eq!(gyro(&fx), [true]);
+    assert_eq!(gyro(&s.applied(Event::Restarted(Thread::Pad))), [true], "sent again");
+    s.applied(Event::Home);
+    assert_eq!(gyro(&s.applied(Event::Restarted(Thread::Pad))), [false], "closed, also sent again");
+}

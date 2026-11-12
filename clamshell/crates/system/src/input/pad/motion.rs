@@ -192,11 +192,15 @@ pub(crate) trait MotionSource: Send {
 
     /// Appends the waiting samples, if any.
     fn fetch(&mut self, out: &mut Vec<Sample>) -> io::Result<()>;
+
+    /// Where the samples come from, for the log.
+    fn name(&self) -> &str;
 }
 
 /// A motion sensor's evdev device.
 pub(crate) struct EvdevMotion {
     device: RawDevice,
+    name: String,
     /// Units per degree per second, for RX, RY and RZ.
     resolution: [f32; 3],
     /// The axes' values as last reported.
@@ -259,14 +263,18 @@ impl EvdevMotion {
         let resolution = GYRO.map(|g| info(g).map_or(1.0, |i| i.resolution.max(1) as f32));
         let raw = GYRO.map(|g| info(g).map_or(0, |i| i.value));
         crate::os::set_nonblocking(&device)?;
-        log::info!("pad: gyro from {}", device.name().unwrap_or("a motion sensor"));
-        Ok(EvdevMotion { device, resolution, raw, stamp: None })
+        let name = device.name().unwrap_or("a motion sensor").to_owned();
+        Ok(EvdevMotion { device, name, resolution, raw, stamp: None })
     }
 }
 
 impl MotionSource for EvdevMotion {
     fn fd(&self) -> BorrowedFd<'_> {
         self.device.as_fd()
+    }
+
+    fn name(&self) -> &str {
+        &self.name
     }
 
     fn fetch(&mut self, out: &mut Vec<Sample>) -> io::Result<()> {

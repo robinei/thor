@@ -23,8 +23,13 @@
 //!
 //! The gyro comes from a motion sensor next to the built-in controller (the device profile's
 //! `builtin_driver`), or else next to the first controller found ([`motion`]), and goes to that
-//! controller's player. Away from the game player 1's virtual pad shows a neutral controller, so games
-//! never see it disappear.
+//! controller's player. It is open only while it is used, since a gyro that streams wakes the device
+//! hundreds of times a second: while the state wants it for a keymap ([`Command::Gyro`]), or a
+//! calibration of it runs. Otherwise, and over sleep, it is closed, and it is found again when it is
+//! wanted again (see [`PadThread::follow_gyro`]).
+//!
+//! Away from the game player 1's virtual pad shows a neutral controller, so games never see it
+//! disappear.
 //!
 //! The home button (BTN_MODE) on a player 1 controller is ours and goes to the program as
 //! [`Event::Home`]. Holding it and then pressing Back with a game in front gives the game's Guide (see
@@ -93,8 +98,10 @@ pub(crate) enum Command {
     WatchActivity(bool),
     /// A player's keymap in force. Default has no bindings.
     Keymap(Player, Box<Keymap>),
-    /// Calibrate the gyro from its next samples.
+    /// Calibrate the gyro from its next samples. A closed gyro is opened for it, until it ends.
     CalibrateGyro,
+    /// Whether the gyro is wanted for a keymap: it is opened, or closed if no calibration needs it.
+    Gyro(bool),
     /// The Rumble setting in force: 0 off, 1 low, 2 mid, 3 full.
     Rumble(RumbleStrength),
     /// /dev/input changed, so controllers are looked for again.
@@ -102,7 +109,7 @@ pub(crate) enum Command {
     /// The system is about to sleep. The gyro's stream is closed by dropping its source, and then the
     /// command is acknowledged ([`crate::power::sleep::spawn_hold`]).
     Sleep(Ack),
-    /// The system is awake again, so the gyro is found again.
+    /// The system is awake again, so the gyro is found again if it is wanted.
     Woke,
     /// Calibrate the sticks of the controller used last (see [`calibrate`]). The progress and the end go to
     /// the state.
@@ -195,6 +202,7 @@ pub(crate) fn spawn(
         sink,
         route: PadRoute::default(),
         watch_activity: false,
+        gyro_wanted: false,
         keymaps: Default::default(),
         devices: None,
         rumble_setting: RumbleStrength::default(),
@@ -257,6 +265,8 @@ struct PadThread<S> {
     sink: S,
     route: PadRoute,
     watch_activity: bool,
+    /// The state wants the gyro open, for a keymap.
+    gyro_wanted: bool,
     /// Each player's keymap in force.
     keymaps: [Keymap; Player::MOST],
     devices: Option<Devices>,
@@ -310,6 +320,9 @@ struct Pads {
     look_due: bool,
     /// The system sleeps: the gyro stays closed until it wakes.
     asleep: bool,
+    /// What the gyro is open for, or is to be open for once it is found; None while it is closed for
+    /// want of use (see [`PadThread::follow_gyro`]).
+    gyro_for: Option<&'static str>,
     /// The extras' last search that left one missing: the controller they were for and the input devices
     /// there were. They aren't looked for again until either changes (see [`Extras`]).
     extras_missing: Option<Extras>,
@@ -422,6 +435,8 @@ impl<S: Sink> PadThread<S> {
                 }
             }
             Command::Rumble(setting) => self.rumble_setting = setting,
+            // Opened or closed by the run, which follows it after each turn.
+            Command::Gyro(wanted) => self.gyro_wanted = wanted,
             Command::CalibrateGyro => match pads.and_then(|pads| {
                 let player = pads.gyro_player()?;
                 pads.players.get_mut(player.index())
@@ -632,8 +647,9 @@ impl<S: Sink> PadThread<S> {
     }
 
     /// Puts the gyro and the AYN button with the built-in controller, or else with the first controller:
-    /// found if they aren't there, and moved if they are with another. A gyro that failed is looked for
-    /// again only here, as controllers come and go and after waking.
+    /// found if they aren't there, and moved if they are with another. The gyro only while it is to be
+    /// open ([`Pads::gyro_for`]). A gyro that failed is looked for again only here, as controllers come and
+    /// go, after waking and when it comes into use.
     fn place_extras(&mut self, pads: &mut Pads) {
         let Some(host) = pads.controllers.iter().position(|c| c.builtin).or(if pads.controllers.is_empty() { None } else { Some(0) }) else {
             pads.motion = None;
@@ -650,7 +666,7 @@ impl<S: Sink> PadThread<S> {
                 c.ayn = ayn;
             }
         }
-        if pads.asleep || pads.motion.as_ref().is_some_and(|(_, s)| *s == slot) {
+        if pads.asleep || pads.gyro_for.is_none() || pads.motion.as_ref().is_some_and(|(_, s)| *s == slot) {
             pads.extras_missing = self.ayn_missing(pads, host).then_some(looked);
             return;
         }
@@ -663,6 +679,11 @@ impl<S: Sink> PadThread<S> {
         // The sensor hub is the built-in controller's, or any controller's where the device names none.
         let hub = if c.builtin || self.controls.builtin_driver.is_none() { self.sensor_hub } else { None };
         pads.motion = find_motion(motion::Ident { name: &c.name, phys: &c.phys, uniq: &c.uniq }, hub).map(|m| (m, c.slot));
+        let why = pads.gyro_for.unwrap_or_default();
+        match &pads.motion {
+            Some((m, _)) => log::info!("pad: the gyro opened, for {why} ({})", m.name()),
+            None => log::info!("pad: no gyro found, for {why}"),
+        }
         pads.extras_missing = (pads.motion.is_none() || self.ayn_missing(pads, host)).then_some(looked);
     }
 
@@ -786,6 +807,7 @@ impl Pads {
             next_look: None,
             look_due: false,
             asleep: false,
+            gyro_for: None,
             extras_missing: None,
         }
     }
@@ -999,6 +1021,9 @@ impl<S: Sink> PadThread<S> {
             // (the route, the Rumble setting, a keymap, a calibration asked for) moves the motors and the
             // wake time at once rather than at the next input.
             let wake = self.turn(pads, Instant::now())?;
+            // The gyro follows its use, which the commands and the turn (a calibration ending) change.
+            // When it opens or closes, the next turn comes at once: a stick it moved goes back.
+            let wake = if self.follow_gyro(pads) { Some(Instant::now()) } else { wake };
             self.emit(pads)?;
             // Wake for events, commands, when a mapping, a calibration or a rumble wants it, and to look
             // for controllers.
@@ -1046,6 +1071,56 @@ impl<S: Sink> PadThread<S> {
         // Games' rumble goes to each player's controllers, along with the keymaps' buzzes.
         let ends = self.rumble(pads, now);
         Ok([next, ends].into_iter().flatten().min())
+    }
+
+    /// What the gyro is to be open for: a keymap, as the state wants ([`Command::Gyro`]), or a
+    /// calibration in progress. None if nothing uses it.
+    fn gyro_use(&self, pads: &Pads) -> Option<&'static str> {
+        if self.gyro_wanted {
+            Some("a keymap")
+        } else if pads.players.iter().any(|p| p.router.calibrating_gyro()) {
+            Some("the calibration")
+        } else {
+            None
+        }
+    }
+
+    /// Opens the gyro as it comes into use and closes it as it goes out of use. A gyro that isn't found
+    /// isn't looked for again until the controllers or the input devices change, or it is out of use in
+    /// between. Returns whether it came into or went out of use.
+    fn follow_gyro(&mut self, pads: &mut Pads) -> bool {
+        match (pads.gyro_for, self.gyro_use(pads)) {
+            (None, Some(why)) => self.open_gyro(pads, why),
+            (Some(_), None) => {
+                pads.gyro_for = None;
+                self.close_gyro(pads, "not used");
+            }
+            (_, now) => {
+                pads.gyro_for = now;
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Opens the gyro for `why`: it was closed, not missing, so it is looked for again.
+    fn open_gyro(&mut self, pads: &mut Pads, why: &'static str) {
+        pads.gyro_for = Some(why);
+        pads.extras_missing = None;
+        self.place_extras(pads);
+    }
+
+    /// Closes the gyro, if it is open, which stops its stream. Its player's router is told the gyro has
+    /// stopped, so a stick it moved goes back.
+    fn close_gyro(&mut self, pads: &mut Pads, why: &str) {
+        let player = pads.gyro_player();
+        if pads.motion.take().is_none() {
+            return;
+        }
+        log::info!("pad: the gyro closed, {why}");
+        if let Some(p) = player.and_then(|p| pads.players.get_mut(p.index())) {
+            p.router.gyro_stopped(&mut p.out);
+        }
     }
 
     /// Reads every controller and the gyro. A controller that fails is let go, and controllers are to be
@@ -1098,18 +1173,24 @@ impl<S: Sink> PadThread<S> {
                 // The gyro, and its stream, is closed before sleep and found again after.
                 Ok(Command::Sleep(Ack(done))) => {
                     pads.asleep = true;
-                    if pads.motion.take().is_some() {
-                        log::info!("pad: the gyro closed for sleep");
-                    }
+                    self.close_gyro(pads, "for sleep");
                     if done.send(()).is_err() {
                         log::debug!("pad: sleep no longer waits for the pad");
                     }
                 }
                 Ok(Command::Woke) => {
                     pads.asleep = false;
-                    // The gyro was closed for sleep, not missing: it is looked for again.
+                    // The gyro was closed for sleep, not missing: it is looked for again, if it is wanted.
                     pads.extras_missing = None;
                     self.place_extras(pads);
+                }
+                // The calibration needs samples, so a closed gyro is opened for it first. It stays open
+                // until the calibration ends (see [`PadThread::follow_gyro`]).
+                Ok(Command::CalibrateGyro) => {
+                    if pads.gyro_for.is_none() {
+                        self.open_gyro(pads, "the calibration");
+                    }
+                    self.apply(Command::CalibrateGyro, Some(pads));
                 }
                 Ok(Command::CalibrateSticks) => {
                     let slot = pads.last_used.or_else(|| pads.controllers.first().map(|c| c.slot));
@@ -1329,6 +1410,7 @@ mod tests {
             sink,
             route,
             watch_activity: false,
+            gyro_wanted: false,
             keymaps: Default::default(),
             devices: None,
             rumble_setting: RumbleStrength::default(),
@@ -1421,7 +1503,8 @@ mod tests {
         assert_eq!(pauses, [LOOK_UNWATCHED; 3]);
     }
 
-    /// Calibrating the gyro with no gyro answers at once that it wasn't calibrated.
+    /// Calibrating the gyro with no gyro, closed and none to find, answers at once that it wasn't
+    /// calibrated.
     #[test]
     fn a_gyro_calibration_without_a_gyro_is_answered() {
         let (mut thread, events) = thread(PadRoute::Ui);
@@ -1430,8 +1513,89 @@ mod tests {
         commands.send(Command::CalibrateGyro).unwrap();
         assert!(thread.take_commands(&mut pads, &received).unwrap());
         assert_eq!(events.try_recv().ok(), Some(Event::GyroCalibrated(false)));
+        thread.follow_gyro(&mut pads);
+        assert_eq!(pads.gyro_for, None, "nothing left to open");
         thread.command_while_down(Command::CalibrateGyro).unwrap();
         assert_eq!(events.try_recv().ok(), Some(Event::GyroCalibrated(false)), "nor while the thread is down");
+    }
+
+    /// A gyro that is never read: samples are put in `Pads::samples` by hand.
+    struct StillSource(std::fs::File);
+
+    impl MotionSource for StillSource {
+        fn fd(&self) -> std::os::fd::BorrowedFd<'_> {
+            self.0.as_fd()
+        }
+
+        fn fetch(&mut self, _out: &mut Vec<Sample>) -> io::Result<()> {
+            Ok(())
+        }
+
+        fn name(&self) -> &str {
+            "a test"
+        }
+    }
+
+    /// A run with player 1's controller in slot 1 and the gyro next to it, open for `why`.
+    fn with_open_gyro(thread: &PadThread<std::sync::mpsc::Sender<Event>>, why: &'static str) -> Pads {
+        let mut pads = Pads::new(Player::ONE, &thread.keymaps, thread.route, false);
+        pads.merge.add(1, Player::ONE, Inputs::default(), &mut pads.merged);
+        pads.motion = Some((Box::new(StillSource(std::fs::File::open("/dev/null").unwrap())), 1));
+        pads.gyro_for = Some(why);
+        pads
+    }
+
+    /// The last value player 1's pad was sent for `code`.
+    fn last_axis(pads: &Pads, code: evdev::AbsoluteAxisCode) -> Option<i32> {
+        pads.players[0].out.pad.iter().filter_map(|r| r.as_abs()).filter(|(c, _)| *c == code).map(|(_, v)| v).next_back()
+    }
+
+    /// The gyro stays open while the state wants it and closes once it doesn't, and a stick it moved goes
+    /// back. (A gyro left streaming kept the device out of deep idle.)
+    #[test]
+    fn the_gyro_closes_once_it_is_no_longer_wanted() {
+        let (mut thread, _events) = thread(PadRoute::Game);
+        let mut k = Keymap::new(1, "aim");
+        assert!(k.set(Input::Gyro, Some(Binding::to(Output::Stick(clamshell_state::keymap::Side::Right)))));
+        thread.keymaps[0] = k;
+        thread.gyro_wanted = true;
+        let mut pads = with_open_gyro(&thread, "a keymap");
+        let now = Instant::now();
+        assert!(!thread.follow_gyro(&mut pads), "wanted: kept open");
+        assert!(pads.motion.is_some());
+        for i in 0..4 {
+            pads.samples.push(Sample { rate: motion::Rate { pitch: 0.0, yaw: 200.0, roll: 0.0 }, at: Duration::from_millis(i * 5) });
+        }
+        thread.turn(&mut pads, now).unwrap();
+        let turned = last_axis(&pads, evdev::AbsoluteAxisCode::ABS_RX);
+        assert!(turned.is_some_and(|x| x != 0), "the right stick turned: {turned:?}");
+        let (commands, received) = std::sync::mpsc::channel();
+        commands.send(Command::Gyro(false)).unwrap();
+        assert!(thread.take_commands(&mut pads, &received).unwrap());
+        assert!(pads.motion.is_some(), "closed by the run, not the command");
+        assert!(thread.follow_gyro(&mut pads));
+        assert!(pads.motion.is_none() && pads.gyro_for.is_none(), "closed");
+        thread.turn(&mut pads, now).unwrap();
+        assert_eq!(last_axis(&pads, evdev::AbsoluteAxisCode::ABS_RX), Some(0), "the stick back");
+    }
+
+    /// A calibration keeps the gyro open until it ends, though no keymap wants it, and then it closes.
+    #[test]
+    fn a_calibration_keeps_the_gyro_open_until_it_ends() {
+        let (mut thread, events) = thread(PadRoute::Ui);
+        let mut pads = with_open_gyro(&thread, "the calibration");
+        let (commands, received) = std::sync::mpsc::channel();
+        commands.send(Command::CalibrateGyro).unwrap();
+        assert!(thread.take_commands(&mut pads, &received).unwrap());
+        thread.follow_gyro(&mut pads);
+        assert_eq!(pads.gyro_for, Some("the calibration"), "open while calibrating");
+        let still = motion::Rate { pitch: 0.1, yaw: 0.1, roll: 0.1 };
+        pads.samples.extend((0..300).map(|i| Sample { rate: still, at: Duration::from_millis(i * 5) }));
+        thread.turn(&mut pads, Instant::now()).unwrap();
+        assert_eq!(pads.players[0].out.events, [Event::GyroCalibrated(true)]);
+        assert!(thread.follow_gyro(&mut pads));
+        assert!(pads.motion.is_none() && pads.gyro_for.is_none(), "closed after it");
+        assert!(events.try_recv().is_err(), "answered by the router, sent on by emit");
     }
 
     /// A pad that can't be made leaves the pads there are, and the count made so far stands; only with no

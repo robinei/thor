@@ -674,8 +674,10 @@ Each subsystem, then hibernate with each in use (hibernate matters more to me th
       pad (written by letter, as an Xbox 360 pad's), and that there are no back buttons.
 - [ ] Gyro: the IMU is the ADSP's (see "The hardware"). First the hub: `systemctl status thor-sensors
       thor-sensors-root` active, `/var/lib/thor-sensors/registry` made ("made the sensor registry" in
-      the journal), sound still working after it started. Then ClamShell's log: "gyro from the sensor
-      hub", "the sensor hub is up", "the gyro streams at 200 Hz" (else "refused a request"). Then the
+      the journal), sound still working after it started. Then ClamShell's log, with a gyro keymap in use
+      or "Calibrate gyro" (the gyro is open only then): "the gyro opened, for ... (the sensor hub)", and
+      with `RUST_LOG=clamshell_system::input::pad::sensor_hub=debug` "the sensor hub is up", "the gyro
+      streams at 200 Hz" (else "refused a request"); back on the Library, "the gyro closed, not used". Then the
       axes and signs (PB-OS hadn't checked them in Steam's preview yet): turning the device to the left
       (yaw), tipping its top away (pitch), tilting it right (roll), against what the pointer does with a
       gyro keymap; a wrong one is a sign or row in `THOR_TURN` (`pad/sensor_hub.rs`). Its offset at rest (°/s, and how it drifts warm): whether
@@ -688,7 +690,7 @@ Each subsystem, then hibernate with each in use (hibernate matters more to me th
       gyro's SUID report and a few sensor events go into `pad/sensor_hub.rs`'s tests.
 - [ ] The gyro across sleep, with FastRPC's context-leak fix (under pbos-0560) and smp2p's restart-only
       reset (`0569`): ten suspends and resumes with a gyro keymap in use; after each the gyro streams
-      again ("the gyro closed for sleep", then "the gyro streams at 200 Hz"), and `dmesg` has no
+      again ("the gyro closed, for sleep", then "the gyro opened, for a keymap"), and `dmesg` has no
       "Handover signaled, but it already happened" storm, no "fastrpc_invoke: TIMEOUT", and every
       "msm/adsp/sensor_pd is down" followed by its "is up". hexagonrpcd's memory
       (`grep VmRSS /proc/$(pgrep -x hexagonrpcd)/status`) and `/sys/kernel/debug/dma_buf/bufinfo`'s count
@@ -1065,9 +1067,10 @@ Sound and the rest
 - No gyro: `journalctl -b -u thor-sensors -u thor-sensors-root` (the registry, hexagonrpcd), then
   ClamShell's log (`pad:` lines); `ls /dev/fastrpc-adsp`. A registry made wrong:
   `/var/lib/thor-sensors/registry` removed (it is made again; it holds the unit's calibration).
-- Drain asleep from the gyro: ClamShell closes its stream before sleep (a logind delay lock, as PB-OS's
-  pbos-motiond; its log says "the gyro closed for sleep") and opens it after. If the log lacks the line,
-  `systemd-inhibit --list` shows whether ClamShell holds its lock.
+- Drain from the gyro: ClamShell opens its stream only while a keymap in use or a calibration needs it
+  ("the gyro opened, for ...", "the gyro closed, not used"), and closes it before sleep (a logind delay
+  lock, as PB-OS's pbos-motiond; its log says "the gyro closed, for sleep") and opens it after if it is
+  still in use. If the log lacks the line, `systemd-inhibit --list` shows whether ClamShell holds its lock.
 - A DisplayPort monitor freezes the device (Armada #529) even with 7.2.8's DP fixes: a build without
   Armada's `0068`, `0070` and `0077`; if that doesn't help either, `status = "disabled"` on `&mdss_dp0` in
   a dts patch of ours until it is fixed.

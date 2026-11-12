@@ -75,6 +75,7 @@ impl Handles {
                 self.pad.send(pad::Command::Route(*route));
             }
             Effect::PadActivity(watch) => self.pad.send(pad::Command::WatchActivity(*watch)),
+            Effect::Gyro(wanted) => self.pad.send(pad::Command::Gyro(*wanted)),
             Effect::Touchpad(contacts) => self.touchpad.send(touchpad::Command::Contacts(contacts.clone())),
             Effect::SizeTouchpad(layout) => self.touchpad.send(touchpad::Command::Layout(*layout)),
             Effect::Launch { entry, unit, launch, settings, tile_env } => {

@@ -113,6 +113,8 @@ pub(crate) struct Sent {
     route: Option<PadRoute>,
     /// Whether the pad tells of activity, or None to send it again.
     pad_activity: Option<bool>,
+    /// Whether the gyro's stream was last wanted open, or None to send it again.
+    gyro: Option<bool>,
     /// The virtual touchpad's layout, or None to send it again.
     touchpad: Option<Option<TouchLayout>>,
     /// What the stick lights were last set to, or None to set them again.
@@ -140,6 +142,8 @@ impl Default for Sent {
             keymaps_sent: Default::default(),
             route: None,
             pad_activity: Some(false),
+            // The pad thread starts with the gyro closed.
+            gyro: Some(false),
             touchpad: Some(None),
             lights: None,
         }
@@ -168,7 +172,7 @@ impl Sent {
             Resend::Resumed => (self.applied, self.lights) = (None, None),
             Resend::Restarted(thread) => match thread {
                 // The rumble's strength comes with the settings applied.
-                Thread::Pad => (self.keymaps, self.route, self.pad_activity, self.applied) = ([None; Player::MOST], None, None, None),
+                Thread::Pad => (self.keymaps, self.route, self.pad_activity, self.gyro, self.applied) = ([None; Player::MOST], None, None, None, None),
                 Thread::Tuning => self.applied = None,
                 // The readers start with their watches as at start, which are then sent as they are wanted.
                 // (The system thread reads the time and the account as their views open.)
@@ -232,6 +236,7 @@ impl Sent {
         self.watches(w, out);
         self.keymaps(w, out);
         self.pad_route(w, out);
+        self.gyro(w, out);
         self.touchpad(w, out);
         self.lights(w, out);
     }
@@ -411,6 +416,15 @@ impl Sent {
         }
     }
 
+    /// The gyro's stream is opened while it is wanted ([`gyro_wanted`]) and closed when it no longer is.
+    /// It comes after the keymaps and the route, which are what it follows.
+    fn gyro(&mut self, w: &Wanted, out: &mut Out) {
+        let on = gyro_wanted(w);
+        if self.gyro.replace(on) != Some(on) {
+            out.effects.push(Effect::Gyro(on));
+        }
+    }
+
     /// The stick lights, when what they show changes.
     fn lights(&mut self, w: &Wanted, out: &mut Out) {
         if self.lights.replace(w.lights) != Some(w.lights) {
@@ -424,4 +438,17 @@ impl Sent {
             out.effects.push(Effect::SizeTouchpad(w.touchpad));
         }
     }
+}
+
+/// Whether the gyro's stream is wanted open: the screens are on, and a player's keymap in force uses the
+/// gyro (see [`crate::keymap::Keymap::uses_gyro`]) where it reaches the game, which for player 1 is while
+/// the game has the pad. The pad thread decides which player the gyro goes with (its controller's), so
+/// any player's keymap counts. A calibration isn't counted here: the pad thread opens the gyro for one by
+/// itself, as only it knows when the calibration ends.
+pub(crate) fn gyro_wanted(w: &Wanted) -> bool {
+    w.stage < Stage::Off
+        && Player::ALL.into_iter().any(|p| {
+            let Some(Some((id, _))) = w.keymaps.get(p.index()) else { return false };
+            (p != Player::ONE || w.route == PadRoute::Game) && w.keymapping.keymaps().get(*id).is_some_and(crate::keymap::Keymap::uses_gyro)
+        })
 }

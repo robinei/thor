@@ -403,6 +403,12 @@ impl Keymap {
         self.bindings_in(layer).is_empty()
     }
 
+    /// Whether the gyro does something in any layer: it is bound to the pointer or a stick. Only then is
+    /// its stream opened for this keymap (see [`crate::Effect::Gyro`]).
+    pub fn uses_gyro(&self) -> bool {
+        self.body.layers.iter().any(|l| l.bindings.press.iter().any(|(i, b)| *i == Input::Gyro && b.output != Output::Nothing))
+    }
+
     /// `input`'s binding in Base.
     pub fn get(&self, input: Input) -> Option<&Binding> {
         self.get_in(Layer::BASE, input)

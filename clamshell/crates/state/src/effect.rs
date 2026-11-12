@@ -46,6 +46,10 @@ pub enum Effect {
     PadRoute(PadRoute),
     /// Report the first game-pad input while the top window lacks keyboard focus.
     PadActivity(bool),
+    /// Open the gyro's stream (true) or close it (false). It is open only while a keymap uses it (see
+    /// [`crate::sync`]), since a stream that runs wakes the device hundreds of times a second. The pad
+    /// thread also opens it by itself for a calibration ([`Effect::CalibrateGyro`]).
+    Gyro(bool),
     /// End an entry's slice, which holds all its launches. Normally it is stopped: systemd asks its
     /// processes to end, then kills what is left after its timeout. With `force` it is killed at once.
     EndRun {

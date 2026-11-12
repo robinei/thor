@@ -194,6 +194,8 @@ impl World {
 struct Sent {
     route: Option<PadRoute>,
     pad_activity: bool,
+    /// The last Gyro (closed, as the pad thread starts, until one is sent).
+    gyro: bool,
     /// Each player's last Keymap.
     keymaps: [Option<crate::keymap::Keymap>; crate::device_view::controllers::Player::MOST],
     apply: Option<(Option<Arc<str>>, crate::settings::Values)>,
@@ -1067,6 +1069,7 @@ fn check(s: &mut State, sent: &mut Sent, w: &World, effects: &[Effect], before: 
         match e {
             Effect::PadRoute(r) => sent.route = Some(*r),
             Effect::PadActivity(watch) => sent.pad_activity = *watch,
+            Effect::Gyro(on) => sent.gyro = *on,
             Effect::Keymap(player, k) => {
                 if let Some(slot) = sent.keymaps.get_mut(player.index()) {
                     *slot = Some(k.clone());
@@ -1122,6 +1125,14 @@ fn check(s: &mut State, sent: &mut Sent, w: &World, effects: &[Effect], before: 
             let sent_k = sent.keymaps.get(player.index()).and_then(Option::as_ref);
             ensure!(sent_k == Some(&in_force), "2: player {}'s keymap sent {:?}, in force {}", player.number(), sent_k.map(|k| k.id), in_force.id);
         }
+        // The gyro is open while the screens are on and a player's keymap in force maps it, player 1's
+        // while the game has the pad.
+        let gyro = s.idle().stage() < Stage::Off
+            && s.device_view().controllers().count().up_to().any(|p| {
+                (p != crate::device_view::controllers::Player::ONE || s.pad().route() == PadRoute::Game)
+                    && s.keymapping().in_force(s.in_force().get(Setting::keymap(p))).uses_gyro()
+            });
+        ensure!(sent.gyro == gyro, "2: gyro sent {}, wanted {gyro}", sent.gyro);
         let seen = s.idle().stage() < Stage::Off;
         let by_app = matches!(s.top(), Top::App { app, .. } if seen && crate::builtin_apps::definition(app).watches.contains(&crate::Watch::Account));
         let reads = s.setup().reads_account() || by_app;

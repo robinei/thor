@@ -1906,18 +1906,31 @@ class Checks:
     # Bluetooth
 
     def gyro_sleep(self):
-        """Sleep closes the gyro and waking finds it again (ClamShell's delay lock, so the Thor's sensor hub
-        doesn't sample while asleep): a suspend and a wake, read from ClamShell's log. Last of all: QEMU
-        sometimes resets the machine a few minutes after a resume, which would cut off the checks after it."""
-        if not self.check("gyro over sleep: the fake pad grabbed", plug_pad()):
+        """The gyro is open only while something uses it, so the Thor's sensor hub doesn't stream at idle:
+        closed on the Library, opened from closed for a calibration, which works, and closed after it. Sleep
+        closes it (ClamShell's delay lock), here while a calibration has it open. Read from ClamShell's log.
+        Last of all: QEMU sometimes resets the machine a few minutes after a resume, which would cut off the
+        checks after it."""
+        if not self.check("gyro: the fake pad grabbed", plug_pad()) or self._open_device_view() is not True:
             return
         since = now()
+        time.sleep(1)
+        self.check("  closed with nothing using it", "pad: the gyro opened" not in journal(since), journal(since)[-400:])
+        control("tap gyro-calibrate")
+        opened = logged(since, "pad: the gyro opened, for the calibration (clamshell fake pad Motion Sensors)", 3)
+        # Still, with the small changes an evdev motion sensor needs to report, for the calibration's second.
+        pad(*[line for i in range(70) for line in (f"gyro 0 0.{i % 2} 0", "sleep 20")])
+        calibrated = logged(since, "pad: the gyro calibrated", 5)
+        closed = logged(since, "pad: the gyro closed, not used", 5)
+        self.check("  a calibration opens it, calibrates and closes it", opened and calibrated and closed, journal(since)[-600:])
+        since = now()
+        control("tap gyro-calibrate")
+        logged(since, "pad: the gyro opened", 3)
         sh("sudo -n systemctl suspend")
         time.sleep(4)
         vm.wake(None)
-        closed = logged(since, "pad: the gyro closed for sleep", 20)
-        found = logged(since, "pad: gyro from clamshell fake pad Motion Sensors", 20)
-        self.check("  the gyro closed before sleep, found again after it", closed and found, journal(since)[-400:])
+        closed = logged(since, "pad: the gyro closed, for sleep", 20)
+        self.check("  sleep closes it", closed, journal(since)[-400:])
 
     def bluetooth(self):
         if "ready" not in sh("cat /run/thor-bt-device 2>/dev/null"):

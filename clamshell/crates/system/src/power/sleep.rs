@@ -5,7 +5,8 @@
 //! the power key doesn't wake the device (see [`crate::power::lid`]). Waking is noticed from the clocks
 //! ([`crate::time::wake`]).
 //!
-//! Before sleep, the pad thread closes the gyro's stream. Otherwise the Thor's sensor hub keeps sampling
+//! Before sleep, the pad thread closes the gyro's stream, if something uses it and so it is open (see
+//! [`crate::input::pad`]). Otherwise the Thor's sensor hub keeps sampling
 //! on the ADSP while asleep, as PB-OS's pbos-motiond found. [`spawn_hold`] keeps a logind delay lock. At
 //! PrepareForSleep(true) it tells the pad ([`pad::Command::Sleep`]), waits for it, and lets the sleep go
 //! on. After the sleep it sends [`pad::Command::Woke`] and takes the lock again. The wake is noticed
@@ -63,7 +64,7 @@ fn hold(pad: &Worker<pad::Command>) -> Result<(), crate::os::dbus::Error> {
     let mut bus = Bus::system()?;
     bus.add_match(&format!("type='signal',sender='{LOGIN1}',path='{LOGIN1_PATH}',interface='{MANAGER}',member='PrepareForSleep'"))?;
     let mut held = Some(lock(&mut bus)?);
-    // Starting anew, perhaps after a failure while released, so reopen the gyro if it was closed.
+    // Starting anew, perhaps after a failure while released, so reopen the gyro if it was closed for sleep.
     pad.send(pad::Command::Woke);
     let mut watch = Watch::new(slept());
     let mut released = Instant::now();
