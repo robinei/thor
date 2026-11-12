@@ -798,6 +798,40 @@ fn a_launchers_game_other_than_steams_is_edited_as_handed_over() {
     assert!(!handed_over(&s, "ff6"), "a Steam game, which has its hook");
 }
 
+/// Steam starts first for a game while it doesn't run, and, once Steam's launch for the game is listed,
+/// until the game's window comes. Launched again while Steam runs with no window (as `-silent` leaves
+/// it), it doesn't.
+#[test]
+fn steam_first_only_while_steam_was_started_for_the_game() {
+    let mut s = steam_ff6();
+    s.ui_up();
+    s.applied(Event::tick(1000));
+    let ff6 = s.entry("ff6").cloned().unwrap();
+    let first = |s: &State| s.session().launcher_first(&ff6, s.library_view().library());
+    s.applied(Event::Entry("ff6".into(), EntryAct::Play));
+    assert_eq!(first(&s), Some("Steam"), "Steam doesn't run");
+    // The launcher starts Steam for the game in a unit of Steam's named as the game's launch.
+    let game = s.session().launching().first().map(|l| l.unit.clone()).unwrap();
+    let steam = LaunchUnit { key: key("desktop:steam"), ..game.clone() };
+    s.applied(Event::Units(vec![game.clone(), steam.clone()]));
+    assert!(s.session().running("desktop:steam").is_some());
+    s.applied(Event::tick(1040));
+    assert_eq!(first(&s), Some("Steam"), "Steam started for it, logging on");
+    s.observed(vec![win_of(7, "steam_app_620", &steam)]);
+    assert!(!s.session().starting("ff6"), "its window came");
+    // It ends; Steam runs on, with no window.
+    s.observed(vec![]);
+    s.applied(Event::Units(vec![steam.clone()]));
+    s.applied(Event::tick(1200));
+    assert!(s.session().running("ff6").is_none());
+    s.applied(Event::Entry("ff6".into(), EntryAct::Play));
+    assert!(s.session().starting("ff6"));
+    assert_eq!(first(&s), None, "Steam runs: not first");
+    let again = s.session().launching().first().map(|l| l.unit.clone()).unwrap();
+    s.applied(Event::Units(vec![steam, again]));
+    assert_eq!(first(&s), None, "started, Steam not started for it");
+}
+
 /// A Heroic game launched from the Library is launched as a launch of Heroic's entry, which starts Heroic
 /// without its window and hands it the game: Heroic and the game are entries of their own. The game runs by
 /// its window, which Heroic's mark makes the game's though it is in Heroic's unit; it comes in front, its
@@ -819,14 +853,14 @@ fn a_heroic_game_is_launched_by_heroic_and_runs_as_its_own_entry() {
     let game = s.session().running("desktop:Pattern Game").unwrap();
     assert_eq!(game.origin, Origin::Windows { since: 1000, until: 1000 + LAUNCHER_WAIT });
     let pattern = s.entry("desktop:Pattern Game").cloned().unwrap();
-    let starts_in = |s: &State| s.session().starts_in(&pattern, s.library_view().library());
+    let first = |s: &State| s.session().launcher_first(&pattern, s.library_view().library());
     assert!(s.session().starting("desktop:Pattern Game"));
-    assert_eq!(starts_in(&s), Some(("Heroic", false)), "Heroic first");
+    assert_eq!(first(&s), Some("Heroic"), "Heroic first");
     s.applied(Event::Units(vec![heroic.clone()]));
     assert!(s.session().running("desktop:com.heroicgameslauncher.hgl").is_some(), "Heroic runs as itself");
     assert!(!s.session().starting("desktop:com.heroicgameslauncher.hgl"), "in the background");
     s.observed(vec![win_of(5, "heroic", &heroic)]);
-    assert_eq!(starts_in(&s), Some(("Heroic", true)), "in Heroic, once it is up");
+    assert_eq!(first(&s), None, "not once it is up");
     s.applied(crate::WindowEvent::Closed(5).into());
     s.applied(Event::tick(1060));
     let window = WindowFacts { game: Some("heroic:sideload:patterngame".into()), ..win_of(7, "sdl-pattern", &heroic) };

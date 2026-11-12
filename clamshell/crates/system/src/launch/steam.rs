@@ -145,7 +145,8 @@ const STEAM_ENTRY: &str = "desktop:steam";
 /// start time and counter: the state gives each launch a counter of its own (whatever the entry), so no
 /// launch of the state's, Steam's own among them, and no other game's Steam start has the same name.
 /// (A unit named for the second, with a counter of 0, made a second Steam game launched in the same
-/// second fail.)
+/// second fail.) The state reads the shared time and counter as Steam started for that game
+/// (`Session::launcher_first`: "Steam first").
 fn steam_unit(game: &LaunchUnit) -> LaunchUnit {
     LaunchUnit { key: clamshell_library::key_of(STEAM_ENTRY), secs: game.secs, n: game.n }
 }
@@ -207,6 +208,7 @@ mod tests {
         let (first, second) = (steam_unit(&game("steam:10", 4)), steam_unit(&game("steam:20", 5)));
         assert_ne!(first.name(), second.name());
         assert_eq!(first.key, clamshell_library::key_of(STEAM_ENTRY), "a launch of Steam's entry, so Steam is on the dock");
+        assert_eq!((first.secs, first.n), (100, 4), "named with the game's launch's time and counter, by which the state knows Steam was started for it");
         let states = LaunchUnit { key: clamshell_library::key_of(STEAM_ENTRY), secs: 100, n: 6 };
         assert!(first.name() != states.name() && second.name() != states.name());
     }

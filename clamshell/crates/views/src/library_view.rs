@@ -471,10 +471,9 @@ fn actions(f: &mut Frame, entry: &Entry, r: Rect, action_h: f32, pad: f32) -> f3
             }
             Action::Choose => (Fmt::<192>::of(format_args!("Choose")), Tone::Accent),
             Action::Open if entry.is_group() => (Fmt::<192>::of(format_args!("Open")), Tone::Normal),
-            // A launcher's game says in which launcher it starts, or that the launcher starts first.
-            Action::Open if starting => match s.session().starts_in(entry, s.library_view().library()) {
-                Some((launcher, true)) => (Fmt::of(format_args!("Starting · in {launcher}")), Tone::Dim),
-                Some((launcher, false)) => (Fmt::of(format_args!("Starting · {launcher} first")), Tone::Dim),
+            // A launcher's game says that the launcher starts first, while it does.
+            Action::Open if starting => match s.session().launcher_first(entry, s.library_view().library()) {
+                Some(launcher) => (Fmt::of(format_args!("Starting · {launcher} first")), Tone::Dim),
                 None => (Fmt::of(format_args!("Starting…")), Tone::Dim),
             },
             Action::Open if running => (Fmt::of(format_args!("Running · show it")), Tone::Go),

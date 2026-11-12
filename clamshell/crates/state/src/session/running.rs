@@ -641,12 +641,20 @@ impl Session {
         self.is_launching(id) || self.running(id).is_some_and(waited)
     }
 
-    /// The launcher entry `g` starts in, if any (see [`launchers`]): its name, and whether it is up, having
-    /// shown a window or tray icon. Until then it is starting too, as Heroic does for its game.
-    pub fn starts_in(&self, g: &Entry, library: &Library) -> Option<(&'static str, bool)> {
+    /// The name of the launcher entry `g` starts in (see [`launchers`]), if that launcher starts first: it
+    /// doesn't run yet, or it was started for this launch and has shown no window or tray icon yet. One
+    /// that ran before, with or without a window (Steam started `-silent` shows neither), doesn't. Nor
+    /// does one the library has no entry for, as whether it runs isn't known.
+    ///
+    /// The launcher thread starts Steam for a game in a unit of Steam's entry named with the game's
+    /// launch's time and counter (system `launch/steam.rs`), so a unit of the launcher's with the same
+    /// time and counter as a launch of `g` says it was started for it.
+    pub fn launcher_first(&self, g: &Entry, library: &Library) -> Option<&'static str> {
         let launcher = launchers::launcher_of(g)?;
-        let up = launcher.entry(library).and_then(|l| self.running(&l.id)).is_some_and(|r| r.seen);
-        Some((launcher.name, up))
+        let Some(r) = self.running(&launcher.entry(library)?.id) else { return Some(launcher.name) };
+        let of_g = |u: &LaunchUnit| self.launching.iter().map(|l| &l.unit).chain(&self.units).any(|o| o.key == g.key && (o.secs, o.n) == (u.secs, u.n));
+        let started_for = self.units.iter().any(|u| u.key == r.key && of_g(u));
+        (!r.seen && started_for).then_some(launcher.name)
     }
 
     /// Records a launch of `entry`, whose key is `key`, asked for now, and returns its unit. Started in
