@@ -833,7 +833,7 @@ Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness)
 == help.png (top; the pad on both screens)
 start CloseHelp; back Activate CloseHelp
 -- screen
-CloseHelp: ^- vControl(Brightness) <- >-
+CloseHelp: ^- vTab(Windows) <- >-
 == help-end.png (top; the pad on both screens)
 start CloseHelp; back Activate CloseHelp
 -- screen as in help.png

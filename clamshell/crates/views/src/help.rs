@@ -1,6 +1,6 @@
 //! Help, shown on the main screen (see `clamshell_state::help`): its lines in two columns, the buttons on
 //! the left and touch and what is good to know on the right, scrolled together by a finger, the wheel,
-//! or the pad's shoulders (a page) and triggers (an end). Close, or B, closes it.
+//! or the pad's shoulders (a page) and triggers (an end). Close, at the right of the title, or B, closes it.
 
 use std::fmt;
 
@@ -23,9 +23,11 @@ pub(super) fn app(f: &mut Frame, screen: Rect) {
     let (pad, body) = (f.pad(), f.text(Text::Body));
     let (small, heading) = (f.text(Text::Small), f.text(Text::Heading));
     let mut area = style::content(screen).inset(pad);
-    f.c.text_fit(area.top_line(heading), heading, Tone::Normal, "Help", Keep::Start);
+    // The title, and Close at the right of its line.
+    let mut title = area.top_line(heading);
+    let close = title.take_right(f.c.text_width(body, "Close") + body * 1.2);
+    f.c.text_fit(title, heading, Tone::Normal, "Help", Keep::Start);
     area.take_top(heading * 1.5 + small * 1.2);
-    let end = area.take_bottom(body * 2.2);
     let row_h = small * LINE_H;
     // Whole lines only, so none shows cut at the bottom.
     area.h = (area.h / row_h).floor() * row_h;
@@ -45,10 +47,9 @@ pub(super) fn app(f: &mut Frame, screen: Rect) {
     }
     rows.end(f, area.right() + pad * 0.5);
 
-    let close = Rect::new(end.x + body * 0.4, end.y + body * 0.4, end.w - body * 0.8, end.h - body * 0.4);
     f.start(Id::CloseHelp);
     f.back(Id::CloseHelp);
-    f.text_button(Id::CloseHelp, close, body, Tone::Fn, "Close", Align::Start);
+    f.text_button(Id::CloseHelp, close, body, Tone::Fn, "Close", Align::End);
     f.list_moves(moves);
 }
 
