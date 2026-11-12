@@ -135,7 +135,9 @@ impl Drawing {
             }
             WinitEvent::Input(event) => {
                 let whole = Rectangle::from_size((f64::from(server.screens.size.0), f64::from(server.screens.size.1)).into());
-                server.input(event, crate::input::Host { absolute_cursor: true, touch_frames: false, desktop_keys: true }, |_| (whole, Transform::Normal));
+                server.input(event, crate::input::Host { absolute_cursor: true, touch_frames: false, desktop_keys: true, scroll_direction: false }, |_| {
+                    (whole, Transform::Normal)
+                });
             }
             WinitEvent::CloseRequested => server.core.handle(clamshell_state::Event::Quit),
             WinitEvent::Redraw => self.draw(server)?,

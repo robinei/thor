@@ -950,6 +950,7 @@ once `Visible` says how many rows fit, unless the list was scrolled meanwhile
 | installed graphics unknown/known --startup or driver tile tap/long press [ReadInstalled]--> refreshed versions, through `Reading::Installed`; missing, appearing, removed or repeated readings never rewrite the saved choice or apply a running program's settings. Newest is dimmed when missing, still tappable. Its version requires the package record, library and manifest; system version prefers vulkan-freedreno over mesa | `the_vulkan_choice_is_kept_when_its_package_appears_and_vanishes`; system `package_versions_are_exact_and_presence_requires_both_manifest_and_library`; snapshots `settings-vulkan-{missing,installed}.png`; randomized events and no-alloc test |
 | Newest launch --package removed or files missing--> warn and use loader defaults; resolve on the launch thread or in the one-shot Steam hook, never the compositor. Settings, controller ignore, user Env, private compositor displays follow in that order | system `package_removal_between_launches_uses_system_without_hiding_user_overrides`, `the_launch_thread_keeps_setting_then_user_then_display_order`; binary integration `launch_env_resolves_the_driver_and_preserves_the_env_override_under_a_session_lock`. Adreno execution and the path through pressure-vessel need the device (steam-android-plan 2.6) |
 | dimming: a `through_launch` tile and the Env tile are dimmed "no effect" where the launch hands its app over (`Panel::handed_over`: Android). x86 emulation is otherwise lit everywhere: whether an entry runs x86 code isn't known (a Steam game may be native arm64, a Heroic or Lutris game runs through Wine, a runner's command may be an x86 program), and its variable does nothing where FEX doesn't run | views `face`; status `an_app_handed_over_is_known_by_its_app_id_and_edited_without_what_it_cant_get` |
+| touchpad scrolling (`Setting::Scrolling`, file key `scrolling`): Natural (0, the default) or Reversed (1), at every level; the settings in force's goes to the compositor (`Compositor::Scrolling`, see Sync's resends and Input's Scrolling) | `the_scroll_direction_follows_the_settings_in_force`; compositor `a_finger_scroll_reaches_the_window_with_its_source_and_stop_in_the_settings_direction` |
 | shared profiles are saved under `named-` file names, apart from the entries' and runners' own; a save naming one file twice fails before any saved data is replaced | system `named_entry_and_runner_profiles_survive_save_and_rename_for_every_kind`, `duplicate_profile_files_fail_before_replacing_saved_data` |
 
 Records kept by entry id are never pruned: an entry's overrides and Env text (`Settings`), its own
@@ -1132,6 +1133,11 @@ waited for to come in front, while the front intent lasts (session/intent.rs), e
 force. Tests `the_refresh_rate_follows_a_launch_at_once_then_the_settings_in_force`,
 `the_refresh_rate_goes_back_when_a_launch_fails`, `the_refresh_rate_goes_back_when_a_launch_shows_no_window`,
 `a_refresh_calibration_sets_the_screens_and_then_gives_them_back`).
+
+The scroll direction needs none either: sync sends `Compositor::Scrolling` with the settings in force's
+`Setting::Scrolling` whenever it differs from what was sent, which starts as natural, the compositor's own
+start (test `the_scroll_direction_follows_the_settings_in_force`; the randomized test checks after every
+event that the last one sent is the one in force).
 
 ### A system thread started again (apply/restart.rs)
 
@@ -1477,17 +1483,24 @@ multitouch screen and checks `touchpad` and `keyboard_points` (a tap clicks, a f
 ### Scrolling (input.rs)
 
 A scroll goes to the window under the pointer (else to ClamShell's view there, one notch a non-zero
-event), with its source and amounts as libinput gives them.
+event). On the DRM host, a two-finger scroll (libinput's finger source: ClamShell's touchpad and a
+touchpad plugged in) takes the direction of `Setting::Scrolling` in force, as the state last sent it
+(`Compositor::Scrolling`, the program in front's, overridable per runner and entry): natural (the
+default) turns the amounts round and tells the client the motion is inverted
+(`wl_pointer.axis_relative_direction`), reversed passes them as libinput gives them. A wheel, a
+continuous source and the nested host's scrolling (the desktop's own direction) are passed as they come.
 
-    finger scroll --amount on an axis--> the client gets axis_source finger, the amount, frame
+    finger scroll --amount on an axis--> the client gets axis_source finger, the amount (turned round when natural), frame
     finger or continuous scroll --zero amount on an axis (the fingers lifted)--> axis_stop on that axis, frame
     wheel --steps--> axis_source wheel, axis_value120, the amount, frame
 
 The stop is what GTK, Qt and Firefox start kinetic scrolling from. X11 has no such event, so an X11 client
 under Xwayland gets the scroll but no fling.
 
-Tests (tests/pointer_tests.rs): `a_finger_scroll_reaches_the_window_with_its_source_and_stop` (the exact
-events, and a wheel). libinput's finger source for the virtual touchpad: on the device.
+Tests (tests/pointer_tests.rs):
+`a_finger_scroll_reaches_the_window_with_its_source_and_stop_in_the_settings_direction` (the exact events,
+natural and reversed, and a wheel), `a_desktop_hosts_finger_scroll_keeps_its_direction`. libinput's finger
+source for the virtual touchpad: on the device.
 
 ### Touch contacts (touch.rs)
 

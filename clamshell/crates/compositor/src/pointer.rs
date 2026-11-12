@@ -40,6 +40,8 @@ pub(crate) struct Pointer {
     pub host_capture: CaptureMode,
     /// Whether the host has the input focus; a capture ends while it hasn't.
     pub host_focused: bool,
+    /// Which way two fingers scroll, as the state last said (`Compositor::Scrolling`).
+    pub scrolling: clamshell_state::settings::Scrolling,
 }
 
 impl Pointer {
@@ -49,6 +51,7 @@ impl Pointer {
             window: None,
             buttons: Vec::new(),
             overlay_pressed: false,
+            scrolling: clamshell_state::settings::Scrolling::Natural,
             cursor: CursorImageStatus::default_named(),
             cursor_activity: crate::cursor::Activity::default(),
             relative: false,

@@ -785,6 +785,7 @@ impl State {
             program,
             settings: applied,
             refresh: self.refresh_wanted(&applied),
+            scrolling: settings.choice(),
             // Off while the refresh rate calibration runs, so only the main screen's vblanks come.
             bottom_on: !bottom_off && !self.device_view.calibrating(),
             bottom_seen: !self.bottom.shows_windows(&self.session) && !bottom_off && !self.bottom_dark(),

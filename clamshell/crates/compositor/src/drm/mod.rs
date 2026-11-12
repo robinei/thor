@@ -614,7 +614,9 @@ fn watch_input(
                     tap(&mut device.clone());
                 }
             }
-            server.input(event, crate::input::Host { absolute_cursor: false, touch_frames: true, desktop_keys: false }, |device| areas.of(device));
+            server.input(event, crate::input::Host { absolute_cursor: false, touch_frames: true, desktop_keys: false, scroll_direction: true }, |device| {
+                areas.of(device)
+            });
             if let Some(n) = server.vt_switch.take()
                 && let Err(error) = vt.clone().change_vt(n)
             {

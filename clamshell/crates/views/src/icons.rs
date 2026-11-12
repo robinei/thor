@@ -48,6 +48,7 @@ pub(super) fn setting(s: Setting) -> Icon {
         Setting::Background => Icon::Windows,
         Setting::X86 => Icon::Emulation,
         Setting::VulkanDriver => Icon::Gpu,
+        Setting::Scrolling => Icon::Touchpad,
     }
 }
 

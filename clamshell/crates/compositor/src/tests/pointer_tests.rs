@@ -503,9 +503,11 @@ fn clipping_the_cursor_does_not_clip_relative_motion_sent_to_a_client() {
 }
 
 /// Two fingers scrolling reach the window as a finger's scroll, with continuous amounts and a stop when
-/// they lift, which is what clients start their kinetic scrolling from. A wheel's notches come with it.
+/// they lift, which is what clients start their kinetic scrolling from. Natural scrolling, the default,
+/// turns the amounts round and says so; reversed leaves them as libinput gives them. A wheel is never
+/// turned round, and its notches come with it.
 #[test]
-fn a_finger_scroll_reaches_the_window_with_its_source_and_stop() {
+fn a_finger_scroll_reaches_the_window_with_its_source_and_stop_in_the_settings_direction() {
     use crate::input::Scroll;
     use smithay::backend::input::AxisSource;
     let (mut display, mut server) = ServerBuilder::new().relative_motion().started();
@@ -516,17 +518,27 @@ fn a_finger_scroll_reaches_the_window_with_its_source_and_stop() {
         steps.step(Step::Scroll);
         pointer.roundtrips(&mut queue).unwrap();
         let expected = [
+            // Natural: the fingers' 3 and 4 down scroll up.
             "source Finger",
-            "VerticalScroll Identical",
-            "VerticalScroll 3",
+            "VerticalScroll Inverted",
+            "VerticalScroll -3",
             "frame",
             "source Finger",
-            "VerticalScroll Identical",
-            "VerticalScroll 4",
+            "VerticalScroll Inverted",
+            "VerticalScroll -4",
             "frame",
             "source Finger",
             "VerticalScroll stop",
             "frame",
+            // Reversed: as libinput gives them.
+            "source Finger",
+            "VerticalScroll Identical",
+            "VerticalScroll 2",
+            "frame",
+            "source Finger",
+            "VerticalScroll stop",
+            "frame",
+            // A wheel's notch, whatever the setting.
             "source Wheel",
             "VerticalScroll 120/120",
             "VerticalScroll Identical",
@@ -539,11 +551,40 @@ fn a_finger_scroll_reaches_the_window_with_its_source_and_stop() {
     let checked = client.serve(&mut display, &mut server, turn(&host), |_, server, step| {
         shown(server, &step);
         if step == Step::Scroll {
+            let finger = |amount| Scroll { time: InputTime::now(), source: AxisSource::Finger, amounts: [Some(amount), None], v120: [None, None] };
             for amount in [3.0, 4.0, 0.0] {
-                server.scroll(Scroll { time: InputTime::now(), source: AxisSource::Finger, amounts: [Some(amount), None], v120: [None, None] });
+                server.scroll(finger(amount), true);
             }
-            server.scroll(Scroll { time: InputTime::now(), source: AxisSource::Wheel, amounts: [Some(15.0), None], v120: [Some(120.0), None] });
+            server.pointer.scrolling = clamshell_state::settings::Scrolling::Reversed;
+            for amount in [2.0, 0.0] {
+                server.scroll(finger(amount), true);
+            }
+            server.pointer.scrolling = clamshell_state::settings::Scrolling::Natural;
+            server.scroll(Scroll { time: InputTime::now(), source: AxisSource::Wheel, amounts: [Some(15.0), None], v120: [Some(120.0), None] }, true);
         }
     });
     assert_eq!(checked, 2);
+}
+
+/// A desktop window's scrolling comes in the desktop's own direction: the setting is not applied again.
+#[test]
+fn a_desktop_hosts_finger_scroll_keeps_its_direction() {
+    use crate::input::Scroll;
+    use smithay::backend::input::AxisSource;
+    let (mut display, mut server) = ServerBuilder::new().relative_motion().started();
+    let client = spawn_client(&mut display, ClientState::default(), move |globals, mut queue, steps| {
+        let mut pointer = PointerClient::new(globals, &mut queue, &steps);
+        pointer.roundtrips(&mut queue).unwrap();
+        pointer.client.scrolls.clear();
+        steps.step(Step::Scroll);
+        pointer.roundtrips(&mut queue).unwrap();
+        assert_eq!(pointer.client.scrolls, ["source Finger", "VerticalScroll Identical", "VerticalScroll 3", "frame"]);
+    });
+    let host = std::cell::RefCell::new(Host::default());
+    client.serve(&mut display, &mut server, turn(&host), |_, server, step| {
+        shown(server, &step);
+        if step == Step::Scroll {
+            server.scroll(Scroll { time: InputTime::now(), source: AxisSource::Finger, amounts: [Some(3.0), None], v120: [None, None] }, false);
+        }
+    });
 }

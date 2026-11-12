@@ -209,6 +209,9 @@ pub enum Compositor {
     /// settings in force, and a launch's settings from the moment it starts, so the rate changes before
     /// the game's window shows.
     Refresh(u16),
+    /// Which way two fingers scroll on a touchpad: the program in force's
+    /// ([`crate::settings::Setting::Scrolling`]). The compositor starts with it natural.
+    Scrolling(crate::settings::Scrolling),
     /// Save both screens to a file. The result comes back as [`crate::Event::Screenshot`].
     Screenshot,
     /// Export the in-process compositor's bounded window-event ring.

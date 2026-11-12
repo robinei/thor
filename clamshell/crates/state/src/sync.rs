@@ -17,7 +17,7 @@ use crate::library_view::files::{Browse, BrowseCommand};
 use crate::library_view::{LibraryView, ShownList};
 use crate::lights::Lit;
 use crate::out::Out;
-use crate::settings::Values;
+use crate::settings::{Scrolling, Values};
 use crate::{Levels, PadRoute, Running, Thread};
 
 /// What the outside should have as things are now. It is built after every event, so it holds
@@ -46,6 +46,8 @@ pub(crate) struct Wanted<'a> {
     /// settings applied: their Refresh, or under a frame rate cap one it divides (see
     /// [`crate::presentation::modes::DisplayModes::refresh_for`]).
     pub(crate) refresh: u16,
+    /// Which way two fingers scroll: the program in force's.
+    pub(crate) scrolling: Scrolling,
     /// The bottom screen is on (see [`crate::State::bottom_off`]).
     pub(crate) bottom_on: bool,
     /// ClamShell's view is on the bottom screen, and that screen is on and not dark.
@@ -96,6 +98,8 @@ pub(crate) struct Sent {
     outputs: Option<(bool, bool)>,
     /// The main screen's refresh rate.
     refresh: u16,
+    /// Which way two fingers scroll, as the compositor has it: it starts natural.
+    scrolling: Scrolling,
     /// Each watch as its threads have it (by [`Watch::ALL`]'s order): on or off as last sent, or as they
     /// start once started again.
     watches: [bool; Watch::ALL.len()],
@@ -129,6 +133,7 @@ impl Default for Sent {
             applied: None,
             outputs: Some((true, true)),
             refresh: 0,
+            scrolling: Scrolling::Natural,
             watches: Watch::ALL.map(Watch::on_at_start),
             keymaps: [None; Player::MOST],
             #[cfg(debug_assertions)]
@@ -223,6 +228,7 @@ impl Sent {
         self.idle(w, out);
         self.settings(w, out);
         self.refresh(w, out);
+        self.scrolling(w, out);
         self.watches(w, out);
         self.keymaps(w, out);
         self.pad_route(w, out);
@@ -317,6 +323,14 @@ impl Sent {
         }
         self.applied = Some((w.program.cloned(), w.settings));
         out.effects.push(Effect::Apply { entry: w.program.cloned(), settings: w.settings });
+    }
+
+    /// Which way two fingers scroll (see [`Wanted::scrolling`]).
+    fn scrolling(&mut self, w: &Wanted, out: &mut Out) {
+        if w.scrolling != self.scrolling {
+            self.scrolling = w.scrolling;
+            out.effects.push(Effect::Compositor(Compositor::Scrolling(w.scrolling)));
+        }
     }
 
     /// The main screen's refresh rate (see [`Wanted::refresh`]).

@@ -99,6 +99,8 @@ pub enum Setting {
     X86,
     /// The Vulkan implementation selected at the next launch.
     VulkanDriver,
+    /// Which way two fingers scroll on a touchpad (see [`Scrolling`]): the program in force's.
+    Scrolling,
 }
 
 /// A setting whose values are named choices. It is an enum, and each variant is stored as its value (see
@@ -379,7 +381,18 @@ impl VulkanDriver {
     }
 }
 
-pub const COUNT: usize = 34;
+choices!(
+    /// [`Setting::Scrolling`]: which way two fingers scroll on ClamShell's touchpad and on a touchpad
+    /// plugged in. A mouse's wheel is left as it is.
+    Scrolling for Scrolling, default Natural {
+        /// The content follows the fingers, as on a phone.
+        Natural = 0, "Natural scroll", Stock;
+        /// The content moves against the fingers, as a mouse's wheel turned the same way.
+        Reversed = 1, "Reversed scroll", Changes;
+    }
+);
+
+pub const COUNT: usize = 35;
 
 /// What a value does, for the tile's colour. It is the stock value and does nothing, or it saves power
 /// or eases the load, costs power, or changes how the game looks or plays.
@@ -428,6 +441,7 @@ names!(Setting {
     Background: "background";
     X86: "x86";
     VulkanDriver: "vkdriver";
+    Scrolling: "scrolling";
 });
 
 const _: () = assert!(Setting::ALL.len() == COUNT, "every setting in the list");
@@ -485,6 +499,7 @@ impl Setting {
             Setting::Background => Some(&InBackground::TABLE),
             Setting::X86 => Some(&X86::TABLE),
             Setting::VulkanDriver => Some(&VulkanDriver::TABLE),
+            Setting::Scrolling => Some(&Scrolling::TABLE),
             Setting::FpsCap | Setting::Refresh | Setting::Curve | Setting::Lights | Setting::HdrPeak | Setting::CpuMax | Setting::GpuMax | Setting::Sharpen => {
                 None
             }
@@ -584,6 +599,7 @@ impl Setting {
             Setting::Background => "In the background",
             Setting::X86 => "x86 emulation",
             Setting::VulkanDriver => "Vulkan driver",
+            Setting::Scrolling => "Touchpad scrolling",
         }
     }
 

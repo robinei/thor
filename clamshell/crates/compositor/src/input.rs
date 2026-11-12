@@ -10,8 +10,8 @@ use clamshell_state::{Event as StateEvent, HardwareKey, WindowEvent};
 use clamshell_ui::{End, Screen, Source};
 use smithay::{
     backend::input::{
-        AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, PointerAxisEvent,
-        PointerButtonEvent, PointerMotionEvent, TouchEvent,
+        AbsolutePositionEvent, Axis, AxisRelativeDirection, AxisSource, ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent,
+        PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, TouchEvent,
     },
     input::{
         keyboard::FilterResult,
@@ -33,6 +33,9 @@ pub(crate) struct Host {
     /// A desktop's keyboard standing in for the device's buttons: F12 as Home, F11 and F10 a window down
     /// and up.
     pub desktop_keys: bool,
+    /// Whether two-finger scrolling takes the direction of the program in force's setting (libinput's
+    /// touchpads). A desktop window's scrolling comes in the desktop's own direction.
+    pub scroll_direction: bool,
 }
 
 /// One scroll from a host, as [`Server::scroll`] takes it: its source, and on each axis it has
@@ -125,7 +128,7 @@ impl Server {
                     amounts: AXES.map(|axis| event.amount(axis)),
                     v120: AXES.map(|axis| event.amount_v120(axis)),
                 };
-                self.scroll(scroll);
+                self.scroll(scroll, host.scroll_direction);
             }
             // Positions are within the device's area of the scene. Winit sends no frame events, so each
             // of its touch events ends a frame.
@@ -262,14 +265,18 @@ impl Server {
     }
 
     /// A wheel or scroll: to the window under the pointer, both axes, else to ClamShell's view there.
-    /// A finger's or a continuous scroll's zero amount ends it on that axis: the client is told the
+    /// Two fingers scroll the way the program in force's setting says, where `direction` (see
+    /// [`Host::scroll_direction`]); natural turns the amounts round, as a phone does, and tells clients
+    /// so. A finger's or a continuous scroll's zero amount ends it on that axis: the client is told the
     /// scroll stopped, which is where GTK, Qt and Firefox start their own kinetic scrolling. (X11 has no
     /// such event, so an X11 client gets no fling.)
-    pub(crate) fn scroll(&mut self, scroll: Scroll) {
+    pub(crate) fn scroll(&mut self, scroll: Scroll, direction: bool) {
+        let natural = direction && scroll.source == AxisSource::Finger && self.pointer.scrolling == clamshell_state::settings::Scrolling::Natural;
+        let sign = if natural { -1.0 } else { 1.0 };
         let ends = matches!(scroll.source, AxisSource::Finger | AxisSource::Continuous);
         let amount = |i: usize| {
             let [amount, v120] = [scroll.amounts, scroll.v120].map(|a| a.get(i).copied().flatten());
-            amount.or(v120.map(|v| v / 8.0))
+            amount.or(v120.map(|v| v / 8.0)).map(|a| a * sign)
         };
         if self.hit(self.pointer.location).is_some() {
             if let Some(pointer) = self.seat.get_pointer() {
@@ -281,8 +288,11 @@ impl Server {
                         Some(a) => frame = frame.value(axis, a),
                         None => continue,
                     }
+                    if natural {
+                        frame = frame.relative_direction(axis, AxisRelativeDirection::Inverted);
+                    }
                     if let Some(Some(v120)) = scroll.v120.get(i) {
-                        frame = frame.v120(axis, *v120 as i32);
+                        frame = frame.v120(axis, (*v120 * sign) as i32);
                     }
                 }
                 pointer.axis(self, frame);

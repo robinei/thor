@@ -203,6 +203,8 @@ struct Sent {
     outputs: (bool, bool),
     /// The last Refresh.
     refresh: u16,
+    /// The last Scrolling (natural, as the compositor starts, until one is sent).
+    scrolling: crate::settings::Scrolling,
     /// The tabs' watches on, as sent (all but Status and Account).
     watched: Vec<Watch>,
     /// The last Brightness's level.
@@ -1080,6 +1082,7 @@ fn check(s: &mut State, sent: &mut Sent, w: &World, effects: &[Effect], before: 
             Effect::Watch(Watch::Account, on) => sent.account = *on,
             Effect::Compositor(Compositor::Outputs { top, bottom }) => sent.outputs = (*top, *bottom),
             Effect::Compositor(Compositor::Refresh(hz)) => sent.refresh = *hz,
+            Effect::Compositor(Compositor::Scrolling(d)) => sent.scrolling = *d,
             Effect::Brightness { level, bottom, .. } => sent.brightness = Some((*level, *bottom)),
             Effect::SizeTouchpad(layout) => sent.touchpad = *layout,
             Effect::Players(players) => sent.players.clone_from(players),
@@ -1182,6 +1185,8 @@ fn check(s: &mut State, sent: &mut Sent, w: &World, effects: &[Effect], before: 
         None => (s.session().program().cloned(), s.in_force()),
     };
     ensure!(sent.apply.as_ref() == Some(&apply), "2: applied {:?}, wanted {:?}", sent.apply, apply);
+    let scrolling: crate::settings::Scrolling = s.in_force().choice();
+    ensure!(sent.scrolling == scrolling, "2: scrolling sent {:?}, in force {scrolling:?}", sent.scrolling);
     let touchpad = s.presentation().touchpad();
     ensure!(sent.touchpad == touchpad, "2: touchpad sent {:?}, the second screen's {touchpad:?}", sent.touchpad);
 

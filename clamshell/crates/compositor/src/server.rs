@@ -257,6 +257,7 @@ impl Server {
                     self.screens.on = [top, top && bottom];
                 }
                 Compositor::Refresh(hz) => self.screens.refresh_wanted = hz,
+                Compositor::Scrolling(scrolling) => self.pointer.scrolling = scrolling,
                 Compositor::Key(stroke) => self.stroke(&stroke, Instant::now()),
                 Compositor::KeyUp(key) => self.key_up(key, Instant::now()),
             }

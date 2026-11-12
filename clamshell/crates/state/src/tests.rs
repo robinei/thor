@@ -492,6 +492,27 @@ fn the_refresh_rate_follows_a_launch_at_once_then_the_settings_in_force() {
     assert_eq!(refresh(&crate::testkit::end(&mut s, "zelda-lttp")), [0], "ended: the global rate, as is");
 }
 
+/// Which way two fingers scroll follows the settings in force: the compositor starts natural, so
+/// nothing is sent at start; a game that scrolls reversed has it from when it is in force, and the global
+/// one comes back when it ends. A change to the global setting is sent at once, and only a change.
+#[test]
+fn the_scroll_direction_follows_the_settings_in_force() {
+    use crate::settings::{Choice, Scrolling};
+    let scrolling =
+        |fx: &[Effect]| fx.iter().filter_map(|e| if let Effect::Compositor(Compositor::Scrolling(d)) = e { Some(*d) } else { None }).collect::<Vec<_>>();
+    let mut settings = crate::settings::Settings::default();
+    settings.set(Some(&"zelda-lttp".into()), Setting::Scrolling, Some(Scrolling::Reversed.value()));
+    let mut s = State::new(Init { settings, ..init() });
+    assert!(scrolling(&s.applied(Event::Start)).is_empty(), "natural at start, as the compositor starts");
+    tap(&mut s, entry("zelda-lttp"));
+    tap(&mut s, entry("zelda-lttp"));
+    assert_eq!(scrolling(&crate::testkit::start(&mut s, "zelda-lttp")), [Scrolling::Reversed], "the game's, in force");
+    assert_eq!(scrolling(&crate::testkit::end(&mut s, "zelda-lttp")), [Scrolling::Natural], "ended: the global one");
+    s.settings_mut().global.set(Setting::Scrolling, Scrolling::Reversed.value());
+    assert_eq!(scrolling(&s.applied(Event::tick(1000))), [Scrolling::Reversed], "the global one changed");
+    assert!(scrolling(&s.applied(Event::tick(2000))).is_empty(), "sent only when it changes");
+}
+
 /// The hardware gets settings only from sync: a launch in front has its settings applied with it, as
 /// the entry whose window is waited for, while one in the background (autostart, a launcher started for
 /// its game) leaves the settings in force as they are. The launch effect carries settings for the

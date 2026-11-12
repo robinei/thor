@@ -163,8 +163,8 @@ Tile(BottomScreen): ^Tile(AntiAliasing) vTile(GpuMax) <Tile(PadMouse) >Tile(Back
 Tile(Background): ^Tile(Sharpen) vTile(Rumble) <Tile(BottomScreen) >Tab(Windows)
 Env: ^Tile(Keymap) vTile(X86) <Scope(Global) >Tile(Fan)
 Tile(Fan): ^Tile(Lights) vTile(VulkanDriver) <Env >Tile(CpuMax)
-Tile(CpuMax): ^Tile(PadMouse) vReset <Tile(Fan) >Tile(GpuMax)
-Tile(GpuMax): ^Tile(BottomScreen) vTile(BigCores) <Tile(CpuMax) >Tile(Rumble)
+Tile(CpuMax): ^Tile(PadMouse) vTile(Scrolling) <Tile(Fan) >Tile(GpuMax)
+Tile(GpuMax): ^Tile(BottomScreen) vReset <Tile(CpuMax) >Tile(Rumble)
 Tile(Rumble): ^Tile(Background) vTile(BigCores) <Tile(GpuMax) >Tab(Windows)
 == settings-global.png (bottom; the pad on both screens)
 start "ff6"; back -
@@ -174,7 +174,7 @@ Tab(Dock), Tab(Settings): vScope(Global)
 Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vScope(Runner)
 Tab(Wifi), Tab(Power): vTile(Hud)
 -- screen as in settings-running.png except
-Tile(CpuMax): vTile(BigCores)
+Tile(GpuMax): vTile(BigCores)
 == settings.png (bottom; the pad on both screens)
 start Tile(Resolution); back -
 -- bar as in bottom.png except
