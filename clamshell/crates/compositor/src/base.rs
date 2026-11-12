@@ -97,6 +97,7 @@ impl Base {
                 .chain(server.pointer.cursor_activity.deadline(now))
                 .chain(server.held_keys.iter().flatten().filter_map(crate::keyboard::HeldKey::release_at).min())
                 .chain(server.pacing.frames_due)
+                .chain(server.pacing.frames_kept_until)
                 .chain(x11.deadline())
                 .chain(host_deadline)
                 .chain(notifier.deadline())

@@ -1743,12 +1743,16 @@ None of it schedules a wake.
 | waiting for the host | more damage or exposure | waiting | the damage kept, no EGL submission | `tests/nested-compositor.py` (a hidden workspace: submissions stop, clipboard round trips still answered) |
 | waiting for the host | its frame callback | idle | the damage drawn at the next refresh allowed; the host's event queue wakes the loop through its waker; an obscured host may withhold callbacks for good without stopping clients, timers or the watchdog | same (exposure resumes drawing); KWin by hand past its 30 s watchdog |
 
-The frame rate: at each turn of the server, for the mapped window in front on the top screen, the frames
-shown in the last second and their mean spacing (with two or more) go to the state as `Reading::Frames`
-when they change, every 500 ms while frames come, and as none once none came for a second, so the FPS tile
-shows no game rather than 0 (`the_rate_is_the_last_seconds_frames_and_their_spacing`,
-`the_ring_keeps_the_newest_frames`, `the_top_windows_new_buffers_shown_are_its_frame_rate`,
-`the_frame_rate_is_kept_apart_from_the_metrics`). `tests/picture-scaling.py`, where Wine is installed,
+The frame rate: at each turn of the server, for the mapped window in front on the top screen, the rate
+from the mean spacing of the frames shown in the last second (two or more), and that spacing, go to the
+state as `Reading::Frames` when they change, every 500 ms while frames come, and as none once none came
+for a second, so the FPS tile shows no game rather than 0 (`the_rate_is_the_last_seconds_frames_and_their_spacing`,
+`only_new_buffers_count_once_shown`, `the_ring_keeps_the_newest_frames`,
+`the_top_windows_new_buffers_shown_are_its_frame_rate`, `the_frame_rate_is_kept_apart_from_the_metrics`).
+From the spacing, the rate is right from a window's second frame, as when the screens come back on. While
+the top screen is off nothing is sent, so the last rate stays shown; for a second after it is on again
+(`Outputs{top: true}`), a rate is sent once there is one but none is not
+(`the_frame_rate_stays_while_the_top_screen_is_off_and_just_after`; the screens' wake itself on the device). `tests/picture-scaling.py`, where Wine is installed,
 changes a Wine-on-Wayland Vulkan game's mode through the FIFO path and checks that its window survives.
 
 ### External display (drm/external.rs)

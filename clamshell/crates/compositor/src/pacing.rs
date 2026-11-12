@@ -25,6 +25,9 @@ pub(crate) struct Pacing {
     /// last sent.
     pub frames_due: Option<Instant>,
     frames_sent: (Option<f32>, Option<f32>),
+    /// Until when no frame rate is sent as none, after the top screen came back on (see
+    /// [`frames_to_send`]).
+    pub frames_kept_until: Option<Instant>,
     /// The clients whose blockers a frame's callbacks or a commit timing's release cleared, told once each;
     /// kept, so that pacing a frame allocates nothing.
     cleared: Vec<smithay::reexports::wayland_server::Client>,
@@ -289,9 +292,10 @@ impl Server {
     }
 
     /// Sends the frame rate of the window on the top screen every [`crate::frames::REPORT`], while it
-    /// draws: none for a window that drew nothing in the last second, so that the FPS tile measures no
-    /// game rather than 0.
+    /// draws, as [`frames_to_send`] says.
     pub(crate) fn report_frames(&mut self, now: Instant) {
+        // Cleared once past, so that the loop doesn't wake for it again.
+        self.pacing.frames_kept_until = self.pacing.frames_kept_until.filter(|until| now < *until);
         if self.pacing.frames_due.is_some_and(|due| due > now) {
             return;
         }
@@ -299,10 +303,41 @@ impl Server {
         let top = self.core.state().session().top_window().map(|w| w.id);
         let rate = self.windows.iter().find(|w| w.mapped && Some(w.id) == top).map(|w| w.frames.rate(at));
         let reading = rate.filter(|(fps, _)| *fps > 0.0).map_or((None, None), |(fps, ms)| (Some(fps), ms));
-        if reading != self.pacing.frames_sent {
+        let [top_on, _] = self.screens.on;
+        if let Some(reading) = frames_to_send(reading, self.pacing.frames_sent, top_on, self.pacing.frames_kept_until.is_some()) {
             self.pacing.frames_sent = reading;
             self.core.handle(clamshell_state::Event::Reading(clamshell_state::Reading::Frames { fps: reading.0, frame_ms: reading.1 }));
         }
         self.pacing.frames_due = reading.0.is_some().then(|| now + crate::frames::REPORT);
+    }
+}
+
+/// The frame rate to send, if any: `reading` when it differs from what was `sent`. None is sent for a
+/// window that drew nothing in the last second, so that the FPS tile measures no game rather than 0.
+/// While the top screen is off (`top_on`) nothing is shown, so nothing is sent and the last rate stays
+/// shown; for a second after it comes back on (`kept`), while the window's frames start to show again, a
+/// rate is sent as soon as there is one, but none is not.
+fn frames_to_send(reading: FrameRate, sent: FrameRate, top_on: bool, kept: bool) -> Option<FrameRate> {
+    (top_on && reading != sent && !(kept && reading.0.is_none())).then_some(reading)
+}
+
+/// Frames a second and milliseconds a frame, as `Reading::Frames` has them.
+type FrameRate = (Option<f32>, Option<f32>);
+
+#[cfg(test)]
+mod frame_tests {
+    use super::*;
+
+    /// The screens off, the last rate stays; back on, a rate comes as soon as there is one, but none
+    /// only after the second that frames need to show again.
+    #[test]
+    fn the_frame_rate_stays_while_the_top_screen_is_off_and_just_after() {
+        let (rate, none) = ((Some(60.0), Some(16.7)), (None, None));
+        assert_eq!(frames_to_send(rate, none, true, false), Some(rate));
+        assert_eq!(frames_to_send(rate, rate, true, false), None, "unchanged");
+        assert_eq!(frames_to_send(none, rate, false, false), None, "off: kept");
+        assert_eq!(frames_to_send(none, rate, true, true), None, "just on: none kept back");
+        assert_eq!(frames_to_send((Some(59.0), Some(16.9)), rate, true, true), Some((Some(59.0), Some(16.9))), "just on: a rate goes");
+        assert_eq!(frames_to_send(none, rate, true, false), Some(none), "a second on without frames: no game");
     }
 }

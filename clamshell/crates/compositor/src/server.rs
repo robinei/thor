@@ -243,7 +243,13 @@ impl Server {
                     }
                 }
                 // The second screen is on only while the screens are.
-                Compositor::Outputs { top, bottom } => self.screens.on = [top, top && bottom],
+                Compositor::Outputs { top, bottom } => {
+                    let [was_on, _] = self.screens.on;
+                    if top && !was_on {
+                        self.pacing.frames_kept_until = Some(Instant::now() + crate::frames::SPAN);
+                    }
+                    self.screens.on = [top, top && bottom];
+                }
                 Compositor::Refresh(hz) => self.screens.refresh_wanted = hz,
                 Compositor::Key(stroke) => self.stroke(&stroke, Instant::now()),
                 Compositor::KeyUp(key) => self.key_up(key, Instant::now()),

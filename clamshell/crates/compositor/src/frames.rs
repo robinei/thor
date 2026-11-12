@@ -9,7 +9,7 @@
 use std::time::{Duration, Instant};
 
 /// Frames shown longer ago than this don't count toward the frame rate.
-const SPAN: Duration = Duration::from_secs(1);
+pub(crate) const SPAN: Duration = Duration::from_secs(1);
 /// Frames kept: a second's at 240 Hz.
 const RING: usize = 256;
 /// How often the frame rate is sent to the state, as MangoHud logs it.
@@ -72,8 +72,10 @@ impl Frames {
         Ok(())
     }
 
-    /// The frames shown in the last [`SPAN`] before `now` per second, and the mean time between them in
-    /// milliseconds when there are two or more.
+    /// The frame rate over the frames shown in the last [`SPAN`] before `now`, from their mean spacing,
+    /// and that spacing in milliseconds; both need two frames, and with fewer the rate is 0. Taken from the
+    /// spacing rather than counted over the whole span, it is right from a window's second frame, as
+    /// when the screens come back on, rather than climbing for a second.
     pub fn rate(&self, now: Duration) -> (f32, Option<f32>) {
         let since = now.saturating_sub(SPAN);
         let recent = (1..=self.len).map(|back| self.shown.get((self.next + RING - back) % RING).copied().unwrap_or_default()).take_while(|at| *at > since);
@@ -83,8 +85,11 @@ impl Frames {
             newest.get_or_insert(at);
             oldest = at;
         }
-        let frame_ms = newest.filter(|_| count > 1).map(|newest: Duration| newest.saturating_sub(oldest).as_secs_f32() * 1000.0 / (count - 1) as f32);
-        (count as f32 / SPAN.as_secs_f32(), frame_ms)
+        let frame_ms = newest
+            .filter(|_| count > 1)
+            .map(|newest: Duration| newest.saturating_sub(oldest).as_secs_f32() * 1000.0 / (count - 1) as f32)
+            .filter(|ms| *ms > 0.0);
+        (frame_ms.map_or(0.0, |ms| 1000.0 / ms), frame_ms)
     }
 }
 
@@ -105,7 +110,10 @@ mod tests {
         f.committed();
         f.shown(ms(30));
         f.shown(ms(40));
-        assert_eq!(f.rate(ms(50)), (1.0, None), "two commits before a flip are one frame shown");
+        assert_eq!(f.rate(ms(50)), (0.0, None), "two commits before a flip are one frame shown, too few for a rate");
+        f.committed();
+        f.shown(ms(50));
+        assert_eq!(f.rate(ms(60)), (50.0, Some(20.0)), "a second frame 20 ms later");
     }
 
     #[test]
@@ -150,7 +158,7 @@ mod tests {
             f.shown(ms(i * 2));
         }
         let (fps, frame_ms) = f.rate(ms(999 * 2));
-        assert_eq!(fps, RING as f32, "at 500 Hz the ring holds half a second");
+        assert_eq!(fps, 500.0, "at 500 Hz the ring holds half a second, and the spacing still gives the rate");
         assert!(frame_ms.is_some_and(|ms| (ms - 2.0).abs() < 0.01), "{frame_ms:?}");
     }
 }

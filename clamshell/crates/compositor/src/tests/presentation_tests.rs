@@ -341,7 +341,7 @@ fn the_top_windows_new_buffers_shown_are_its_frame_rate() {
         }
     });
     let (fps, frame_ms) = measured.unwrap();
-    assert_eq!(fps, Some(10.0), "ten frames in the last second");
+    assert_eq!(fps, Some(50.0), "ten frames 20 ms apart");
     assert!(frame_ms.is_some_and(|ms| (ms - 20.0).abs() < 0.01), "{frame_ms:?}");
 }
 
@@ -408,5 +408,5 @@ fn picture_frames(root_visible: bool, scanout: bool) {
             measured = server.core.state().sys().metrics().fps;
         }
     });
-    assert_eq!(measured, Some(STEPS as f32), "one frame per new picture, with or without the root");
+    assert_eq!(measured, Some(50.0), "one frame per new picture, 20 ms apart, with or without the root");
 }
