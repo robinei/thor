@@ -11,9 +11,10 @@ use crate::os::evdev::{Press, Raw, hat_keys};
 
 /// Stick deflection below this fraction of full is ignored, since sticks don't rest exactly at zero.
 const DEADZONE: f32 = 0.15;
-/// Pointer speed at full deflection, in pixels per second. The curve is quadratic below that, so small
+/// Pointer speed at full deflection, in pixels per second (1800 felt too fast on the device). The curve
+/// is quadratic below that, so small
 /// deflections give fine control.
-const MAX_SPEED: f32 = 1800.0;
+const MAX_SPEED: f32 = 1100.0;
 /// Scroll speed at full deflection, in wheel notches per second.
 const MAX_SCROLL: f32 = 18.0;
 /// A trigger pressed past this fraction of full is a held button.
