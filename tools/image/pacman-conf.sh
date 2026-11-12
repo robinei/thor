@@ -1,7 +1,8 @@
 #!/bin/bash
 # A pacman config and keyring for installing another distribution's packages from this PC: Arch Linux
 # ARM's for aarch64 (the Thor's image, the cross-compile sysroot), or Arch's for x86_64 (the test
-# machine's image), the local [thor] repository first when given (taken signed or not: it is this
+# machine's image; with ARCHIVE, a day of Arch's archive, multilib too: the x86 guest's sysroot), the
+# local [thor] repository first when given (taken signed or not: it is this
 # PC's own build). The keyring: the distribution's keys (Arch Linux ARM's public ones kept in this
 # repository, tools/image/keyrings, from its root filesystem tarball; Arch's from this PC) and the Thor's
 # packages' key, trusted. Run by thor-image.sh (as root) and sysroot.sh (under fakeroot). DIR's path must
@@ -10,6 +11,7 @@
 #   pacman-conf.sh ARCH DIR CACHE [REPO]
 #
 # DIR: where pacman.conf and gnupg/ go. CACHE: the package cache. REPO: the [thor] repository's folder.
+# ARCHIVE (environment, x86_64 only): YYYY/MM/DD, the day of archive.archlinux.org's repositories.
 set -euo pipefail
 ARCH=$1 DIR=$2 CACHE=$3 REPO=${4:-}
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -22,6 +24,10 @@ case $ARCH in
     x86_64)
         KEYRING=archlinux REPOS=(core extra) KEYRINGS=/usr/share/pacman/keyrings
         MIRRORS="Include = /etc/pacman.d/mirrorlist"
+        if [ -n "${ARCHIVE:-}" ]; then
+            REPOS=(core extra multilib)
+            MIRRORS="Server = https://archive.archlinux.org/repos/$ARCHIVE/\$repo/os/\$arch"
+        fi
         ;;
     *) echo "pacman-conf.sh aarch64|x86_64 DIR CACHE [REPO]"; exit 2 ;;
 esac

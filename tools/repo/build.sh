@@ -4,7 +4,8 @@
 # (makepkg writes pkgver back), out of a clone of this checkout's last commit (THOR_REPO): uncommitted
 # changes aren't built. ClamShell is cross-compiled
 # (aarch64-unknown-linux-gnu: rustup's target, clang and lld, against tools/repo/sysroot.sh's sysroot);
-# Turnip is Mesa's Adreno-only Vulkan driver, built without LLVM for the MSM kernel driver.
+# Turnip is Mesa's Adreno-only Vulkan driver, built without LLVM for the MSM kernel driver (its PKGBUILD
+# builds the same Mesa for x86_64 and i686 against tools/repo/sysroot-guest.sh's x86 sysroot).
 # linux-thor builds Armada's kernel, thor-sensors hexagonrpc (cross-compiled too; their source packages
 # also: the GPL's corresponding source, published beside them); dethrace is cross-compiled with CMake
 # (its source package too); thor-firmware unpacks ROCKNIX's release
@@ -29,6 +30,13 @@ if [ "$ARCH" = aarch64 ]; then
     [ ${#PACKAGES[@]} -gt 0 ] || PACKAGES=(thor-keyring thor-ucm linux-thor thor-sensors turnip-devel clamshell thor-system thor-session thor thor-firmware dethrace)
     # Regenerate a sysroot that predates dethrace's SDL 2.
     [ -e "$SYSROOT/usr/lib/pkgconfig/sdl2.pc" ] || "$HERE/sysroot.sh"
+    # The x86 guest's, for turnip-devel's fex-guest: again when its day of Arch's archive changes.
+    GUEST_SYSROOT=$CACHE/sysroot-guest
+    if [[ " ${PACKAGES[*]} " = *" turnip-devel "* ]] \
+        && [ "$(cat "$GUEST_SYSROOT/.archive" 2> /dev/null)" != "$(sed -n 's/^export ARCHIVE=//p' "$HERE/sysroot-guest.sh")" ]; then
+        "$HERE/sysroot-guest.sh"
+    fi
+    export THOR_GUEST_SYSROOT=$GUEST_SYSROOT
 else
     export THOR_REPO_DIR=$CACHE/repo-$ARCH
     [ ${#PACKAGES[@]} -gt 0 ] || PACKAGES=(thor-keyring clamshell thor-system thor-session)
