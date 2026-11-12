@@ -1,0 +1,47 @@
+From: thor <thor@localhost>
+Subject: [PATCH] arm64: dts: qcom: thor: ramoops
+
+A ramoops region, so that the kernel's log survives a reset: the console
+(console-ramoops-0) and oops or panic dumps (dmesg-ramoops-N) in
+/sys/fs/pstore on the next boot.
+
+Ours: hibernating resets the Thor (2026-11-12) with nothing in the
+journal after "hibernation entry", since userspace is frozen by then.
+With CONFIG_PSTORE_RAM and CONFIG_PSTORE_CONSOLE (config.thor) the log up
+to the reset is kept, if the RAM keeps its contents over that reset
+(tried on the device first). The region is 4 MiB at the top of the
+first bank above 4 GiB (0x880000000..0x8b83fffff is System RAM in the
+Thor's EFI memory map; the boot loader's own allocations are below
+4 GiB); no-map, so it is outside the linear map and never in a
+hibernation image. The EFI stub doesn't know of it and may, rarely,
+load the next kernel over it; the records' ECC then drops them. Only
+messages at the console's log level reach it: for a test, raise it
+(dmesg -n 8, or loglevel=8) and keep the console up over suspend
+(no_console_suspend, or printk.console_suspend=N in sysfs).
+---
+diff --git a/arch/arm64/boot/dts/qcom/qcs8550-ayn-thor.dts b/arch/arm64/boot/dts/qcom/qcs8550-ayn-thor.dts
+--- a/arch/arm64/boot/dts/qcom/qcs8550-ayn-thor.dts
++++ b/arch/arm64/boot/dts/qcom/qcs8550-ayn-thor.dts
+@@ -527,3 +527,22 @@
+ 		};
+ 	};
+ };
++
++/*
++ * ramoops: the kernel's log kept in RAM over a reset, read on the next
++ * boot in /sys/fs/pstore (console-ramoops-0; dmesg-ramoops-N for an oops
++ * or panic). 4 MiB at the top of the first bank above 4 GiB, System RAM
++ * in the EFI memory map; no-map, so never in a hibernation image.
++ */
++/ {
++	reserved-memory {
++		ramoops@8b8000000 {
++			compatible = "ramoops";
++			reg = <0x8 0xb8000000 0x0 0x400000>;
++			no-map;
++			console-size = <0x200000>;
++			record-size = <0x40000>;
++			ecc-size = <16>;
++		};
++	};
++};

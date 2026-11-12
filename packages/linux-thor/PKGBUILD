@@ -26,7 +26,7 @@ _armada=664da8c6d73c05b3dc55d7c7286dee33f61124a5
 # (Armada's commit's time: the version after the kernel's, so that their newer commit is a newer package.)
 _armada_time=202610291947
 pkgver=$_kver.$_armada_time
-pkgrel=3
+pkgrel=4
 pkgdesc="Armada's Linux kernel for the AYN Thor (SM8550), with its modules and device trees"
 arch=(aarch64)
 url=https://github.com/armada-os/armada
@@ -51,7 +51,8 @@ source=("https://cdn.kernel.org/pub/linux/kernel/v${_kver%%.*}.x/linux-$_kver.ta
         # (0611, at 55c2d28f76, tried on a Retroid Pocket 6, not yet on a Thor).
         # thor-*: the body's motor as an LRA (PB-OS's device tree lines, tried on a Thor), the gamepad
         # MCU's joystick frame settable, the sensor hub's process types and PDR (PB-OS's), FastRPC's legacy
-        # mappings refused without a session. (The top panel's frame length calibrated per unit,
+        # mappings refused without a session, a ramoops region so the kernel's log survives a reset
+        # (thor-0006, applied last: the crash while hibernating). (The top panel's frame length calibrated per unit,
         # ROCKNIX's, is Armada's 0518 since their 664da8c; it was our thor-0005.) rocknix-*: ROCKNIX's
         # (ROCKNIX/distribution, packages/linux/patches/7.2): the panels held in reset while the display
         # clocks are handed over at boot, so the bootloader's splash doesn't glitch (0017, at 86d6ef9c76,
@@ -126,11 +127,12 @@ source=("https://cdn.kernel.org/pub/linux/kernel/v${_kver%%.*}.x/linux-$_kver.ta
         armada-0570-soundwire-qcom-skip-the-clock-stop-handshake-for-the-pmic-haptics-port.patch
         stable-0012-arm64-hibernate-clone-only-the-linear-map-that-exists-at-runtime.patch
         stable-0013-arm64-hibernate-pass-hvc_set_vectors-args-to-the-resume-hvc.patch
-        stable-0014-asoc-codecs-lpass-wsa-macro-rewrite-the-interpolator-volume-after-enabling-clocks.patch)
+        stable-0014-asoc-codecs-lpass-wsa-macro-rewrite-the-interpolator-volume-after-enabling-clocks.patch
+        thor-0006-dts-thor-ramoops.patch)
 sha256sums=(039aef84f2b0994aeda3f4fcfc3d02ec9d7a9bbb9020ea264c43f446c860f606
             SKIP
             cdbe93282683496da781d8ffc750614b8e02d4edf9c883497488469f9f61a185
-            60c2ae0b6ae367bfffc5926c63897da1657b55197ec1953ae03dfb5a1c1d2769
+            21848ad02985a2646c719d2246d2afcc30f5858102a0e68ad4037f0fd97c5604
             2c5748b2e5eacd95d8bea920173137e94e185c0243e222e29792050407355679
             e04f90d36e37fda0cfd779f3bb9fba63d74fa44262a9031c7d9ebe82d9bd622b
             75aa231d72abb210e7fd69466d2c63d1d4846b299c059f121f7df0972e62a6c4
@@ -173,7 +175,8 @@ sha256sums=(039aef84f2b0994aeda3f4fcfc3d02ec9d7a9bbb9020ea264c43f446c860f606
             d7225f5300fa81e4a25138f4582e5e01f5259cdfefe53b91be0b4261fa2e9755
             f3e9a8fc16d8dca2c65a6010bf7b3cd4d17d96c92408ddcd314a46b071f4460b
             55b9cad2e841bfc887876fe5dd09390d8d7ead05283e9fba92fd33297417ff26
-            2b09ab90e5aad8b47cfb5d6a6288997225e15ffa73a6206217474a030abbb392)
+            2b09ab90e5aad8b47cfb5d6a6288997225e15ffa73a6206217474a030abbb392
+            ddd1704753c69da74c38c9016c962f016b67234144c1986be2f3ff1da9d61fec)
 # Linus Torvalds', Greg Kroah-Hartman's (keys/pgp, as Arch's linux has them).
 validpgpkeys=(ABAF11C65A2970B130ABE3C479BE3E4300411886
               647F28654894E3BD457199BE38DBBDC86092693E)

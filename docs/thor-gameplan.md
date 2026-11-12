@@ -427,7 +427,9 @@ To know:
   assigned away from Linux (`qcom_scm_assign_mem` to LPASS and ADSP_HEAP) for the sensors; reading it
   faults at stage 2. Not yet shown. So `AllowHibernation=no`, `AllowSuspendThenHibernate=no` and
   `AllowHybridSleep=no` in thor-system's sleep.conf.d: every sleep is a suspend, UPower powers off at
-  3 %, and thor-selftest checks it. If the remote heap is the cause,
+  3 %, and thor-selftest checks it. linux-thor's ramoops (`thor-0006`) keeps the kernel's log over a
+  reset, in `/sys/fs/pstore` on the next boot (if the RAM keeps it), to find where it stops. If the
+  remote heap is the cause,
   the fix is to make it a `no-map` pool (not in the linear map, so not in the image) in our device tree.
 - The AYN key is `KEY_F24` from its own device (`gpio-keys-ayn`), not the gamepad; ClamShell already reads
   it there (`pad::device::AynKey`). Back is `BTN_BACK` on the gamepad.
