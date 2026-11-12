@@ -140,7 +140,7 @@ State: `Session.launching`, `running` (each with `origin: Ours | Found{pid} | Wi
 | Running(Windows, unseen) | a new stray window before `until` | Running(Windows, seen) | Move, Focus | running `a_file_handed_…` |
 | Running(Windows, unseen) | past `until` | Idle, no play | — | running `a_file_handed_…` |
 | Running(Windows, seen) | no windows left | Running(Windows, seen) until `REOPEN_SECS` later, then Idle; a window again in the meantime keeps the run (a program replacing its only window) | `RecordPlay` from `since`, at the end | running `an_app_handed_over_…`, `a_program_replacing_its_only_window_runs_on` |
-| Running | Show / Play | same | thaw, runner resumed, Focus; else tray Activate and `front_launch`; else NoWindow notice | background `pauses_hidden_thawed_…`; dock `running_entries_join_the_dock…` |
+| Running | Show / Play | same | thaw, runner resumed, Focus; else tray Activate and `front_launch`; else, for a launcher with a command to show itself (Steam), `ShowLauncher` and `front_launch` (see Steam's interface); else NoWindow notice | background `pauses_hidden_thawed_…`; dock `running_entries_join_the_dock…`; running `a_windowless_steam_tapped_on_the_dock_is_asked_to_open_big_picture`, `a_windowless_program_that_cant_be_asked_says_it_has_no_window` |
 | Running | Show when every window is moved down | same | thaw, runner resumed; the bottom screen shows them (the windows' tab opens) | running `show_of_an_entry_whose_windows_are_all_below_shows_them_there` |
 | Running | Quit | Quitting | thaw, Close(windows) | running `quit_closes_the_windows_then_ends_…` |
 | Quitting | windows gone, still runs | Quitting(ended) | EndRun, or EndProcesses (found, own pid) | same |
@@ -161,6 +161,25 @@ game's does (see Front and Home).
 
     no client --Launch(Steam game)--> the client started as Steam's own launch, its unit named with the game's launch's time and counter, so two such starts never share a name (`steam_started_for_a_game_has_a_unit_of_its_own`) [the argv above]; the game's unit runs `clamshell --follow-steam ID`
     client running --Launch(Steam game)--> the request handed to the client; the follower started
+
+A cold client takes `-applaunch` once it has logged on. On the device (2026-11-12, Dark Souls) that
+took 37 s, then Steam ran the game's install script (`AppId=ID Install=1`, Proton under FEX) for 75 s
+with no window, and created the game's process 1 min 57 s after the tap; the game's window comes about
+25 s later. Its logs (console_log.txt: `ExecCommandLine`, `GameAction ... LaunchApp changed task to`)
+show each step. The override-redirect windows Wine opens during the install script never map. `-silent`
+makes the client start in its desktop interface whatever `-gamepadui` says (`ComputeStartupMode: forcing
+desktopui via -silent`), with no window and no tray icon. A Show or Play of Steam's entry while it has no
+window, as from its dock tile while it was started for a game or while only its game is shown, asks it
+to open Big Picture:
+
+    Steam running, no window --Show/Play of Steam's entry--> ShowLauncher(Steam's command + steam://open/bigpicture) [run on the processes thread, not waited for or ended, since a client still starting may hold it]; front_launch for Steam's entry (REWAIT_SECS), so its window comes in front of the game when it opens; no NoWindow notice
+
+Tests: `only_steams_entry_has_a_command_to_show_itself`,
+`a_windowless_steam_tapped_on_the_dock_is_asked_to_open_big_picture`,
+`steam_tapped_while_only_its_game_is_shown_opens_big_picture_in_front`, system
+`a_launchers_command_to_show_itself_runs_without_being_waited_for`; the cold start's command,
+`a_cold_steam_is_started_silently_with_the_game_on_its_command_line`. That the ARM client opens Big
+Picture for the URL while running in its silent desktop interface is a device check.
 
 Neither way passes the game's environment: the request is handed over, and Steam's own environment
 would reach every game. The game gets its settings from Steam's launch hook instead
@@ -211,7 +230,7 @@ skips and logs a single unreadable file). Tests: `launch_env_reports_broken_exis
 | settle: `front_launch` and its window arrived | Focus, cleared | tests `a_launchs_first_window_is_shown_before_…` |
 | `front_launch` (session/intent.rs) is set | for a launch in front: that launch's unit, until `WINDOW_WAIT` (600 s) after it was asked for, its launcher due in front 30 s after (see below); else the entry's key, any window of it counting: a tray Activate and a closed front's program still running (`REWAIT_SECS`), a launcher's game (`LAUNCHER_WAIT`), a program found by its window (`HANDOFF`). No intent is made up of a unit that isn't listed, and none is without a deadline | randomized test, invariant 4 |
 | settle: `front_launch` past its deadline, its launch neither starting nor listed (unless its entry runs by its windows), or its entry no longer running | cleared: other programs' new windows open in front again | tray `a_launch_that_never_shows_a_window_is_given_up`, `an_activate_never_answered_is_given_up` |
-| settle: `front_launch` a launch of a launcher's game (Steam, Heroic, Lutris; `launchers::launcher_of`) asked for `LAUNCHER_SHOWN_AFTER` (30 s) ago or more, its window not come | the launcher's group in front: Focus of the window it shows on the top screen, promoted as for a launcher's dialog (not remembered as having been in front); it stays until the game's window takes the front, the launcher going behind, or the intent ends (Home, another launch, the deadline). Once only. With no window on the top screen (Steam started `-silent`), nothing, until it shows one; the launcher is not asked to show itself. Already in front, it stays as it is. Before 30 s, and for a launch of no launcher's game, nothing | running `a_launchers_game_still_without_its_window_brings_the_launcher_in_front`, `home_while_a_launcher_is_in_front_for_its_game_cancels_it`, `a_launcher_without_a_window_is_not_brought_in_front`, `a_launch_of_no_launchers_game_never_brings_another_program_in_front`, `a_heroic_game_still_without_its_window_brings_heroic_in_front`; randomized test, invariant 4 |
+| settle: `front_launch` a launch of a launcher's game (Steam, Heroic, Lutris; `launchers::launcher_of`) asked for `LAUNCHER_SHOWN_AFTER` (30 s) ago or more, its window not come | the launcher's group in front: Focus of the window it shows on the top screen, promoted as for a launcher's dialog (not remembered as having been in front); it stays until the game's window takes the front, the launcher going behind, or the intent ends (Home, another launch, the deadline). Once only. With no window on the top screen (Steam started `-silent`), nothing, until it shows one; the launcher is not asked to show itself (a tap on its dock tile does ask, see Steam's interface). Already in front, it stays as it is. Before 30 s, and for a launch of no launcher's game, nothing | running `a_launchers_game_still_without_its_window_brings_the_launcher_in_front`, `home_while_a_launcher_is_in_front_for_its_game_cancels_it`, `a_launcher_without_a_window_is_not_brought_in_front`, `a_launch_of_no_launchers_game_never_brings_another_program_in_front`, `a_heroic_game_still_without_its_window_brings_heroic_in_front`; randomized test, invariant 4 |
 | settle: the front group has no window left and its entry still runs | `front_launch` waits for a window of the entry from any of its launches | front `a_running_programs_next_window_is_shown_after_its_window_in_front_closed`, `a_running_entrys_next_window_is_shown_from_any_of_its_launches` |
 | Show of a running entry (launched, adopted or found) with no window but a tray icon | tray Activate; `front_launch` for the entry's next window | tray `a_launched_program_in_its_tray_shows_its_window_when_its_tile_is_tapped` |
 | Home, the Library not in front | Show(Library); cancel foreground launch intent | front `home_always_shows_library_view_and_repeated_home_stays_there` |

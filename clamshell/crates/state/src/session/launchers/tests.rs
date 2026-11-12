@@ -43,6 +43,22 @@ fn a_heroic_game_is_launched_by_heroic_without_its_window() {
     assert!(headless(&library(vec![game.clone()]), &game).is_none(), "without Heroic's entry, its shortcut as it is");
 }
 
+/// Steam's entry is asked to show itself by its own command, as its desktop file runs it
+/// (`steam -gamepadui %U`), with `steam://open/bigpicture`, as a steam:// link would be opened. Heroic and
+/// Lutris, which show a tray icon, and a game, aren't asked by a command.
+#[test]
+fn only_steams_entry_has_a_command_to_show_itself() {
+    let steam = shortcut("desktop:steam", "Steam", &["steam", "-gamepadui"]);
+    let heroic = shortcut("desktop:com.heroicgameslauncher.hgl", "Heroic Games Launcher", &["heroic"]);
+    let lutris = shortcut("desktop:net.lutris.Lutris", "Lutris", &["lutris"]);
+    let game = Entry { launch: Launch::Steam { appid: 620 }, ..Entry::new("ff6", "Final Fantasy VI") };
+    let all = library(vec![steam, heroic, lutris, game]);
+    assert_eq!(show_command(&all, "desktop:steam").unwrap(), ["steam", "-gamepadui", "steam://open/bigpicture"]);
+    for id in ["desktop:com.heroicgameslauncher.hgl", "desktop:net.lutris.Lutris", "ff6", "desktop:nothing"] {
+        assert!(show_command(&all, id).is_none(), "{id}");
+    }
+}
+
 /// Heroic and one of its games, both to start with ClamShell: the game goes first and starts Heroic,
 /// whose own entry then finds that launch starting. Heroic is launched once.
 #[test]

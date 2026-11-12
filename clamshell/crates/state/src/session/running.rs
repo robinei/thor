@@ -594,12 +594,24 @@ impl Session {
             return down;
         }
         let title = r.entry.as_ref().map_or_else(|| id.to_owned(), |g| g.title.clone());
-        // With no window but a tray icon, the program is asked to show itself, as for Steam started
-        // silently.
-        if !self.activate_tray(id, clock, out) {
+        // With no window, the program is asked to show itself: by its tray icon, or, for a launcher
+        // with a command for it, as Steam started silently for a game, by that command.
+        if !self.activate_tray(id, clock, out) && !self.ask_to_show(id, clock, library, out) {
             notice.show(NoticeKind::NoWindow(title), clock.mono());
         }
         false
+    }
+
+    /// Asks running launcher entry `id` to show its window by its command for it
+    /// ([`launchers::show_command`]), and waits for that window to come in front, as a tray icon's
+    /// Activate does. Returns whether it was asked.
+    fn ask_to_show(&mut self, id: &str, clock: &Clock, library: &Library, out: &mut Out) -> bool {
+        let Some(argv) = launchers::show_command(library, id) else { return false };
+        let Some(r) = self.running(id) else { return false };
+        self.set_front_launch(FrontIntent::entry(&r.key, clock.mono() + super::front::REWAIT_SECS));
+        out.log(LogLevel::Info, format!("{id} runs without a window: asked to show one"));
+        out.effects.push(Effect::ShowLauncher(argv));
+        true
     }
 
     /// The launcher games waiting for their launcher's launch that has now started or failed, added to

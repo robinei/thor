@@ -55,6 +55,10 @@ pub enum Effect {
     /// Run one of a runner's commands: `stop`, for an entry that runs in another program's processes, or
     /// `pause` or `resume` (see [`crate::session::background`]).
     RunnerCommand(Vec<String>),
+    /// Ask a launcher running without a window to show one, by its command for it
+    /// (`launchers::show_command`), which hands the request to the running launcher. It is not waited
+    /// for or ended: a launcher still starting may hold it until it is up.
+    ShowLauncher(Vec<String>),
     /// Run a runner's `awake` command, which says whether its app on screen keeps the screen on. The
     /// answer comes back as [`crate::idle::IdleEvent::KeptAwake`].
     AskAwake(Vec<String>),

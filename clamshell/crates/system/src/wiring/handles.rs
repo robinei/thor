@@ -138,6 +138,7 @@ impl Handles {
             }
             Effect::EndRun { key, force } => self.processes.send(launcher::ToProcesses::EndRun { key: key.clone(), force: *force }),
             Effect::RunnerCommand(argv) => self.processes.send(launcher::ToProcesses::Runner(argv.clone())),
+            Effect::ShowLauncher(argv) => self.processes.send(launcher::ToProcesses::ShowLauncher(argv.clone())),
             Effect::Adopt { unit, pid } => self.processes.send(launcher::ToProcesses::Adopt(unit.clone(), *pid)),
             Effect::FindIcon { entry, app_id } => self.icons.send((entry.clone(), app_id.clone())),
             Effect::EndProcesses { pids, force } => self.processes.send(launcher::ToProcesses::End { pids: pids.clone(), force: *force }),

@@ -10,7 +10,9 @@
 
 use std::fmt;
 use std::io;
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
+use std::process::{Command as Process, Stdio};
 use std::sync::Arc;
 
 use clamshell_state::{Event, Launch, LaunchEvent, LaunchUnit};
@@ -179,6 +181,8 @@ pub(crate) enum ToProcesses {
     EndRun { key: String, force: bool },
     /// Run a runner's `stop`, `pause` or `resume` command ([`runner_command`]).
     Runner(Vec<String>),
+    /// Run a launcher's command to show its window, not waited for ([`show_launcher`]).
+    ShowLauncher(Vec<String>),
     /// Move a program found by its tray icon into `unit` ([`adopt`]).
     Adopt(LaunchUnit, u32),
     /// Ask processes not started by ClamShell to end, or kill them ([`end_processes`]).
@@ -207,6 +211,7 @@ fn carry_out(command: ToProcesses) {
     match command {
         ToProcesses::EndRun { key, force } => end_run(&key, force),
         ToProcesses::Runner(argv) => runner_command(&argv),
+        ToProcesses::ShowLauncher(argv) => show_launcher(&argv),
         ToProcesses::Adopt(unit, pid) => adopt(&unit, pid),
         ToProcesses::End { pids, force } => end_processes(&pids, force),
         ToProcesses::Enqueue { socket, lines } => {
@@ -284,6 +289,20 @@ fn runner_command(argv: &[String]) {
     }
 }
 
+/// Runs a launcher's command that hands it a request to show its window, as `steam
+/// steam://open/bigpicture`. It is reaped whenever it ends and never ended by ClamShell: a launcher still
+/// starting may hold the request until it is up, and ending the command then could lose it.
+fn show_launcher(argv: &[String]) {
+    let Some((program, args)) = argv.split_first() else {
+        return;
+    };
+    log::info!("launcher: asked to show itself: {}", argv.join(" "));
+    match Process::new(program).args(args).stdin(Stdio::null()).process_group(0).spawn() {
+        Ok(child) => job::reap(child),
+        Err(e) => log::warn!("launcher: {program}: {e}"),
+    }
+}
+
 /// Every process's parent.
 pub(super) fn parents() -> Vec<(u32, u32)> {
     sys::processes().filter_map(|(pid, dir)| Some((pid, sys::parent_in(&sys::text(dir.join("stat"))?)?))).collect()
@@ -325,6 +344,26 @@ mod tests {
         }
         let got: Vec<_> = (0..asked.len()).map(|_| order.recv_timeout(std::time::Duration::from_secs(2)).unwrap()).collect();
         assert_eq!(got, asked);
+    }
+
+    /// A launcher's command to show itself is run and left to end on its own: the thread that ran it
+    /// goes on at once, though the command is still running.
+    #[test]
+    fn a_launchers_command_to_show_itself_runs_without_being_waited_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let done = dir.path().join("asked");
+        let script = format!("sleep 1; touch '{}'", done.display());
+        let started = std::time::Instant::now();
+        super::show_launcher(&["sh".into(), "-c".into(), script]);
+        assert!(started.elapsed() < std::time::Duration::from_millis(500), "not waited for");
+        assert!(!done.exists());
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !done.exists() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(done.exists(), "it ran to its end");
+        super::show_launcher(&[]);
+        super::show_launcher(&["/nonexistent/steam".into()]);
     }
 
     #[test]

@@ -444,6 +444,57 @@ fn a_launcher_without_a_window_is_not_brought_in_front() {
     assert_eq!(s.session().top_window().map(|w| w.id), Some(5), "Steam's window, once it shows one");
 }
 
+/// Steam started silently for a game runs with no window and no tray icon. A tap on its dock tile asks
+/// it to open its controller interface, and that window comes in front when it opens, however late.
+#[test]
+fn a_windowless_steam_tapped_on_the_dock_is_asked_to_open_big_picture() {
+    let mut s = steam_ff6();
+    s.ui_up();
+    s.applied(Event::tick(1000));
+    let steam = LaunchUnit { key: key("desktop:steam"), secs: 1, n: 0 };
+    s.applied(Event::Units(vec![steam.clone()]));
+    let fx = show(&mut s, "desktop:steam");
+    let ask = Effect::ShowLauncher(vec!["steam".into(), "steam://open/bigpicture".into()]);
+    assert_eq!(fx.iter().filter(|e| matches!(e, Effect::ShowLauncher(_))).collect::<Vec<_>>(), vec![&ask], "its command with the URL: {fx:?}");
+    assert!(notice(&s).is_none(), "no complaint of no window: {:?}", notice(&s));
+    s.applied(Event::tick(1020));
+    s.observed(vec![win_of(5, "steam", &steam)]);
+    assert_eq!(s.session().top_window().map(|w| w.id), Some(5), "Big Picture in front");
+}
+
+/// While only a game of Steam's is shown, a tap on Steam's dock tile asks the silent Steam to show
+/// itself, and Big Picture comes in front of the game, which runs on behind it.
+#[test]
+fn steam_tapped_while_only_its_game_is_shown_opens_big_picture_in_front() {
+    let mut s = steam_ff6();
+    s.ui_up();
+    s.applied(Event::tick(1000));
+    let steam = LaunchUnit { key: key("desktop:steam"), secs: 1, n: 0 };
+    let ff6 = launch(&mut s, "ff6");
+    s.applied(Event::Units(vec![steam.clone(), ff6.clone()]));
+    s.observed(vec![win_of(8, "steam_app_620", &ff6)]);
+    assert_eq!(s.session().top_window().map(|w| w.id), Some(8), "the game in front");
+    let fx = show(&mut s, "desktop:steam");
+    assert!(fx.contains(&Effect::ShowLauncher(vec!["steam".into(), "steam://open/bigpicture".into()])), "{fx:?}");
+    assert_eq!(s.session().top_window().map(|w| w.id), Some(8), "the game stays until Steam's window opens");
+    s.observed(vec![win_of(8, "steam_app_620", &ff6), win_of(5, "steam", &steam)]);
+    assert_eq!(s.session().top_window().map(|w| w.id), Some(5));
+    assert!(s.session().running("ff6").is_some());
+}
+
+/// A running program with no window, no tray icon and no command to show itself is not asked
+/// anything: a notice says it has no window.
+#[test]
+fn a_windowless_program_that_cant_be_asked_says_it_has_no_window() {
+    let mut s = steam_ff6();
+    s.ui_up();
+    s.applied(Event::tick(1000));
+    s.applied(Event::Units(vec![LaunchUnit { key: key("desktop:foot"), secs: 1, n: 0 }]));
+    let fx = show(&mut s, "desktop:foot");
+    assert!(!fx.iter().any(|e| matches!(e, Effect::ShowLauncher(_) | Effect::Tray(_))), "{fx:?}");
+    assert!(matches!(notice(&s), Some(crate::bottom::notice::NoticeKind::NoWindow(_))), "{:?}", notice(&s));
+}
+
 /// A launch of a program that is no launcher's game shows only its window however long it waits.
 #[test]
 fn a_launch_of_no_launchers_game_never_brings_another_program_in_front() {

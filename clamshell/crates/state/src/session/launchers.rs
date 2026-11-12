@@ -34,12 +34,17 @@ pub(crate) struct Launcher {
     /// each (docs/runners.md). Another launcher's game runs in the launcher's processes, which a running
     /// launcher started with its own settings and environment, so the game's never reach it.
     hooked: bool,
+    /// The URL that, given to its command while it runs without a window, makes it show one. Steam
+    /// started for a game runs `-silent`, with no window and no tray icon; `steam://open/bigpicture`
+    /// opens its controller interface. Heroic and Lutris show a tray icon instead.
+    shows: Option<&'static str>,
 }
 
-const STEAM_LAUNCHER: Launcher = Launcher { name: "Steam", desktop: &["steam"], headless: None, hooked: true };
+const STEAM_LAUNCHER: Launcher = Launcher { name: "Steam", desktop: &["steam"], headless: None, hooked: true, shows: Some("steam://open/bigpicture") };
 const HEROIC_LAUNCHER: Launcher =
-    Launcher { name: "Heroic", desktop: &["com.heroicgameslauncher.hgl", "heroic"], headless: Some(&["--no-gui", "--no-sandbox"]), hooked: false };
-const LUTRIS_LAUNCHER: Launcher = Launcher { name: "Lutris", desktop: &["net.lutris.Lutris", "lutris"], headless: None, hooked: false };
+    Launcher { name: "Heroic", desktop: &["com.heroicgameslauncher.hgl", "heroic"], headless: Some(&["--no-gui", "--no-sandbox"]), hooked: false, shows: None };
+const LUTRIS_LAUNCHER: Launcher = Launcher { name: "Lutris", desktop: &["net.lutris.Lutris", "lutris"], headless: None, hooked: false, shows: None };
+const LAUNCHERS: [&Launcher; 3] = [&STEAM_LAUNCHER, &HEROIC_LAUNCHER, &LUTRIS_LAUNCHER];
 
 /// The launcher entry `g`'s game runs in, if any.
 pub(crate) fn launcher_of(g: &Entry) -> Option<&'static Launcher> {
@@ -76,6 +81,18 @@ pub(crate) fn headless<'a>(library: &'a Library, g: &Entry) -> Option<(&'a Entry
     let Launch::Program { argv: own, .. } = &entry.launch else { return None };
     let command = own.iter().cloned().chain(arguments.iter().map(|a| (*a).to_owned())).chain([url.clone()]).collect();
     Some((entry, command))
+}
+
+/// The command that asks launcher entry `id`, running without a window, to show one (see
+/// [`Launcher::shows`]): its own command with the URL, as its desktop file opens such a link. None for an
+/// entry that is no launcher's, or a launcher that can't be asked.
+pub(crate) fn show_command(library: &Library, id: &str) -> Option<Vec<String>> {
+    LAUNCHERS.iter().find_map(|l| {
+        let url = l.shows?;
+        let entry = l.entry(library).filter(|e| &*e.id == id)?;
+        let Launch::Program { argv, .. } = &entry.launch else { return None };
+        Some(argv.iter().cloned().chain([url.to_owned()]).collect())
+    })
 }
 
 /// The mark of a game's process (see [`clamshell_library::marks`]), from its environment as `/proc/<pid>/environ`
