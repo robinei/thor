@@ -90,7 +90,8 @@
     { "type": "browse", "dir": "/", "in": "files", "name": "Root" },
     { "type": "browse", "dir": "${XDG_DATA_HOME:-~/.local/share}/Trash/files", "in": "files", "name": "Trash", "trash": true },
     { "type": "removable", "in": "files" },
-    { "type": "builtin", "id": "device", "place": "tools" }
+    { "type": "builtin", "id": "device", "place": "tools" },
+    { "type": "builtin", "id": "help", "place": "apps" }
   ],
   "keys": {}
 }

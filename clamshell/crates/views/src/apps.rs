@@ -4,7 +4,7 @@
 
 use clamshell_state::BuiltinApp;
 
-use super::{device, library_view, setup};
+use super::{device, help, library_view, setup};
 use clamshell_ui::gfx::Rect;
 use clamshell_ui::toolkit::Frame;
 
@@ -14,5 +14,6 @@ pub(super) fn view(app: BuiltinApp) -> fn(&mut Frame, Rect) {
         BuiltinApp::Library => library_view::app,
         BuiltinApp::Device => device::app,
         BuiltinApp::Setup => setup::app,
+        BuiltinApp::Help => help::app,
     }
 }

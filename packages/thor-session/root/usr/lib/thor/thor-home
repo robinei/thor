@@ -3,7 +3,7 @@
 # the home doesn't have is copied in (the user's are never touched; a file deleted comes back, an empty
 # one stays): ClamShell's starter library (a Games tab with a folder per system, each with its emulator,
 # reading ~/Roms/<system> with ES-DE's folder names; Films, TV and Music played by mpv) and the dock's
-# first pins (the Library, Firefox, the terminal, Steam, Maintenance), mpv's
+# first pins (the Library, Firefox, the terminal, Steam, Maintenance, Help), mpv's
 # config for the top screen and the pad, RetroArch's (its pads through SDL, its hotkeys on AYN) and the
 # profile of ClamShell's virtual pad, and .hushlogin (login prints no message of the day or last login,
 # from the login after the first session's). With the starter library, the folders it reads; with

@@ -3,7 +3,7 @@
 //! it runs, and its hooks: which of its views shows, what a key typed does, and what the settings panel
 //! edits while it is in front. Shared code (the session, the dock, sync, the keyboard, the settings
 //! panel) reads these instead of asking which app it is.
-//! An app's rules are its own area's (the Device view's in [`crate::device_view`]), its targets its own `Id`
+//! An app's rules are its own area's (the Device view's in [`crate::device_view`], Help's in [`crate::help`]), its targets its own `Id`
 //! variant, and how it looks its view in clamshell-views, found by its [`BuiltinApp`]. Who each is, as a
 //! library entry (its id, title and summary), is [`BuiltinApp`]'s.
 
@@ -114,12 +114,25 @@ const SETUP: BuiltinAppDefinition = BuiltinAppDefinition {
     needed: Some(|s| s.setup.wizard().is_some()),
 };
 
+/// Help (see [`crate::help`]): on the dock while open, or pinned there.
+const HELP: BuiltinAppDefinition = BuiltinAppDefinition {
+    runs: Runs::WhileOpen,
+    dock: DockPlace::WhileRunning,
+    home: false,
+    watches: &[],
+    view: no_view,
+    typed: not_typed,
+    subject: no_subject,
+    needed: None,
+};
+
 /// `app`'s definition.
 pub fn definition(app: BuiltinApp) -> &'static BuiltinAppDefinition {
     match app {
         BuiltinApp::Library => &LIBRARY,
         BuiltinApp::Device => &DEVICE,
         BuiltinApp::Setup => &SETUP,
+        BuiltinApp::Help => &HELP,
     }
 }
 

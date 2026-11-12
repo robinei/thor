@@ -1,10 +1,10 @@
 # FNV-1a hashes of the snapshots' sizes and pixels (src/dev/snapshot.rs). After a change meant to change
 # what is drawn: CLAMSHELL_UPDATE_SNAPSHOTS=1 cargo test -p clamshell snapshots
-bar-window-below.png 389d58942da2ffbe
+bar-window-below.png c273a9d832e9b780
 bluetooth-pairing-compare.png 34ddb5b7402afb5f
 bluetooth-pairing-type.png b341861c1ba4b56b
 bluetooth.png f3386a8785914045
-bottom.png 14b06b1980f468da
+bottom.png 1ea857c2ea12b889
 brightness-dim.png 9ddec2828681849d
 brightness.png 6fa67669f07e90de
 curve-edit-hdr.png 4fbc4ec16170d3e8
@@ -21,6 +21,8 @@ device-sticks.png dad79e33b9c10294
 device-unavailable.png 16390380417095b2
 device.png a20edc3a67a63a65
 dock-menu.png d12a3c352e0ce346
+help-end.png fd5935308bfb4ca4
+help.png ea6ec821b4f096ca
 keyboard-back.png 2422d15969fab6da
 keyboard-caps.png 4f34f63268c5df41
 keyboard-fn.png f487061067e5bd83
@@ -60,8 +62,8 @@ keymap-replace.png 0ccaa734b277da2d
 keymap-save.png 29952d197d3e2c8d
 keymaps-chosen.png 0a1814b7a987d59c
 keymaps.png c6836ff169ae644b
-launcher-running.png 2271945220927dfe
-launcher.png 14b06b1980f468da
+launcher-running.png 888e758bea6bb340
+launcher.png 1ea857c2ea12b889
 library-edit-command-top.png 863e81d9e7a1a9cf
 library-edit-command.png b95517ed48b04071
 library-edit-cut.png 06f7ec08d1aa6052
@@ -70,14 +72,14 @@ library-edit-icons.png cd30829987b730aa
 library-edit-name.png 126729e3f44c1d1b
 library-edit-runners.png 26949cfedb5374f5
 library-edit-scrolled.png 7e783dbb9cff5870
-library-edit-sources.png e3a34e1712c357ef
+library-edit-sources.png a50449b2e74c0868
 library-edit.png 6ef719af745a7272
 library-pick-chosen.png e0e7472f4815f7a9
 library-pick.png f5675574ae216b69
 lights-edit-unlinked.png 8f69b133b054e573
 lights-edit.png 86dde7b76b854cb6
 lights.png b51f903ba652b1a4
-notice-long.png ab0aa736f92cff90
+notice-long.png acbc46cd8291ee63
 portal-replace.png 7dc20c67a3a6f51e
 portal-save.png 829355a7ee610113
 power-confirm.png 8178ee9385a7593d
@@ -97,7 +99,7 @@ setup-typing.png a57d1d0dc99de9bf
 setup-unreadable.png 082c4f45ccd95337
 setup-wifi.png 8ea91506c11bd0b4
 setup-zone.png 260a82bc3dbfc2ef
-slider.png 083e84a966b74341
+slider.png 2b842e50d15f1e4e
 status-low.png ebf214d8228b9d8d
 sysinfo-full.png da744aa55ba644ba
 sysinfo.png 3578ff45bab24795

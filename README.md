@@ -65,7 +65,8 @@ and the rules the code follows are in `docs/architecture.md`. What it has:
   `library.json` declares, in tabs and folders; also the file picker apps get through
   xdg-desktop-portal), the Device view (Wi-Fi, the time zone, the password and remote login, the
   controllers and their players, calibrating the sticks, the gyro and the refresh rate, editing the
-  library), and Setup at the first start (the password, Wi-Fi, the time zone).
+  library), Help (the controls and what is good to know), and Setup at the first start (the password,
+  Wi-Fi, the time zone).
 - The second screen has a bar of tabs: the dock (pinned and running programs, the tab at the first
   start), the settings for the program in front, the on-screen keyboard, the touchpad, system
   information, volume, brightness, Bluetooth, Wi-Fi, power (the battery, Sleep, Restart and Shut down),
@@ -191,8 +192,11 @@ ClamShell is a Cargo workspace in `clamshell/` (Rust 1.95 or later); `cargo buil
 On the device, `clamshell --drm` runs on the screens from the first console (`thor-session`); `clamshell`
 without arguments prints its usage.
 
-In the Library, Y makes the selected entry a favourite (the Favourites tab) or not, and X pins it to the dock
-or unpins it; a pinned folder (a series) opens in the Library from the dock.
+The controls (the buttons, Home's combinations and touch on the second screen) are listed in Help, in the
+Library's Apps and on a new user's dock, drawn from the same tables the pad's input goes by
+(`crates/state/src/controls.rs`). In the Library, Y makes the selected entry a favourite (the Favourites
+tab) or not, and X pins it to the dock or unpins it; a pinned folder (a series) opens in the Library from
+the dock.
 
 Keys stand in for the pad while no window has the keyboard: arrows move the focus, Enter or Space is A,
 Backspace B, Tab View, Q and E the shoulders, F is Y, P is X, C Start, Home and End the triggers. In the

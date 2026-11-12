@@ -74,7 +74,7 @@ pub fn library() -> Library {
             g.items.push(s);
         }
     }
-    // ClamShell's own screens, as a library.json with a Tools place would have them.
+    // ClamShell's own screens, as a library.json with a Tools place would have them, and Help.
     let tools = games.len();
     for builtin in crate::BuiltinApp::ENTRIES {
         games.push(Entry {
@@ -109,7 +109,8 @@ pub fn library() -> Library {
         Collection::with_icon("Games", "gamepad", (0..n).collect()),
         Collection::new("More", ["ff6", "metroid-zm"].iter().filter_map(|id| games.iter().position(|g| &*g.id == *id)).collect()),
         Collection::with_icon("TV", "tv", vec![series]),
-        Collection::with_icon("Apps", "apps", (n..n + apps.len()).collect()),
+        // Help among the apps, as the starter library.json places it.
+        Collection::with_icon("Apps", "apps", (n..n + apps.len()).chain([tools + 2]).collect()),
         Collection::with_icon("Tools", "tools", vec![tools, tools + 1]),
         Collection::with_icon("Files", "folder", vec![files]),
     ];
@@ -150,6 +151,7 @@ pub fn config() -> crate::config::Config {
             Source::Dir(Scan { id: "gba".into(), dir: "~/Roms/gba".into(), place: "gba".into(), runner: Some("gba".into()), ..Scan::default() }),
             Source::Desktop(Rule { place: Some("apps".into()), ..Rule::default() }),
             Source::Builtin(BuiltinPlace { id: "device".into(), place: "tools".into() }),
+            Source::Builtin(BuiltinPlace { id: "help".into(), place: "apps".into() }),
         ],
         runners: ["snes", "gba"]
             .iter()

@@ -50,6 +50,8 @@ pub enum ListId {
     LibraryEdit,
     /// The options of the edit mode's form's chosen field.
     EditChoices,
+    /// Help's lines (see [`crate::help`]).
+    Help,
 }
 
 /// Which part of a row a target is: the row itself, or one of its controls.
@@ -65,7 +67,7 @@ pub enum RowPart {
 }
 
 impl ListId {
-    pub const COUNT: usize = 15;
+    pub const COUNT: usize = 16;
     pub const ALL: [ListId; ListId::COUNT] = [
         ListId::LibraryView,
         ListId::Wifi,
@@ -82,6 +84,7 @@ impl ListId {
         ListId::Settings,
         ListId::LibraryEdit,
         ListId::EditChoices,
+        ListId::Help,
     ];
 
     pub fn index(self) -> usize {
@@ -183,6 +186,7 @@ impl<'a> Lists<'a> {
             ListId::Settings => RowsOf::Count(self.panel().grid().count().div_ceil(crate::GRID_COLUMNS)),
             ListId::LibraryEdit => RowsOf::Count(self.library_view.edit_rows()),
             ListId::EditChoices => RowsOf::Count(self.library_view.edit_choices()),
+            ListId::Help => RowsOf::Count(crate::help::rows()),
         }
     }
 

@@ -90,10 +90,11 @@ Tab(Bluetooth): ^"celeste" vDock[2] <Control(Brightness) >Tab(Wifi)
 Tab(Wifi): ^"celeste" vDock[2] <Tab(Bluetooth) >Tab(Power)
 Tab(Power): ^"celeste" vDock[2] <Tab(Wifi) >Tab(Time)
 -- screen
-Dock[0]: ^Tab(Settings) v- <Tab(Dock) >Dock[1]
-Dock[1]: ^Tab(Sysinfo) v- <Dock[0] >Dock[2]
-Dock[2]: ^Tab(Wifi) v- <Dock[1] >Dock[3]
-Dock[3]: ^PadMouse v- <Dock[2] >Tab(Windows)
+Dock[0]: ^Tab(Settings) vDock[4] <Tab(Dock) >Dock[1]
+Dock[1]: ^Tab(Sysinfo) vDock[4] <Dock[0] >Dock[2]
+Dock[2]: ^Tab(Wifi) vDock[4] <Dock[1] >Dock[3]
+Dock[3]: ^PadMouse vDock[4] <Dock[2] >Tab(Windows)
+Dock[4]: ^Dock[0] v- <Tab(Dock) >Dock[1]
 == windows-empty.png (bottom; the pad on both screens)
 start Tab(Windows); back -
 -- bar as in bottom.png except
@@ -603,10 +604,11 @@ start Tab(Dock); back -
 Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^-
 -- screen
 Dock[0]: ^Tab(Settings) vDock[4] <Tab(Dock) >Dock[1]
-Dock[1]: ^Tab(Sysinfo) vDock[4] <Dock[0] >Dock[2]
-Dock[2]: ^Tab(Wifi) vDock[4] <Dock[1] >Dock[3]
-Dock[3]: ^PadMouse vDock[4] <Dock[2] >Tab(Windows)
-Dock[4]: ^Dock[0] v- <Tab(Dock) >Dock[1]
+Dock[1]: ^Tab(Sysinfo) vDock[5] <Dock[0] >Dock[2]
+Dock[2]: ^Tab(Wifi) vDock[5] <Dock[1] >Dock[3]
+Dock[3]: ^PadMouse vDock[5] <Dock[2] >Tab(Windows)
+Dock[4]: ^Dock[0] v- <Tab(Dock) >Dock[5]
+Dock[5]: ^Dock[1] v- <Dock[4] >Dock[2]
 == bar-window-below.png (bottom; the pad on the second screen)
 start Tab(Dock); back -
 -- bar as in bottom.png except
@@ -795,6 +797,13 @@ Tab(Settings): ^Device(Close) vKey[0,1]
 Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^Device(Close) vEditor(Cancel)
 -- keyboard as in settings-env.png
 -- screen as in settings-env.png
+== help.png (top; the pad on both screens)
+start CloseHelp; back Activate CloseHelp
+-- screen
+CloseHelp: ^- vControl(Brightness) <- >-
+== help-end.png (top; the pad on both screens)
+start CloseHelp; back Activate CloseHelp
+-- screen as in help.png
 == library-edit.png (top; the pad on both screens)
 start Edit(Tab(2)); back Activate Edit(Done)
 -- library
@@ -911,11 +920,12 @@ Edit(Row(0)): ^Edit(Tab(1)) vEdit(Row(1)) <Edit(Tab(0)) >Edit(Tab(2))
 Edit(Row(1)): ^Edit(Row(0)) vEdit(Row(2)) <Edit(Tab(0)) >Edit(Tab(2))
 Edit(Row(2)): ^Edit(Row(1)) vEdit(Row(3)) <Edit(Tab(0)) >Edit(Open)
 Edit(Row(3)): ^Edit(Row(2)) vEdit(Row(4)) <Edit(Tab(0)) >Edit(Open)
-Edit(Row(4)): ^Edit(Row(3)) vEdit(Open) <Edit(Tab(0)) >Edit(Open)
-Edit(Open): ^Edit(Row(4)) vEdit(MoveUp) <Edit(Row(4)) >Edit(Tab(6))
-Edit(MoveUp): ^Edit(Open) vEdit(MoveDown) <Edit(Row(4)) >Edit(Tab(6))
-Edit(MoveDown): ^Edit(MoveUp) vEdit(Remove) <Edit(Row(4)) >Edit(Tab(6))
-Edit(Remove): ^Edit(MoveDown) vTab(Bluetooth) <Edit(Row(4)) >Edit(Tab(6))
+Edit(Row(4)): ^Edit(Row(3)) vEdit(Row(5)) <Edit(Tab(0)) >Edit(Open)
+Edit(Row(5)): ^Edit(Row(4)) vEdit(MoveUp) <Edit(Tab(0)) >Edit(MoveUp)
+Edit(Open): ^Edit(Row(4)) vEdit(MoveUp) <Edit(Row(5)) >Edit(Tab(6))
+Edit(MoveUp): ^Edit(Open) vEdit(MoveDown) <Edit(Row(5)) >Edit(Tab(6))
+Edit(MoveDown): ^Edit(MoveUp) vEdit(Remove) <Edit(Row(5)) >Edit(Tab(6))
+Edit(Remove): ^Edit(MoveDown) vTab(Bluetooth) <Edit(Row(5)) >Edit(Tab(6))
 == library-edit-form.png (top; the pad on both screens)
 start Edit(Field(3)); back Activate Edit(Cancel)
 -- library

@@ -177,6 +177,7 @@ impl State {
             Id::Time(id) => self.sys.on_time(id, self.scrolls.get_mut(ListId::Time), out),
             Id::Device(id) => self.device_view.tap(id, self.setup.account(), self.clock.mono(), out),
             Id::Setup(id) => self.setup.wizard_tap(id, out),
+            Id::CloseHelp => out.events.push(Event::Entry(crate::BuiltinApp::Help.id().into(), crate::EntryAct::Quit)),
             Id::Power(PowerId::Act(act)) => self.on_power(act, out),
             Id::Power(id) => {
                 self.sys.on_spender(id, &self.session, out);
@@ -222,6 +223,8 @@ impl State {
             ListId::Time => self.sys.on_time_row(i, self.scrolls.get_mut(ListId::Time), out),
             // Their tiles, and the edit mode's rows, are targets of their own.
             ListId::Dock | ListId::Settings | ListId::LibraryEdit | ListId::EditChoices => {}
+            // Help's lines are text, with nothing to tap.
+            ListId::Help => {}
             // The Library game's row is its game's target, and a backlight's row is only its level.
             ListId::LibraryView | ListId::Backlights => {}
         }

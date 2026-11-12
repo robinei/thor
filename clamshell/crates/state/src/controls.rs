@@ -26,24 +26,25 @@ pub enum HomeAction {
     Guide,
 }
 
-/// A row of controls: inputs that do one thing between them, and what that is.
-#[derive(Debug, Clone, Copy)]
+/// A row of controls: inputs that do one thing between them, and what that is. A `\n` in it starts a
+/// line of its own in Help, where each line fits its column.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Controls<A: 'static> {
     pub inputs: &'static [(Input, A)],
     pub says: &'static str,
 }
 
 impl<A> Controls<A> {
-    /// The inputs' names: "B", "LB / RB", "Right stick left / right".
+    /// The inputs' names: "B", "LB / RB", "R stick down" (a stick's direction is named short, to fit
+    /// Help's column).
     pub fn label(&self, out: &mut impl Write) -> fmt::Result {
         for (i, (input, _)) in self.inputs.iter().enumerate() {
-            match (i, input) {
-                (0, input) => input.label(out)?,
-                (_, Input::StickDir(_, dir)) => write!(out, " / {}", dir.name())?,
-                (_, input) => {
-                    out.write_str(" / ")?;
-                    input.label(out)?;
-                }
+            if i > 0 {
+                out.write_str(" / ")?;
+            }
+            match input {
+                Input::StickDir(side, dir) => write!(out, "{} stick {}", if *side == Side::Left { "L" } else { "R" }, dir.name())?,
+                input => input.label(out)?,
             }
         }
         Ok(())
@@ -60,25 +61,26 @@ const fn button(b: Button) -> Input {
 
 /// Home's combinations: Home held, then the input. The game sees neither; any other button pressed with
 /// Home is Home's too and does nothing.
-pub const HOME_CHORDS: [Controls<HomeAction>; 9] = [
-    Controls { inputs: &[(button(Button::B), HomeAction::Close)], says: "close the window; held, quit it" },
-    Controls { inputs: &[(button(Button::View), HomeAction::Switch)], says: "the pad to the second screen and back; it types there with the keyboard open" },
-    Controls { inputs: &[(right(Dir::Down), HomeAction::Key(HardwareKey::WindowDown))], says: "the window down to the second screen" },
-    Controls { inputs: &[(right(Dir::Up), HomeAction::Key(HardwareKey::WindowUp))], says: "the window back up" },
+pub const HOME_CHORDS: [Controls<HomeAction>; 10] = [
+    Controls { inputs: &[(button(Button::B), HomeAction::Close)], says: "close the window;\nheld, quit it" },
     Controls {
-        inputs: &[(right(Dir::Left), HomeAction::Key(HardwareKey::WindowPrevious)), (right(Dir::Right), HomeAction::Key(HardwareKey::WindowNext))],
-        says: "the program's other windows",
+        inputs: &[(button(Button::View), HomeAction::Switch)],
+        says: "the pad to the second screen\nand back; there it types while\nthe keyboard tab is open",
     },
-    Controls { inputs: &[(button(Button::RS), HomeAction::Key(HardwareKey::BottomView))], says: "the second screen's windows, or its tabs again" },
+    Controls { inputs: &[(right(Dir::Down), HomeAction::Key(HardwareKey::WindowDown))], says: "the window down to the\nsecond screen" },
+    Controls { inputs: &[(right(Dir::Up), HomeAction::Key(HardwareKey::WindowUp))], says: "the window back up" },
+    Controls { inputs: &[(right(Dir::Left), HomeAction::Key(HardwareKey::WindowPrevious))], says: "the program's previous\nwindow" },
+    Controls { inputs: &[(right(Dir::Right), HomeAction::Key(HardwareKey::WindowNext))], says: "the program's next window" },
+    Controls { inputs: &[(button(Button::RS), HomeAction::Key(HardwareKey::BottomView))], says: "the windows moved to the\nsecond screen, or its tabs" },
     Controls { inputs: &[(button(Button::Menu), HomeAction::Key(HardwareKey::BottomPower))], says: "the second screen off or on" },
     Controls { inputs: &[(button(Button::RB), HomeAction::Key(HardwareKey::Screenshot))], says: "a screenshot of both screens" },
-    Controls { inputs: &[(button(Button::Back), HomeAction::Guide)], says: "the game's Guide button, for Steam's overlay" },
+    Controls { inputs: &[(button(Button::Back), HomeAction::Guide)], says: "the game's Guide button,\nfor Steam's overlay" },
 ];
 
 /// What the pad's buttons do on ClamShell's screens ([`crate::PadRoute::Ui`]). The D-pad and the left
 /// stick move the focus.
 pub const PAD: [Controls<PadInput>; 6] = [
-    Controls { inputs: &[(button(Button::A), PadInput::A(true))], says: "press; held, the menu" },
+    Controls { inputs: &[(button(Button::A), PadInput::A(true))], says: "press; held, its menu" },
     Controls { inputs: &[(button(Button::B), PadInput::B), (button(Button::Back), PadInput::Back)], says: "back" },
     Controls {
         inputs: &[(button(Button::Y), PadInput::Y), (button(Button::X), PadInput::X), (button(Button::Menu), PadInput::Start)],
@@ -86,7 +88,7 @@ pub const PAD: [Controls<PadInput>; 6] = [
     },
     Controls {
         inputs: &[(button(Button::LB), PadInput::Shoulder(-1)), (button(Button::RB), PadInput::Shoulder(1))],
-        says: "a page, or the tab before or after",
+        says: "a page, or the tab before\nor after",
     },
     Controls {
         inputs: &[(Input::Trigger(Side::Left), PadInput::Trigger(-1)), (Input::Trigger(Side::Right), PadInput::Trigger(1))],
@@ -120,7 +122,7 @@ mod tests {
             row.label(&mut s).map(|()| s)
         }
         assert_eq!(label(&HOME_CHORDS[0]).as_deref(), Ok("B"));
-        assert_eq!(label(&HOME_CHORDS[4]).as_deref(), Ok("Right stick left / right"));
+        assert_eq!(label(&HOME_CHORDS[2]).as_deref(), Ok("R stick down"));
         assert_eq!(label(&PAD[3]).as_deref(), Ok("LB / RB"));
         assert_eq!(label(&PAD[4]).as_deref(), Ok("LT / RT"));
     }

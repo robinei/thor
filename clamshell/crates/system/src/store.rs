@@ -525,6 +525,17 @@ mod tests {
     use clamshell_state::keymap::{Binding, Button, Input, Output, PadOut};
     use clamshell_state::levels::Share;
 
+    /// A new user's dock, from the home's starting files (packages/thor-session), has Help pinned, and
+    /// every built-in it pins is one of ClamShell's entries.
+    #[test]
+    fn a_new_users_dock_pins_help() {
+        let home = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packages/thor-session/root/usr/share/thor/home/.local/share/clamshell");
+        let dock = Store::open(&home).dock();
+        assert!(dock.is_pinned(clamshell_library::BuiltinApp::Help.id()));
+        let builtins: Vec<&std::sync::Arc<str>> = dock.pinned_ids().filter(|id| id.starts_with("builtin:")).collect();
+        assert!(builtins.iter().all(|id| clamshell_library::BuiltinApp::of(id).is_some()), "{builtins:?}");
+    }
+
     #[test]
     fn the_writer_writes_in_order_and_finishes_before_it_is_gone() {
         let tmp = tempfile::tempdir().unwrap();

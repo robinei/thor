@@ -36,13 +36,15 @@ pub enum BuiltinApp {
     Device,
     /// The first start's steps. It has no entry: it shows by itself while needed.
     Setup,
+    /// ClamShell's controls and what is good to know.
+    Help,
 }
 
 impl BuiltinApp {
     /// Every one, in declaration order (see [`BuiltinApp::index`]).
-    pub const ALL: [BuiltinApp; 3] = [BuiltinApp::Library, BuiltinApp::Device, BuiltinApp::Setup];
+    pub const ALL: [BuiltinApp; 4] = [BuiltinApp::Library, BuiltinApp::Device, BuiltinApp::Setup, BuiltinApp::Help];
     /// Those that are library entries.
-    pub const ENTRIES: [BuiltinApp; 2] = [BuiltinApp::Library, BuiltinApp::Device];
+    pub const ENTRIES: [BuiltinApp; 3] = [BuiltinApp::Library, BuiltinApp::Device, BuiltinApp::Help];
 
     /// Its name in library.json's `builtin` places.
     pub fn name(self) -> &'static str {
@@ -55,6 +57,7 @@ impl BuiltinApp {
             BuiltinApp::Library => "builtin:library",
             BuiltinApp::Device => "builtin:device",
             BuiltinApp::Setup => "builtin:setup",
+            BuiltinApp::Help => "builtin:help",
         }
     }
 
@@ -74,6 +77,7 @@ impl BuiltinApp {
             BuiltinApp::Library => "Library",
             BuiltinApp::Device => "Device",
             BuiltinApp::Setup => "Setup",
+            BuiltinApp::Help => "Help",
         }
     }
 
@@ -85,6 +89,7 @@ impl BuiltinApp {
                 "Calibrates the controller's sticks and gyro and the top screen's refresh rate; sets the password and remote login; Wi-Fi and the time zone."
             }
             BuiltinApp::Setup => "The first start's steps: the password, Wi-Fi and the time zone.",
+            BuiltinApp::Help => "The buttons, their combinations with Home, touch on the second screen, and what is good to know.",
         }
     }
 }

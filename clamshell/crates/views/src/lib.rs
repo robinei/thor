@@ -21,6 +21,7 @@ mod device;
 mod dock;
 mod editor;
 mod format;
+mod help;
 mod icons;
 mod keyboard;
 mod keymaps;

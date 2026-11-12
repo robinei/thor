@@ -94,17 +94,23 @@ impl From<ParseError> for Error {
 /// Opens the Library's Tools collection and runs its Device entry by selecting and then activating it. This
 /// shows the Device view.
 fn open_device() -> Vec<Event> {
-    let library = clamshell_library::demo::library();
-    let tools = state(library, false).library_view().library().collections.iter().position(|c| c.name == "Tools").unwrap_or(0);
-    let device = || tap(Id::LibraryView(LibraryViewId::Entry("builtin:device".into())));
-    vec![tap(Id::LibraryView(LibraryViewId::Collection(u16::try_from(tools).unwrap_or(0)))), device(), device()]
+    open("Tools", "builtin:device")
 }
 
-/// The state the snapshots start from: a library with its apps pinned to the dock, a window rule that
+/// Opens the Library's collection named `collection` and runs its entry `id` by selecting and then
+/// activating it.
+fn open(collection: &str, id: &str) -> Vec<Event> {
+    let library = clamshell_library::demo::library();
+    let at = state(library, false).library_view().library().collections.iter().position(|c| c.name == collection).unwrap_or(0);
+    let entry = || tap(Id::LibraryView(LibraryViewId::Entry(id.into())));
+    vec![tap(Id::LibraryView(LibraryViewId::Collection(u16::try_from(at).unwrap_or(0)))), entry(), entry()]
+}
+
+/// The state the snapshots start from: a library with its apps and Help pinned to the dock, a window rule that
 /// sends the terminal's window titled [`demo::BELOW`] to the bottom screen, and nothing else remembered;
 /// at ClamShell's `first_start`, or not.
 pub fn state(library: Library, first_start: bool) -> State {
-    let dock = Dock::pinned(vec!["desktop:steam".into(), "desktop:foot".into(), "desktop:firefox".into()]);
+    let dock = Dock::pinned(vec!["desktop:steam".into(), "desktop:foot".into(), "desktop:firefox".into(), "builtin:help".into()]);
     let mut display_modes = clamshell_state::presentation::modes::DisplayModes::default();
     for refresh in [60000, 120000] {
         display_modes.add(refresh);
@@ -692,6 +698,11 @@ pub fn shots(now: u64) -> Result<Vec<Group>, ParseError> {
                 shot("device-sticks.png", Top, vec![tap(Id::Device(DeviceId::Sticks)), Event::Sticks(SticksEvent::Progress(demo::sticks_progress()))]),
                 shot("device-password.png", Bottom, [tap(Id::Device(DeviceId::Password))].into_iter().chain(control::type_text("secret")?).collect()),
             ],
+        ),
+        // Help, opened from the Library's Apps: its first lines, then scrolled to its last.
+        group(
+            vec![LibraryViewEvent::Rows(8).into()],
+            vec![shot("help.png", Top, open("Apps", "builtin:help")), shot("help-end.png", Top, vec![ListEvent::Scroll(ListId::Help, 100.0).into()])],
         ),
         // The Library's edit mode, from the Device view: the Games tab's folders with their counts, a
         // place cut to be moved, and a new folder's name typed on the keyboard.

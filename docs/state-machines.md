@@ -277,7 +277,7 @@ State: `items{id, pinned}`, `menu`, `tray` (submenu path), `moving`, `unsaved`.
 | moving | long press | move ended, menu open | Battery watched (sync) | dock `a_long_press_while_moving_ends_the_move` |
 | any | tab left | menu, tray path and move closed | — | dock `back_at_the_top_of_the_tray_menu_goes_to_the_entrys_menu` |
 | — | Library read or start (with the library read) | entries gone from the library and not running dropped; the menu or move of one ends | `Save(Dock)` | dock `pins_of_entries_gone_…`, `the_menu_and_the_move_end_with_their_entry`, `pins_wait_for_the_library_before_any_is_dropped` |
-| — | settle, a built-in running and not on the dock | the Library put in pinned, first (so a move of it is saved with the pins); the Device view appended while it runs | — | dock `the_librarys_tile_is_always_there` |
+| — | settle, a built-in running and not on the dock | the Library put in pinned, first (so a move of it is saved with the pins); the Device view and Help appended while they run | — | dock `the_librarys_tile_is_always_there`; help `help_is_pinned_and_unpinned_like_any_entry_and_closes` |
 | — | the Library's Pin, Unpin or Quit | nothing: it has no Pin or Unpin in its menu or details, and its Quit does nothing; the Device view's Close (or Quit) closes it | — | same; setup `the_device_view_runs_on_the_dock_until_it_is_closed` |
 
 ## Second screen (bottom/)
@@ -466,6 +466,21 @@ confirmed by a second on either. Both show `act_label` (views/power.rs).
 | Gyro → notice + `CalibrateGyro`; result notice; without one the notice goes after 30 s. The pad thread always answers: `GyroCalibrated(false)` at once with no gyro, and 3 s after the request when the gyro sent too few samples to end it (a sensor hub not up yet) | `the_gyros_hold_still_shows_until_it_answers_at_most_30_s`; system `a_gyro_calibration_without_a_gyro_is_answered`, `a_calibration_without_samples_fails_in_time` |
 | Players and controllers (`device_view::controllers`): a count of players, 1 to 8 (1 at first), and every controller the pad thread takes, remembered by its key with its name and player, in the order first seen; both saved (`Save(Controllers)`). `--Controller(Connected{key, name})-->` unknown: listed as player 1, connected, notice (`Controller(name, 1)`), saved; known: connected (a new name saved). `--Disconnected(key)-->` listed, not connected (shown dimmed, never dropped). The count's row (tap, or `StepCount(±1)` from the pad's left and right) steps it round 1..8, and the controllers of players gone go to player 1. A controller's row (tap, or `Step(i, ±1)`) steps its player round 1..count; with one player, or a row not there, nothing. Each change → `Save(Controllers)`, `Players{count, by key}`. The pad thread is sent `Players` only on a change, and at start from the same file the state reads: a controller not among them is player 1 there as here. The Device view shows them on its right side (in place of a stick calibration while one runs): the count, then each controller with its player, a disconnected one's value dimmed, ‹› where there is another value to step to; the pad's left and right on a row step it (views `left_and_right_step_the_players_and_a_controllers_player`; snapshot `device-controllers.png`) | `a_new_controller_joins_player_1_with_a_notice_and_is_remembered`, `a_row_tapped_or_stepped_cycles_its_player_within_the_count`, `lowering_the_count_moves_controllers_of_players_gone_to_player_1`, `a_disconnected_controller_keeps_its_player_and_can_be_given_another`, `players_step_round_within_the_count`, `the_saved_form_has_no_connection` |
 | Refresh → `CalibrateRefresh` once at a time, the bottom screen off (`Outputs`) while it runs; `CalibrationRate(hz)` from the tool (`clamshell ctl calibration rate HZ`) → `Refresh(hz)` while it runs, nothing otherwise; result → the bottom screen's power and the rate given back (`Outputs`, `Refresh(0)`), one turned off by hand meanwhile staying off | `the_refresh_calibration_runs_once_at_a_time_…`; tests `a_refresh_calibration_sets_the_screens_and_then_gives_them_back` |
+
+## Help (help.rs)
+
+Help is a built-in app (`BuiltinApp::Help`, runs while open, on the dock while it runs or pinned), placed in
+the starter library.json's Apps. Its lines are worked out in the state, so the list's length is known there:
+the left column from the tables the pad's input goes by (`controls::HOME`, `controls::HOME_CHORDS`,
+`controls::PAD`), the right from `bottom::touch::TOUCH` and `help::GOOD_TO_KNOW`; a `\n` in a text starts a
+line of its own.
+
+| Transition | Test |
+|---|---|
+| the Help entry or its dock tile → it runs (on the dock) and shows; Close or B → closed, the Library in its place | `help_is_pinned_and_unpinned_like_any_entry_and_closes`; views `on_help_the_pad_scrolls_and_b_closes` |
+| a new user's dock (the home's starting `dock.json`, copied only when the home has none) has Help pinned; Unpin (its menu, or X in the Library) removes it from the dock while it isn't running, its entry staying in the Library | `help_is_pinned_and_unpinned_like_any_entry_and_closes`; system `a_new_users_dock_pins_help` |
+| every row of `HOME_CHORDS` and `PAD` is drawn, named by its inputs, and every line of every text whole at the device's size | views `help_shows_every_control_and_every_line_whole`; snapshots `help.png`, `help-end.png` |
+| the two columns scroll together as `ListId::Help`: a finger on them, the wheel, or the pad's shoulders (a page) and triggers (an end); the focus is on Close, whose only move by direction is down to the second screen, so a text page has no trap | views `on_help_the_pad_scrolls_and_b_closes`; snapshot focus `help.png`; randomized test (its targets) |
 
 ## Pad route and pointer (nav/pad.rs, nav/pointer.rs)
 

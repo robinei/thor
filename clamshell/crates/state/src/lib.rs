@@ -64,6 +64,7 @@ pub mod device_view;
 pub mod dock;
 mod effect;
 mod event;
+pub mod help;
 mod id;
 pub mod idle;
 pub mod keymap;

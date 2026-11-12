@@ -581,3 +581,55 @@ fn only_a_list_that_scrolls_takes_up_and_down() {
         }
     }
 }
+
+/// Help shows every row of the tables the pad's input goes by (Home's combinations and the buttons on
+/// ClamShell's screens) named by their inputs, and every line of its texts whole, at the device's size,
+/// scrolled through from its first line to its last.
+#[test]
+fn help_shows_every_control_and_every_line_whole() {
+    use clamshell_state::controls::{HOME_CHORDS, PAD};
+    use clamshell_state::{EntryAct, ListEvent, ListId};
+    let mut state =
+        State::new(Init { library: Some(clamshell_library::demo::library()), account: clamshell_state::setup::account::Account::NoHelper, ..Init::default() });
+    state.apply(Event::Entry(clamshell_state::BuiltinApp::Help.id().into(), EntryAct::Play), &mut Vec::new());
+    assert!(matches!(state.top(), clamshell_state::Top::App { app: clamshell_state::BuiltinApp::Help, .. }), "{:?}", state.top());
+    let mut cache = DrawCache::load();
+    let mut draw = |state: &State| {
+        let mut rec = Recording::default();
+        let mut targets = Vec::new();
+        let mut canvas = Canvas::new(&mut rec, (1920, 1080), 1.0, &mut cache);
+        let (mut images, mut scratch) = (Images::synchronous(), Scratch::default());
+        let mut f = Frame::new(&mut canvas, state, &mut images, &mut scratch, &mut targets);
+        top(&mut f, Rect::new(0.0, 0.0, 1920.0, 1080.0));
+        let out = f.finish();
+        (String::from_utf8_lossy(rec.all_text()).into_owned(), out)
+    };
+    let (mut text, out) = draw(&state);
+    let visible = out.lists[ListId::Help.index()].expect("Help reports its lines");
+    state.apply(ListEvent::Visible(ListId::Help, visible).into(), &mut Vec::new());
+    let rows = clamshell_state::help::rows();
+    assert!(visible < rows as f32, "it scrolls: {visible} of {rows}");
+    for _ in 0..rows {
+        state.apply(ListEvent::Scroll(ListId::Help, visible.floor()).into(), &mut Vec::new());
+        text.push_str(&draw(&state).0);
+    }
+    assert!(!text.contains('…'), "a line is cut: {text}");
+    let label = |row: &dyn Fn(&mut String) -> std::fmt::Result| {
+        let mut s = String::new();
+        row(&mut s).map(|()| s).unwrap_or_default()
+    };
+    for row in &HOME_CHORDS {
+        let name = format!("Home + {}", label(&|s: &mut String| row.label(s)));
+        assert!(text.contains(&name), "{name}");
+        assert!(row.says.split('\n').all(|line| text.contains(line)), "{}", row.says);
+    }
+    for row in &PAD {
+        let name = label(&|s: &mut String| row.label(s));
+        assert!(text.contains(&name), "{name}");
+        assert!(row.says.split('\n').all(|line| text.contains(line)), "{}", row.says);
+    }
+    let texts = clamshell_state::bottom::touch::TOUCH.iter().chain(clamshell_state::help::GOOD_TO_KNOW.iter());
+    for (name, says) in texts {
+        assert!(text.contains(name) && says.split('\n').all(|line| text.contains(line)), "{name}: {says}");
+    }
+}

@@ -734,6 +734,13 @@ Pointer(Activate(Device(Sticks)))
   CalibrateSticks
 -- device-sticks.png
 -- device-password.png
+== group help.png
+Tick 1760000000
+  Keymap 0 "Default"
+  PadRoute Ui
+  Lights(..)
+-- help.png
+-- help-end.png
 == group library-edit.png
 Tick 1760000000
   Keymap 0 "Default"

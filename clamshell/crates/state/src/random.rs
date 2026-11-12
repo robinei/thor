@@ -279,6 +279,7 @@ fn targets(rng: &mut Rng, s: &State) -> Vec<Id> {
             .chain(std::iter::once(Id::Device(DeviceId::Players)))
             .chain((0..s.device_view().controllers().list().len() as u16).map(|i| Id::Device(DeviceId::Controller(i)))),
         ),
+        Top::App { app: BuiltinApp::Help, .. } => ids.extend([Id::CloseHelp, Id::List(ListId::Help)]),
         // The step's own; the tab's below are the step's tab's.
         Top::App { app: BuiltinApp::Setup, .. } => ids.extend([SetupId::Password, SetupId::Next, SetupId::Back].map(Id::Setup)),
         // The edit mode's: its tabs, its rows, and its actions.

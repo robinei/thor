@@ -4,7 +4,7 @@
 use clamshell_state::settings::Setting;
 use clamshell_state::{Event, Id, Init, LibraryViewId, PadInput, PointerEvent, SettingsId, State, Tab};
 use clamshell_ui::Screen;
-use clamshell_ui::input::focus::{back, default_focus, navigate, shortcut};
+use clamshell_ui::input::focus::{back, default_focus, navigate, shortcut, shoulder, trigger};
 use clamshell_ui::input::nav::Dir;
 use clamshell_ui::screens::Screens;
 
@@ -551,4 +551,30 @@ fn the_screens_off_button_is_pressed_with_a_and_the_waking_touch_sets_nothing() 
     core.up(finger, End::Release, now);
     assert_eq!(core.state().idle().stage(), Stage::Awake, "woken");
     assert_eq!(core.state().levels().level(Level::Brightness), Some(60), "the touch set nothing");
+}
+
+/// On Help the focus starts on Close, the shoulders page through its lines and the triggers go to their
+/// ends, down goes on to the second screen, and B closes it.
+#[test]
+fn on_help_the_pad_scrolls_and_b_closes() {
+    use clamshell_state::{BuiltinApp, EntryAct, ListEvent, ListId};
+    let mut s =
+        State::new(Init { library: Some(clamshell_library::demo::library()), account: clamshell_state::setup::account::Account::NoHelper, ..Init::default() });
+    s.apply(Event::Entry(BuiltinApp::Help.id().into(), EntryAct::Play), &mut Vec::new());
+    let d = frames(&s);
+    assert_eq!(default_focus(&d, Screen::Top), Some(Id::CloseHelp));
+    focus(&mut s, Id::CloseHelp);
+    // (As the frame reports how many lines show.)
+    s.apply(ListEvent::Visible(ListId::Help, 12.5).into(), &mut Vec::new());
+    let d = frames(&s);
+    let page = 12.0;
+    assert!(shoulder(&s, &d, 1).eq([ListEvent::Scroll(ListId::Help, page).into()]));
+    assert_eq!(trigger(&s, &d, -1), Some(ListEvent::Scroll(ListId::Help, -(clamshell_state::help::rows() as f32)).into()));
+    let up = navigate(&s, &d, &Screens::default(), Dir::Up);
+    assert!(matches!(up, None | Some(Event::Pointer(PointerEvent::Focus(Id::CloseHelp)))), "nothing above: {up:?}");
+    assert!(
+        matches!(navigate(&s, &d, &Screens::default(), Dir::Down), Some(Event::Pointer(PointerEvent::Focus(id))) if !id.on_top()),
+        "on to the second screen"
+    );
+    assert_eq!(back(&s, &d), Some(PointerEvent::Activate(Id::CloseHelp).into()));
 }

@@ -16,6 +16,18 @@
 //! The UI decides which fingers point, in its input state machine. The state keeps whether it is
 //! pointing.
 
+/// What a touch on the second screen does, each with its rule, for Help: the pointing above, a key held
+/// on the on-screen keyboard ([`crate::bottom::keyboard`]), a long press's menu, and a level's control in
+/// the bar. A text's `\n` starts a line of its own (see [`crate::help`]).
+pub const TOUCH: [(&str, &str); 6] = [
+    ("Drag below the bar", "moves the pointer"),
+    ("Tap after a drag", "clicks"),
+    ("Two fingers", "scroll"),
+    ("Hold a key", "holds it down"),
+    ("Long press", "a tile's or a row's menu"),
+    ("Slide a level", "on its icon in the bar"),
+];
+
 /// What the virtual touchpad needs of the second screen: its size in pixels, which the touchscreen
 /// covers, and its resolution, the whole pixels per millimetre (see
 /// [`crate::presentation::Panel::pixels_per_mm`]), which libinput's acceleration goes by.

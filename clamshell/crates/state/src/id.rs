@@ -73,6 +73,8 @@ pub enum Id {
     /// The Power tab's actions (see [`crate::power`]) and its list of what is using the machine (see
     /// [`crate::status::battery`]).
     Power(PowerId),
+    /// Help's Close (see [`crate::help`]).
+    CloseHelp,
     /// An arrow at an edge of the main screen while Home is held: the previous window of the program shown
     /// there, or with `next` its next. A press acts on it as it comes down ([`crate::PointerEvent::Act`]),
     /// as the pad's window keys do (`HardwareKey::WindowPrevious`, `HardwareKey::WindowNext`), so it is
@@ -267,7 +269,7 @@ impl Id {
     /// Whether this target is on the main screen: the built-in apps' and the main screen's overlay's;
     /// everything else is on the second screen.
     pub fn on_top(&self) -> bool {
-        matches!(self, Id::LibraryView(_) | Id::Device(_) | Id::Setup(_) | Id::WindowArrow { .. } | Id::OverviewWindow(_))
+        matches!(self, Id::LibraryView(_) | Id::Device(_) | Id::Setup(_) | Id::CloseHelp | Id::WindowArrow { .. } | Id::OverviewWindow(_))
     }
 }
 
