@@ -100,7 +100,7 @@ setup-unreadable.png 082c4f45ccd95337
 setup-wifi.png 8ea91506c11bd0b4
 setup-zone.png 260a82bc3dbfc2ef
 slider.png 2b842e50d15f1e4e
-status-low.png ebf214d8228b9d8d
+status-low.png a31e6c61f403a679
 sysinfo-full.png da744aa55ba644ba
 sysinfo.png 3578ff45bab24795
 time-by-hand.png af8e8c946513c645

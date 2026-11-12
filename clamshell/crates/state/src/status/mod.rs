@@ -14,7 +14,8 @@ use time::{TimePage, TimeZones};
 
 /// Battery levels at which a notification warns, over the bottom screen, while discharging. Each warns
 /// once until the battery stops discharging. On the charger with the charge held at a limit, it isn't
-/// charging but isn't discharging either. UPower hibernates the device at 3 % (the image's UPower.conf).
+/// charging but isn't discharging either. UPower acts at 3 % (thor-system's UPower.conf): it hibernates where
+/// the system can and powers off where it can't, as on the Thor for now.
 const WARN_AT: [u8; 2] = [10, 5];
 
 /// The system's status as system threads read it.
@@ -149,7 +150,7 @@ impl Sys {
             id: NotificationId::Battery,
             app: "ClamShell".to_owned(),
             summary: format!("Battery at {level} %"),
-            body: "Plug in the charger: at 3 % the device hibernates.".to_owned(),
+            body: "Plug in the charger: at 3 % the device shuts down.".to_owned(),
             urgency: if at == WARN_AT[1] { Urgency::Critical } else { Urgency::Normal },
             action: None,
             timeout_ms: -1,
@@ -216,7 +217,7 @@ mod tests {
         assert_eq!(notify(&mut s, None), None, "no battery");
         assert_eq!(notify(&mut s, Some(10)), Some(("Battery at 10 %".into(), Urgency::Normal)));
         let body = &s.notifications().get(NotificationId::Battery).unwrap().body;
-        assert_eq!(body, "Plug in the charger: at 3 % the device hibernates.");
+        assert_eq!(body, "Plug in the charger: at 3 % the device shuts down.");
         assert_eq!(notify(&mut s, Some(5)), Some(("Battery at 5 %".into(), Urgency::Critical)));
         assert_eq!(notify(&mut s, Some(4)), None, "once");
         let mut s = state();
