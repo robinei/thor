@@ -49,9 +49,13 @@
 //!     opens by its name. Each name at the top of `dir` gives one entry: a file, or a folder matched itself
 //!     (`*/`) or through a file in it (`*/*.cue`). Where several files in a folder match, the first
 //!     pattern wins, then the first name.
-//!   - `items` makes each matched folder a group. In it and every folder under it, the files matching
-//!     these patterns are entries and the folders containing any are groups, such as a series' seasons and
-//!     their episodes.
+//!   - `items` makes each matched folder a group, mirroring the folders under it as deep as they go. In it
+//!     and every folder under it, the files matching these patterns are entries and the folders containing
+//!     any (at any depth) are groups; a folder with none under it isn't there. A group lists its folders
+//!     first, then its files, and plays and enqueues all of them in that order. So a series has its
+//!     seasons and their episodes, and Music (`"match": ["*/", "*.flac"], "items": ["*.flac"]`) has an
+//!     artist's folder holding albums, or an album alone, as `~/Music` has them, and a track directly in
+//!     it as an entry of its own. The scan reads only names, never what is in the files.
 //!   - `metadata` says where its entries' covers, screenshots and other details come from:
 //!     `libretro:<system>`, `tmdb:movie` or `tmdb:tv`. The services' keys are in `keys` (see
 //!     [`crate::library::meta`]).

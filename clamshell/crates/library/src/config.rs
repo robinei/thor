@@ -90,8 +90,9 @@ pub enum Source {
 ///
 /// `id` names the entries as `<id>:<path in dir>`, and `place`, a declared place's id, says where they
 /// show. `match` and `items` say what is an entry: `match` is matched against paths in `dir`, one part
-/// per folder level (`*/*.cue`), and `items` against a matched folder's own entries; without `match`, the
-/// runner's patterns are used, and `also` adds to either. `metadata` says where their covers and details
+/// per folder level (`*/*.cue`), and `items` against the files in a matched folder and the folders under
+/// it, each folder with such files under it a group (a series' seasons, an artist's albums); without
+/// `match`, the runner's patterns are used, and `also` adds to either. `metadata` says where their covers and details
 /// come from. `runner`, an id, opens them all; without it, each opens with the runner its file name
 /// matches.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

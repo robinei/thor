@@ -571,4 +571,61 @@ mod tests {
         assert_eq!((games.entries.iter().map(|&i| lib.entries()[i].title.as_str()).collect::<Vec<_>>(), games.hint.as_str()), (vec!["SNES"], ""));
         assert_eq!(build::hint(&["/a/x", "/b/y"]), "Nothing here yet: its files go in /a/x, /b/y", "in no one dir");
     }
+
+    /// The starter's Music mirrors ~/Music: a folder of folders is a folder (an artist), a folder of
+    /// tracks a group of them (an album, played and enqueued as a whole), as deep as it goes; a folder with
+    /// both lists its folders, then its tracks; a track directly in ~/Music is an entry of its own beside
+    /// the folders, and a folder with no tracks under it isn't there. Only names are read: the tracks can't
+    /// be opened. Its Films and TV are as before, with the same mechanism: a series' seasons, a film alone
+    /// or in its folder.
+    #[test]
+    fn the_starters_music_mirrors_the_music_folder() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let starter = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packages/thor-session/root/usr/share/thor/home/.config/clamshell/library.json");
+        let tracks = [
+            "Music/Artist/Album One/01 First.flac",
+            "Music/Artist/Album One/02 Second.flac",
+            "Music/Artist/Album Two/CD 1/01 Only.mp3",
+            "Music/Artist/Live.ogg",
+            "Music/Flat Album/a.opus",
+            "Music/Flat Album/b.opus",
+            "Music/Loose.m4a",
+        ];
+        for f in tracks.iter().chain(&["Music/Artist/Album One/cover.jpg", "Music/Scans/back.jpg"]) {
+            let p = home.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, "").unwrap();
+        }
+        for f in tracks {
+            std::fs::set_permissions(home.join(f), std::fs::Permissions::from_mode(0o000)).unwrap();
+        }
+        for f in ["Videos/Films/Alien.mkv", "Videos/Films/Heat/Heat.mkv", "Videos/TV/Show/Season 1/Show S01E02 Two.mkv"] {
+            let p = home.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "").unwrap();
+        }
+        let lib = load(&Sources { config: Some(starter), home: Some(home.to_path_buf()), ..Sources::default() }).library;
+        let titles = |ids: &[usize]| ids.iter().map(|&i| lib.entries()[i].title.clone()).collect::<Vec<_>>();
+        let tab = |name: &str| titles(&lib.collections.iter().find(|c| c.name == name).unwrap().entries);
+        let entry = |title: &str| lib.entries().iter().find(|g| g.title == title).unwrap();
+        assert_eq!(tab("Music"), ["Artist", "Flat Album", "Loose"], "folders first, no Scans");
+        let artist = entry("Artist");
+        assert_eq!(titles(&artist.items), ["Album One", "Album Two", "Live"], "its albums, then its own tracks");
+        assert_eq!(titles(&entry("Album One").items), ["01 First", "02 Second"]);
+        assert_eq!(entry("Album One").box_front, Some(home.join("Music/Artist/Album One/cover.jpg")));
+        assert_eq!(titles(&entry("Album Two").items), ["CD 1"], "as deep as it goes");
+        assert_eq!(titles(&entry("Flat Album").items), ["a", "b"], "a flat album as it was");
+        let loose = entry("Loose");
+        assert!(!loose.is_group() && &*loose.id == "music:Loose.m4a");
+        assert_eq!(loose.runner.as_ref().map(|r| &*r.key), Some("runner:music"));
+        assert_eq!(artist.runner.as_ref().map(|r| &*r.key), Some("runner:music"), "an artist plays and enqueues as an album does");
+        let all: Vec<PathBuf> =
+            ["Album One/01 First.flac", "Album One/02 Second.flac", "Album Two/CD 1/01 Only.mp3", "Live.ogg"].map(|f| home.join("Music/Artist").join(f)).into();
+        assert_eq!(lib.queue_files(lib.position("music:Artist").unwrap(), "runner:music"), all, "all of it, in list order");
+        assert_eq!(tab("Films"), ["Alien", "Heat"], "a film in its folder is the film");
+        assert_eq!(titles(&entry("Show").items), ["Season 1"]);
+        assert_eq!(titles(&entry("Season 1").items), ["2. Two"]);
+    }
 }

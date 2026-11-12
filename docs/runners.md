@@ -115,7 +115,15 @@ come in the order declared. Nothing has a place or an icon of ClamShell's choosi
   entries (else each opens by the runner its file's name matches). Without `match`, the files are its
   runner's (its patterns); `also` adds patterns to either. The SNES scan names SNES and adds `*.zip`
   (`"also": ["*.zip"]`), which would be Other files' by its name; the TV scan names none, its episodes
-  Video's by theirs. Several may fill one place (SNES on internal storage and on an SD card). `on`: the removable
+  Video's by theirs. `items` makes each folder `match` finds a group that mirrors the folders under it,
+  as deep as they go: the files `items` matches are its entries, a folder with such files anywhere under
+  it a group in it, and a folder with none isn't there. A group lists its folders, then its own files, and
+  plays and enqueues all of them in that order. So TV (`"match": ["*/"]`) has a series, its seasons and
+  their episodes, and Music (`"match": ["*/", "*.flac", ...]`, `"items": ["*.flac", ...]`) is laid out as
+  `~/Music` is: `Artist/Album/tracks` gives an artist's folder of albums, `Album/tracks` an album alone, a
+  folder with tracks and folders both is an album with its folders (CD 1, CD 2) listed first, and a track
+  directly in `~/Music` is an entry of its own beside them. The scan reads only names, never the files (no tags),
+  since the music may be on a slow SD card. Several may fill one place (SNES on internal storage and on an SD card). `on`: the removable
   filesystem its `dir` is on (`{ "label": "SD*" }`; `dir` then a path in it, `roms/snes`): while none
   matching is mounted the source is away (its entries' plays and settings kept), and it comes back when
   one is (a mount reads the library again).

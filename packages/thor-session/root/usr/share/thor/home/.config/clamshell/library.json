@@ -75,7 +75,7 @@
     { "type": "dir", "id": "scummvm", "dir": "~/Roms/scummvm", "place": "scummvm", "runner": "scummvm", "match": ["*/"] },
     { "type": "dir", "id": "films", "dir": "~/Videos/Films", "place": "films", "match": ["*.mkv", "*.mp4", "*.avi", "*.webm", "*/*.mkv", "*/*.mp4", "*/*.avi", "*/*.webm"], "metadata": "tmdb:movie" },
     { "type": "dir", "id": "tv", "dir": "~/Videos/TV", "place": "tv", "match": ["*/"], "items": ["*.mkv", "*.mp4", "*.avi", "*.webm"], "metadata": "tmdb:tv" },
-    { "type": "dir", "id": "music", "dir": "~/Music", "place": "music", "match": ["*/"], "items": ["*.mp3", "*.flac", "*.ogg", "*.opus", "*.m4a"] },
+    { "type": "dir", "id": "music", "dir": "~/Music", "place": "music", "match": ["*/", "*.mp3", "*.flac", "*.ogg", "*.opus", "*.m4a"], "items": ["*.mp3", "*.flac", "*.ogg", "*.opus", "*.m4a"] },
     { "type": "steam", "place": "steam", "metadata": "steam" },
     { "type": "desktop", "id": "Waydroid", "hide": true },
     { "type": "desktop", "id": "waydroid.*", "place": "apps", "runner": "android" },
