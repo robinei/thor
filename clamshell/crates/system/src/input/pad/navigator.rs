@@ -3,7 +3,8 @@
 
 use std::time::{Duration, Instant};
 
-use clamshell_state::{Event, PadInput};
+use clamshell_state::keymap::{Input, Side};
+use clamshell_state::{Event, PadInput, controls};
 use evdev::{AbsoluteAxisCode, KeyCode};
 
 use super::route::{Mapping, Out};
@@ -40,7 +41,7 @@ impl Navigator {
         let pulled = self.trigger_range.unit(v) >= TRIGGER_PULLED;
         let was = if right { &mut self.pulled.1 } else { &mut self.pulled.0 };
         if pulled && !*was {
-            out.events.push(Event::Pad(PadInput::Trigger(if right { 1 } else { -1 })));
+            out.events.extend(controls::pad_input(Input::Trigger(if right { Side::Right } else { Side::Left })).map(Event::Pad));
         }
         *was = pulled;
     }
@@ -57,22 +58,19 @@ impl Navigator {
         from((self.hat.0 as f32, self.hat.1 as f32), 0.5).or_else(|| from(self.stick, STICK_DIRECTION))
     }
 
-    /// A button's meaning. A is sent going down and up, since it is held like a press. The others are sent
-    /// when pressed, not on release or autorepeat.
+    /// A button's meaning, as [`controls::PAD`] says; a controller whose triggers are buttons pulls them
+    /// with these. A is sent going down and up, since it is held like a press. The others are sent when
+    /// pressed, not on release or autorepeat.
     fn button(key: KeyCode, press: Press) -> Option<PadInput> {
-        match (key, press) {
-            (KeyCode::BTN_SOUTH, Press::Down | Press::Up) => Some(PadInput::A(press == Press::Down)),
+        let input = match key {
+            KeyCode::BTN_TL2 => Input::Trigger(Side::Left),
+            KeyCode::BTN_TR2 => Input::Trigger(Side::Right),
+            key => Input::Button(super::codes::button_of(key)?),
+        };
+        match (controls::pad_input(input)?, press) {
+            (PadInput::A(_), Press::Down | Press::Up) => Some(PadInput::A(press == Press::Down)),
             (_, Press::Up | Press::Repeat) => None,
-            (KeyCode::BTN_EAST, _) => Some(PadInput::B),
-            (KeyCode::BTN_NORTH, _) => Some(PadInput::Y),
-            (KeyCode::BTN_WEST, _) => Some(PadInput::X),
-            (KeyCode::BTN_START, _) => Some(PadInput::Start),
-            (KeyCode::BTN_TL, _) => Some(PadInput::Shoulder(-1)),
-            (KeyCode::BTN_TR, _) => Some(PadInput::Shoulder(1)),
-            (KeyCode::BTN_TL2, _) => Some(PadInput::Trigger(-1)),
-            (KeyCode::BTN_TR2, _) => Some(PadInput::Trigger(1)),
-            (KeyCode::BTN_SELECT, _) => Some(PadInput::Switch),
-            _ => None,
+            (meaning, Press::Down) => Some(meaning),
         }
     }
 }
@@ -120,6 +118,20 @@ impl Mapping for Navigator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every button in the table Help shows (`controls::PAD`) means what the table says.
+    #[test]
+    fn every_button_in_the_table_means_what_it_says() {
+        for (input, meaning) in controls::PAD.iter().flat_map(|row| row.inputs) {
+            let code = match *input {
+                Input::Button(b) => super::super::codes::button_codes(b).first().copied(),
+                Input::Trigger(Side::Left) => Some(KeyCode::BTN_TL2),
+                Input::Trigger(Side::Right) => Some(KeyCode::BTN_TR2),
+                _ => None,
+            };
+            assert_eq!(code.and_then(|code| Navigator::button(code, Press::Down)), Some(*meaning), "{input:?}");
+        }
+    }
 
     #[test]
     fn repeats_held_directions_and_passes_buttons() {

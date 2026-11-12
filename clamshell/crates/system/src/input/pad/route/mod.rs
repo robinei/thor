@@ -8,11 +8,12 @@
 use clamshell_state::HardwareKey;
 use std::time::Instant;
 
+use clamshell_state::controls::{self, HomeAction};
 use clamshell_state::{Event, PadInput, PadRoute};
 use evdev::{AbsoluteAxisCode, KeyCode};
 
 use crate::input::flick::Flick;
-use clamshell_state::keymap::{Dir, Keymap};
+use clamshell_state::keymap::{Button, Input, Keymap, Side};
 
 use super::listen::Listener;
 use super::motion::{Sample, interval};
@@ -160,10 +161,11 @@ fn away(route: PadRoute) -> bool {
     route != PadRoute::Game
 }
 
-/// Home held with one of these buttons gives ClamShell's system shortcut, and the game never sees the
-/// button. Directional flicks are recognised separately from normalised stick axes.
-const SYSTEM: [(KeyCode, HardwareKey); 3] =
-    [(KeyCode::BTN_TR, HardwareKey::Screenshot), (KeyCode::BTN_THUMBR, HardwareKey::BottomView), (KeyCode::BTN_START, HardwareKey::BottomPower)];
+/// What button `code` does held with Home, if it is one of Home's combinations
+/// ([`controls::HOME_CHORDS`]).
+fn chord(code: KeyCode) -> Option<HomeAction> {
+    super::codes::button_of(code).and_then(|b| controls::home_chord(Input::Button(b)))
+}
 
 /// Home with B: if B is let go before this, the window in front closes. If held this long, its program
 /// quits.
@@ -185,11 +187,11 @@ enum Home {
 /// Routes the pad's events. The home button is ClamShell's:
 ///
 /// - On its own it is [`Event::Home`], sent on release so it can start a combination.
-/// - Held with a button of [`SYSTEM`], it gives that shortcut.
-/// - Held with View: [`PadInput::Switch`], moving the pad between the game and the second screen.
-/// - Held, then B: the window in front closes if B is let go at once, or its program quits if B is held.
-/// - Held, then the Thor's Back button with a game in front: the game's Guide button while both are held.
-///   That opens Steam's overlay, and buttons pressed in the meantime go to the game, for Steam's chords.
+/// - Held with a button or a flick of the right stick of [`controls::HOME_CHORDS`], it does what that
+///   says: a key's action, the pad moved between the game and the second screen, the window in front
+///   closed (B let go at once) or its program quit (B held), or with a game in front the game's Guide
+///   button while both are held, which opens Steam's overlay, buttons pressed in the meantime going to
+///   the game, for Steam's chords.
 /// - Held with any other button, that button is Home's too. The game sees neither it nor its release,
 ///   and letting Home go isn't Home.
 ///
@@ -411,25 +413,13 @@ impl PadRouter {
             Some((code, press)) if self.taken.contains(&code) => {
                 if press == Press::Up {
                     self.taken.retain(|&k| k != code);
-                    if code == KeyCode::BTN_EAST && self.closing.take().is_some() {
+                    if chord(code) == Some(HomeAction::Close) && self.closing.take().is_some() {
                         out.events.push(Event::HardwareKey(HardwareKey::CloseWindow));
                     }
-                    if code == BACK_KEY && self.home == Home::Guide {
+                    if chord(code) == Some(HomeAction::Guide) && self.home == Home::Guide {
                         self.guide(false, out);
                         self.home = Home::Held { combined: true };
                     }
-                }
-                return;
-            }
-            // Home, then Back, with a game in front, is Guide while both are held. Back isn't the keymap's
-            // then.
-            Some((code, Press::Down)) if held && code == BACK_KEY => {
-                self.taken.push(code);
-                if self.route == PadRoute::Game {
-                    self.home = Home::Guide;
-                    self.guide(true, out);
-                } else {
-                    self.home = Home::Held { combined: true };
                 }
                 return;
             }
@@ -439,42 +429,33 @@ impl PadRouter {
                 if Flick::centered([x, y]) && !held {
                     self.stick_taken = false;
                 }
+                // The right stick's combinations are keys.
                 if held && let Some(direction) = self.flick.update([x, y]) {
                     self.home = Home::Held { combined: true };
-                    let action = match direction {
-                        Dir::Left => HardwareKey::WindowPrevious,
-                        Dir::Right => HardwareKey::WindowNext,
-                        Dir::Up => HardwareKey::WindowUp,
-                        Dir::Down => HardwareKey::WindowDown,
-                    };
-                    out.events.push(Event::HardwareKey(action));
+                    if let Some(HomeAction::Key(key)) = controls::home_chord(Input::StickDir(Side::Right, direction)) {
+                        out.events.push(Event::HardwareKey(key));
+                    }
                 }
                 return;
             }
-            // Home with B closes the window if let go soon, and quits once held (see the tick).
-            Some((KeyCode::BTN_EAST, Press::Down)) if held => {
-                self.home = Home::Held { combined: true };
-                self.taken.push(KeyCode::BTN_EAST);
-                self.closing = Some(now + QUIT_HOLD);
-                return;
-            }
-            // Home with View moves the pad between the game and the second screen, View being the game's.
-            Some((KeyCode::BTN_SELECT, Press::Down)) if held => {
-                self.home = Home::Held { combined: true };
-                self.taken.push(KeyCode::BTN_SELECT);
-                out.events.push(Event::Pad(PadInput::Switch));
-                return;
-            }
-            Some((code, Press::Down)) if held && let Some(&(_, shortcut)) = SYSTEM.iter().find(|(k, _)| *k == code) => {
-                self.home = Home::Held { combined: true };
-                self.taken.push(code);
-                out.events.push(Event::HardwareKey(shortcut));
-                return;
-            }
-            // Any other button with Home held is Home's too. The game sees neither it nor its release.
+            // A button with Home held is Home's: its combination, if it has one. The game sees neither it
+            // nor its release.
             Some((code, Press::Down)) if held => {
                 self.home = Home::Held { combined: true };
                 self.taken.push(code);
+                match chord(code) {
+                    Some(HomeAction::Key(key)) => out.events.push(Event::HardwareKey(key)),
+                    // View is the game's on its own.
+                    Some(HomeAction::Switch) => out.events.push(Event::Pad(PadInput::Switch)),
+                    // The window closes if B is let go soon; its program quits once held (see the tick).
+                    Some(HomeAction::Close) => self.closing = Some(now + QUIT_HOLD),
+                    // With a game in front, Guide while both are held. Back isn't the keymap's then.
+                    Some(HomeAction::Guide) if self.route == PadRoute::Game => {
+                        self.home = Home::Guide;
+                        self.guide(true, out);
+                    }
+                    Some(HomeAction::Guide) | None => {}
+                }
                 return;
             }
             // The same for the D-pad's left and right.
@@ -499,8 +480,11 @@ impl PadRouter {
             && code == BACK_KEY
             && matches!(self.route, PadRoute::Ui | PadRoute::Mouse | PadRoute::Keys)
         {
-            if press == Press::Down && self.route == PadRoute::Ui {
-                out.events.push(Event::Pad(PadInput::Back));
+            if press == Press::Down
+                && self.route == PadRoute::Ui
+                && let Some(input) = controls::pad_input(Input::Button(Button::Back))
+            {
+                out.events.push(Event::Pad(input));
             }
             return;
         }

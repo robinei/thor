@@ -58,6 +58,7 @@ pub mod bottom;
 pub mod builtin_apps;
 mod clock;
 pub mod colour;
+pub mod controls;
 pub mod curve;
 pub mod device_view;
 pub mod dock;

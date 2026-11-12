@@ -478,3 +478,51 @@ fn home_tapped_with_the_stick_at_rest_leaves_it_the_games() {
     r.event(Raw::REPORT, now, &mut out);
     assert!(out.pad.contains(&Raw::abs(AbsoluteAxisCode::ABS_RX, 30000)), "{:?}", out.pad);
 }
+
+/// Every combination in the table Help shows (`controls::HOME_CHORDS`) does what the table says, from the
+/// game: Home held, the button pressed and let go at once, or the right stick flicked.
+#[test]
+fn every_home_chord_in_the_table_does_what_it_says() {
+    for (input, action) in controls::HOME_CHORDS.iter().flat_map(|row| row.inputs) {
+        let (mut r, mut out) = router(PadRoute::Game);
+        for code in [AbsoluteAxisCode::ABS_RX, AbsoluteAxisCode::ABS_RY] {
+            r.snapshot.axes.push(Axis { code, value: 0, rest: 0 });
+        }
+        let now = Instant::now();
+        event(&mut r, key(KeyCode::BTN_MODE, Press::Down), now, &mut out);
+        let guide_down = out.pad.len();
+        let read = match *input {
+            Input::Button(b) => {
+                let code = super::super::codes::button_codes(b).first().copied().unwrap();
+                event(&mut r, key(code, Press::Down), now, &mut out);
+                event(&mut r, key(code, Press::Up), now, &mut out);
+                true
+            }
+            Input::StickDir(Side::Right, dir) => {
+                let (axis, value) = match dir {
+                    clamshell_state::keymap::Dir::Left => (AbsoluteAxisCode::ABS_RX, -30000),
+                    clamshell_state::keymap::Dir::Right => (AbsoluteAxisCode::ABS_RX, 30000),
+                    clamshell_state::keymap::Dir::Up => (AbsoluteAxisCode::ABS_RY, -30000),
+                    clamshell_state::keymap::Dir::Down => (AbsoluteAxisCode::ABS_RY, 30000),
+                };
+                event(&mut r, Raw::abs(axis, value), now, &mut out);
+                event(&mut r, Raw::abs(axis, 0), now, &mut out);
+                true
+            }
+            _ => false,
+        };
+        assert!(read, "{input:?}: not a combination the router reads");
+        event(&mut r, key(KeyCode::BTN_MODE, Press::Up), now, &mut out);
+        let expected = match *action {
+            HomeAction::Key(k) => vec![Event::HardwareKey(k)],
+            HomeAction::Switch => vec![Event::Pad(PadInput::Switch)],
+            HomeAction::Close => vec![Event::HardwareKey(HardwareKey::CloseWindow)],
+            HomeAction::Guide => {
+                let guide = out.pad.get(guide_down..).unwrap_or_default();
+                assert!(guide.contains(&Raw::key(KeyCode::BTN_MODE, Press::Down)), "{input:?}: the game's Guide: {guide:?}");
+                vec![]
+            }
+        };
+        assert_eq!(actions(&out), expected, "{input:?}");
+    }
+}

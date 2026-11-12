@@ -574,7 +574,10 @@ samples bound to a stick, so a report's changes reach the game as one report, wi
 
 Home + right stick press switches to the windows' tab and back; Home + Start controls bottom power; Home + R1
 takes a screenshot; Home + B closes or quits; Home + Select switches the pad between the top screen and the
-second screen (see Pad route). The D-pad doesn't move windows or switch the bottom view. Tests:
+second screen (see Pad route). These are the rows of one table in the state, `controls::HOME_CHORDS`, which the
+router goes by and Help shows; each row does what it says
+(`every_home_chord_in_the_table_does_what_it_says`). The pad's buttons on ClamShell's screens are
+`controls::PAD`, which the navigator goes by (`navigator::every_button_in_the_table_means_what_it_says`). The D-pad doesn't move windows or switch the bottom view. Tests:
 `home_chords_use_the_right_stick_and_not_the_dpad`, `home_with_view_switches_the_pad_from_any_route`, and the B and R1
 chord tests. The UI's overlay over the top screen's window draws the window arrows while Home is held
 (`Id::WindowArrow`); a press on one sends `PointerEvent::Act` as it comes down, which the state turns into the same `HardwareKey` event as the pad's window keys (`a_window_arrow_pressed_steps_as_the_window_key`).
