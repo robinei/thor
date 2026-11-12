@@ -80,9 +80,10 @@ which can't be skipped, and nothing of the user's is started until the account h
 (`clamshell_state::setup::account::Account::lets_programs_run`): every launch is held, and "Start with
 ClamShell" waits, until the account, read at every start, reads with a password. Unread, or unreadable
 (the helper failing, as when polkit refuses pkexec while the console's login is being replaced), it is
-held as one without: Setup shows over anything else, the account is read again (2 s after a failed read,
-the wait doubling up to a minute), and its password step can't be passed; only a machine with no helper
-at all lets programs run without one. While Setup shows, the second screen shows only the keyboard. What
+held as one without, and read again (2 s after a failed read, the wait doubling up to a minute). Before
+Setup was done, Setup shows over anything else meanwhile, and its password step can't be passed; once it
+was done (saved with ClamShell's state), nothing shows until a read says there is no password. Only a
+machine with no helper at all lets programs run without one. While Setup shows, the second screen shows only the keyboard. What
 runs before the password is ClamShell and the image's own services.
 
 Passwords are 8 characters at least; sshd (`/etc/ssh/sshd_config.d/50-thor.conf`) takes only `thor`, no

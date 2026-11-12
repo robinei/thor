@@ -8,12 +8,13 @@
 //! 2. Wi-Fi: the Wi-Fi tab's networks. Next goes on, joined or not.
 //! 3. The time zone: the time tab. Done ends Setup for good.
 //!
-//! What shows is worked out from the account as read and the step reached: an account read with no
-//! password, or one that couldn't be read, shows the first step whatever was reached, even after Setup was
-//! done; a password set moves past it. At the first start the first step shows while it is being read; at
-//! a later one nothing shows meanwhile, though programs are held until it reads with a password
-//! ([`crate::setup::Setup::holds_programs`]). The step reached isn't saved: after a restart Setup begins at
-//! Wi-Fi again.
+//! What shows is worked out from the account as read, whether Setup was done (saved, see
+//! [`crate::Init::first_start`]), and the step reached: an account read with no password shows the first
+//! step whatever was reached, even after Setup was done; a password set moves past it. Until Setup is
+//! done, the first step also shows while the account is unread or couldn't be read. Once it is done, an
+//! account not read yet or that failed to read shows nothing: it is read again quietly, and programs are
+//! held until it reads with a password ([`crate::setup::Setup::holds_programs`]). The step reached isn't
+//! saved: after a restart Setup begins at Wi-Fi again.
 
 use super::Setup;
 use super::account::{Account, PasswordStep};
@@ -48,7 +49,7 @@ impl Setup {
     /// The step of Setup showing, if it shows (see the module's doc).
     pub fn wizard(&self) -> Option<Step> {
         match (&self.account, self.first_start) {
-            (Account::Read { password: false, .. } | Account::Failed(_), _) | (Account::Unread, true) => Some(Step::Password),
+            (Account::Read { password: false, .. }, _) | (Account::Unread | Account::Failed(_), true) => Some(Step::Password),
             (_, false) => None,
             (account, true) => Some(match self.step {
                 Step::Password if account.password() => Step::Wifi,
@@ -192,8 +193,8 @@ mod tests {
         assert!(launch_now(&mut s, "zelda-lttp").iter().any(|e| matches!(e, Effect::Launch { .. })));
     }
 
-    /// An account that couldn't be read isn't one without a helper: the password step stays, Next can't
-    /// pass it, programs are held, and it is read again; even at a later start, and over a window in front.
+    /// At the first start, an account that couldn't be read isn't one without a helper: the password step
+    /// stays, Next can't pass it, programs are held, and it is read again.
     #[test]
     fn an_unreadable_account_keeps_setup_and_holds_programs() {
         let mut s = first_start();
@@ -201,16 +202,34 @@ mod tests {
         tap(&mut s, SetupId::Next);
         assert_eq!(s.setup().wizard(), Some(Step::Password), "not passable");
         assert!(s.setup().holds_programs() && s.setup().reads_account());
-        // A later start: nothing shows while it is read, but programs wait for it.
+    }
+
+    /// Once Setup is done, an account unread or that failed to read (polkit refusing pkexec while the
+    /// console's login is replaced) never brings Setup back: the window in front stays, programs are held
+    /// and it is read again. A read with a password lets them run; only one without brings Setup back.
+    #[test]
+    fn once_setup_is_done_a_failed_read_never_brings_it_back() {
+        let failed = || Event::Reading(Reading::Account(Account::Failed("no polkit agent".into())));
         let mut s = State::new(Init { account: Account::Unread, ..init() });
+        s.applied(Event::tick(100));
         s.applied(Event::Start);
-        assert_eq!(s.setup().wizard(), None);
+        assert_eq!(s.setup().wizard(), None, "nothing shows while it is read");
         assert!(!launch_now(&mut s, "zelda-lttp").iter().any(|e| matches!(e, Effect::Launch { .. })), "held while unread");
         s.observed(vec![win(7, "app")]);
         s.applied(crate::WindowEvent::Activate(7).into());
-        s.applied(Event::Reading(Reading::Account(Account::Failed("no polkit agent".into()))));
-        assert_eq!(s.setup().wizard(), Some(Step::Password));
-        assert!(s.session().top_window().is_none(), "Setup in front of the window");
+        for _ in 0..3 {
+            s.applied(failed());
+            assert_eq!(s.setup().wizard(), None, "Setup doesn't come back");
+            assert_eq!(s.session().top_window().map(|w| w.id), Some(7), "the window stays in front");
+            assert!(s.setup().holds_programs() && s.setup().reads_account());
+        }
+        assert_eq!(s.setup().reread_at(), Some(100 + 8), "read again");
+        assert!(!launch_now(&mut s, "zelda-lttp").iter().any(|e| matches!(e, Effect::Launch { .. })), "held while unreadable");
+        account(&mut s, true, true);
+        assert_eq!((s.setup().wizard(), s.setup().reread_at()), (None, None));
+        assert!(launch_now(&mut s, "zelda-lttp").iter().any(|e| matches!(e, Effect::Launch { .. })), "launches run");
+        account(&mut s, true, false);
+        assert_eq!(s.setup().wizard(), Some(Step::Password), "a read without a password brings it back");
     }
 
     /// A failed read (polkit refusing pkexec for a while) is read again while the watch that read it stays
@@ -224,7 +243,7 @@ mod tests {
         s.applied(Event::tick(100));
         s.applied(Event::Start);
         s.applied(failed());
-        assert_eq!(s.setup().wizard(), Some(Step::Password));
+        assert_eq!(s.setup().wizard(), None, "Setup done: it doesn't come back");
         let mut at = 100;
         for wait in [2, 4, 8, 16, 32, 60, 60] {
             assert_eq!(reread(&s.applied(Event::tick(at + wait - 1))), 0, "not before {wait} s");
