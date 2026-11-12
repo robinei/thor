@@ -171,6 +171,9 @@ class Packaging(unittest.TestCase):
         self.assertEqual((modes['etc/sudoers.d/'], modes['etc/sudoers.d/10-thor-wheel']), ('drwxr-x---', '-r--r-----'))
 
 
+QUIET = 'quiet loglevel=3 rd.udev.log_level=3 vt.global_cursor_default=0 systemd.show_status=error logo.nologo'
+
+
 class BootRecovery(unittest.TestCase):
     def machine(self):
         m = Machine()
@@ -267,7 +270,7 @@ for last; do :; done; echo "mv ${{last#{m.root}/run/thor-esp/}}" >> {m.root}/eve
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.coherent(m), '/thor-b/Image')
         prev = self.entry(m, 'thor-prev.conf')
-        self.assertEqual((prev['title'], prev['linux'], prev['options']), ('Thor, previous kernel', '/thor-a/Image', 'root=LABEL=THOR_ROOT rw'))
+        self.assertEqual((prev['title'], prev['linux'], prev['options']), ('Thor, previous kernel', '/thor-a/Image', f'root=LABEL=THOR_ROOT rw {QUIET}'))
         self.assertEqual((m.root / 'run/thor-esp/thor-a/Image').read_text(), 'old Image')
         self.assertEqual((m.root / 'var/lib/thor/boot-releases').read_text(), 'new\nold\n')
         # The next update fills the slot the previous entry named: that entry then names the other one.
@@ -302,7 +305,22 @@ for last; do :; done; echo "mv ${{last#{m.root}/run/thor-esp/}}" >> {m.root}/eve
         entry.write_text(entry.read_text() + 'options quiet loglevel=3\n')
         result = self.run_boot(m)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(bootimg.read(m.root / 'run/thor-esp/KERNEL')['cmdline'], 'root=LABEL=THOR_ROOT rw quiet loglevel=3')
+        self.assertEqual(bootimg.read(m.root / 'run/thor-esp/KERNEL')['cmdline'], f'root=LABEL=THOR_ROOT rw {QUIET}')
+        self.assertEqual([line for line in entry.read_text().splitlines() if line.startswith('options')], [f'options root=LABEL=THOR_ROOT rw {QUIET}'])
+
+    def test_the_quiet_boots_options_missing_from_the_entry_are_added_after_its_own(self):
+        m = self.machine()
+        entry = m.root / 'run/thor-esp/loader/entries/thor.conf'
+        # (The entry's own options: one of the quiet boot's with another value, one already there, and one
+        # with an ampersand and a backslash.)
+        entry.write_text(entry.read_text().replace('options root=LABEL=THOR_ROOT rw', 'options root=LABEL=THOR_ROOT rw loglevel=7 a=x&y\\z quiet'))
+        expected = 'root=LABEL=THOR_ROOT rw loglevel=7 a=x&y\\z quiet rd.udev.log_level=3 vt.global_cursor_default=0 systemd.show_status=error logo.nologo'
+        for run in range(2):
+            with self.subTest(run=run):
+                result = self.run_boot(m)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(self.entry(m, 'thor.conf')['options'], expected)
+                self.assertEqual(bootimg.read(m.root / 'run/thor-esp/KERNEL')['cmdline'], expected)
 
     def test_a_second_run_waits_for_the_first(self):
         m = self.machine()

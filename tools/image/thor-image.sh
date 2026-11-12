@@ -60,8 +60,8 @@ case $TARGET in
         # off by default; Android's memory killer in Waydroid needs it), not per cgroup (as Armada's
         # kargs.d/10-armada); the internal UFS given 3 s to answer across sleep (Armada's device-quirks:
         # SM8550's needs up to that, against the default 0.5 s); a panic reboots after 30 s (Thorch's). The
-        # loader entry holds it; thor-boot copies
-        # it into /KERNEL; the first boot adds resume= and resume_offset= (the swap file's place).
+        # loader entry holds it; thor-boot adds the quiet boot's options (its list) and copies it into
+        # /KERNEL; the first boot adds resume= and resume_offset= (the swap file's place).
         CMDLINE="root=LABEL=THOR_ROOT rw rootwait console=tty0 fbcon=rotate:1 vconsole.font=ter-v32n allow_mismatched_32bit_el0 fw_devlink.strict=1 pcie_ports=compat irqaffinity=0-2 cgroup.memory=nokmem,nosocket nosoftlockup usbcore.interrupt_interval_override=045e:028e:2 psi=1 cgroup_disable=pressure ufshcd_core.uic_cmd_timeout=3000 panic=30"
         [ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ] || { echo "needs qemu-user's binfmt for aarch64: qemu-user-static-binfmt"; exit 1; }
         [ -f "$FIRMWARE" ] || { echo "no thor-firmware package: $FIRMWARE"; exit 1; }

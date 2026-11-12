@@ -2,7 +2,8 @@
 # Puts the kernel (linux-thor's), our initramfs and the command line in force on the root's card's FAT
 # partition, both ways the card boots: as one selected slot for systemd-boot (which it updates too: the kernel,
 # Thor's device tree and initramfs; the loader entry's options line is the command line), and in
-# /KERNEL for the ABL, repacked (checked before it replaces the old one). The slot left stays as a second
+# /KERNEL for the ABL, repacked (checked before it replaces the old one). It adds the options every
+# Thor boots with to the entry's. The slot left stays as a second
 # entry, the previous kernel, with its modules (thor-modules), for a kernel that boots and then fails:
 # systemd-boot's menu and OpenABL's Boot entries offer it (ROCKNIX's ABL boots only /KERNEL, the newest).
 # Run as root. pacman runs it after
@@ -38,6 +39,16 @@ trap 'umount "$mnt"; rm -rf "$work"' EXIT
 # (systemd-boot joins several options lines with spaces: so here.)
 cmdline=$(sed -n 's/^options //p' "$mnt/loader/entries/thor.conf" | paste -sd ' ')
 [ -n "$cmdline" ] || { echo "thor-boot: no options line in the loader entry"; exit 1; }
+# The options every Thor boots with, added to the entry's where it lacks them (so cards made before
+# them get them too); one the entry has, with any value, stays as it is. A quiet boot: the kernel's
+# messages on the console only from critical up, udev's in the initramfs from errors up, systemd's
+# status only on errors, no cursor on the console, and no logo when the console starts.
+for option in quiet loglevel=3 rd.udev.log_level=3 vt.global_cursor_default=0 systemd.show_status=error logo.nologo; do
+    case " $cmdline " in
+        *" ${option%%=*} "* | *" ${option%%=*}="*) ;;
+        *) cmdline="$cmdline $option" ;;
+    esac
+done
 # Fill the inactive slot, then select the complete set with one loader-entry rename. The slot
 # selected now is never written while preparing a replacement.
 entry=$mnt/loader/entries/thor.conf
@@ -80,10 +91,12 @@ cp /usr/lib/systemd/boot/efi/systemd-bootaa64.efi "$efi/BOOT/BOOTAA64.EFI.new"
 python3 /usr/lib/thor/bootimg.py repack "$mnt/KERNEL" --kernel "$work/kernel.gz" --ramdisk "$stage/initramfs.img" \
     --cmdline "$cmdline" -o "$mnt/KERNEL.new"
 python3 /usr/lib/thor/bootimg.py info "$mnt/KERNEL.new" > /dev/null
-awk -v slot="$next" '
+# (The options as one line where the first was. ENVIRON, not -v: awk would read backslashes in them.)
+cmdline="$cmdline" awk -v slot="$next" '
     $1 == "linux" { $0 = "linux /" slot "/Image" }
     $1 == "initrd" { $0 = "initrd /" slot "/initramfs.img" }
     $1 == "devicetree" { $0 = "devicetree /" slot "/thor.dtb" }
+    $1 == "options" { if (!done) print "options " ENVIRON["cmdline"]; done = 1; next }
     { print }
 ' "$entry" > "$entry.new"
 for f in "$stage/Image" "$stage/thor.dtb" "$stage/initramfs.img" "$entry.new" "$efi/BOOT/BOOTAA64.EFI.new"; do
