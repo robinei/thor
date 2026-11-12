@@ -363,7 +363,7 @@ fn warm_frames_do_not_allocate() {
             "battery",
             vec![
                 Event::Reading(Reading::Status(Status { battery: Some(41), ..Default::default() })),
-                Event::Pointer(PointerEvent::Activate(Id::Tab(Tab::Battery))),
+                Event::Pointer(PointerEvent::Activate(Id::Tab(Tab::Power))),
                 Event::Reading(Reading::Battery(battery::Battery {
                     history: (0..50u64).map(|i| battery::Charge { at: 1_699_950_000 + i * 900, level: (90 - i) as u8, charging: i > 40 }).collect(),
                     spenders: vec![
@@ -531,7 +531,7 @@ fn warm_frames_do_not_allocate() {
         (
             "battery, a program's menu",
             vec![
-                tap(Id::Tab(Tab::Battery)),
+                tap(Id::Tab(Tab::Power)),
                 Event::Reading(Reading::Battery(battery::Battery {
                     history: vec![],
                     spenders: vec![battery::Spender {
@@ -544,7 +544,7 @@ fn warm_frames_do_not_allocate() {
                     }],
                     has_history: false,
                 })),
-                tap(Id::Battery(clamshell_state::BatteryId::Spender(0))),
+                tap(Id::Power(clamshell_state::PowerId::Spender(0))),
             ],
         ),
         (

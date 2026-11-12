@@ -259,7 +259,7 @@ fn face(s: &State, tile: Tile) -> Face {
     }
 }
 
-/// A global setting's tile outside the grid, as on the battery tab, drawn the same as in the grid.
+/// A global setting's tile outside the grid, as on the Power tab, drawn the same as in the grid.
 pub(super) fn setting_tile(f: &mut Frame, r: Rect, setting: Setting) {
     draw_tile(f, r, Tile::Setting(setting));
 }

@@ -422,7 +422,7 @@ fn targets(rng: &mut Rng, s: &State) -> Vec<Id> {
             ids.extend([TimeId::Back, TimeId::Zone, TimeId::Ntp, TimeId::TwelveHour].map(Id::Time));
             ids.extend(row(ListId::Time, s.lists().len(ListId::Time)));
         }
-        Tab::Battery => ids.push(Id::Battery(BatteryId::Back)),
+        Tab::Power => ids.push(Id::Power(PowerId::Back)),
         Tab::Brightness => {
             ids.extend([Setting::DimAfter, Setting::ScreenOff].map(|t| Id::Control(Control::Setting(t))));
             ids.push(Id::ScreensOff);

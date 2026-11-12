@@ -114,7 +114,7 @@ pub use apply::keys::HardwareKey;
 pub use clock::Clock;
 pub use effect::{Compositor, Effect, Save, ScreenshotPixels, Watch};
 pub use event::{EntryAct, Event, KeymapEvent, LaunchEvent, LevelEvent, LibraryViewEvent, PointerEvent, Reading, Slide, Thread};
-pub use id::{AudioId, BatteryId, BtId, DeviceId, DockId, EditorId, Hold, Id, KeymapId, LibraryViewId, SettingsId, SetupId, Target, TimeId, WifiId};
+pub use id::{AudioId, BtId, DeviceId, DockId, EditorId, Hold, Id, KeymapId, LibraryViewId, PowerId, SettingsId, SetupId, Target, TimeId, WifiId};
 pub use resume::Resume;
 pub use session::windows::{WindowEvent, WindowPlace};
 

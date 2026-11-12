@@ -149,7 +149,7 @@ fn the_windows_tab_shows_the_window_below_and_marks_one_hidden_by_another_tab() 
 }
 
 /// A status reading that says the device is on battery or on the charger.
-fn on_battery(s: &mut State, discharging: bool) -> Vec<Effect> {
+fn on_spender(s: &mut State, discharging: bool) -> Vec<Effect> {
     let status = crate::Status { battery: Some(50), charging: !discharging, discharging, ..crate::Status::default() };
     s.applied(Event::Reading(crate::Reading::Status(status)))
 }
@@ -164,7 +164,7 @@ fn power(fx: &[Effect]) -> Option<bool> {
 #[test]
 fn untouched_the_bottom_screen_goes_off_and_a_touch_brings_it_back() {
     let mut s = state();
-    on_battery(&mut s, true);
+    on_spender(&mut s, true);
     s.applied(Event::tick(1000));
     assert_eq!(power(&s.applied(Event::tick(1000 + OFF_AFTER - 1))), None, "dimmed, not yet off");
     assert_eq!(power(&s.applied(Event::tick(1000 + OFF_AFTER))), Some(false), "off by itself");
@@ -195,7 +195,7 @@ fn untouched_it_goes_off_with_the_screens_and_comes_back_with_them() {
 #[test]
 fn waking_the_device_brings_back_the_bottom_screen_off_by_itself() {
     let mut s = state();
-    on_battery(&mut s, true);
+    on_spender(&mut s, true);
     s.applied(Event::tick(1000));
     assert_eq!(power(&s.applied(Event::tick(1000 + OFF_AFTER))), Some(false), "off by itself");
     assert_eq!(power(&s.applied(Event::Resumed)), Some(true), "woken: on");
@@ -207,7 +207,7 @@ fn waking_the_device_brings_back_the_bottom_screen_off_by_itself() {
     assert!(s.bottom_off(), "off by hand");
     // Dark for a game, it stays dark.
     let mut s = state();
-    on_battery(&mut s, true);
+    on_spender(&mut s, true);
     s.settings_mut().global.set(Setting::BottomScreen, BottomInGame::Dark.value());
     s.applied(Event::tick(1000));
     crate::testkit::start(&mut s, "zelda-lttp");
@@ -219,7 +219,7 @@ fn waking_the_device_brings_back_the_bottom_screen_off_by_itself() {
 #[test]
 fn the_wall_clock_set_back_does_not_keep_it_on() {
     let mut s = state();
-    on_battery(&mut s, true);
+    on_spender(&mut s, true);
     let year = 365 * 86_400;
     s.applied(Event::Tick { unix_secs: 2 * year, mono_secs: 1000 });
     let at = |mono: u64| Event::Tick { unix_secs: year + mono, mono_secs: mono };
@@ -232,7 +232,7 @@ fn the_wall_clock_set_back_does_not_keep_it_on() {
 #[test]
 fn on_the_charger_too_it_goes_off_untouched_unless_screens_never_go_off() {
     let mut s = state();
-    on_battery(&mut s, false);
+    on_spender(&mut s, false);
     s.applied(Event::tick(1000));
     assert_eq!(power(&s.applied(Event::tick(1000 + OFF_AFTER))), Some(false), "on the charger too");
     s.applied(Event::BottomTouched);
@@ -246,7 +246,7 @@ fn on_the_charger_too_it_goes_off_untouched_unless_screens_never_go_off() {
 #[test]
 fn dark_for_a_game_it_goes_off_and_a_tap_wakes_it() {
     let mut s = state();
-    on_battery(&mut s, true);
+    on_spender(&mut s, true);
     s.settings_mut().global.set(Setting::BottomScreen, BottomInGame::Dark.value());
     crate::testkit::start(&mut s, "zelda-lttp");
     assert!(s.bottom_dark());
@@ -259,7 +259,7 @@ fn dark_for_a_game_it_goes_off_and_a_tap_wakes_it() {
 #[test]
 fn home_start_wakes_a_screen_dark_for_a_game() {
     let mut s = state();
-    on_battery(&mut s, true);
+    on_spender(&mut s, true);
     s.settings_mut().global.set(Setting::BottomScreen, BottomInGame::Dark.value());
     s.applied(Event::tick(1000));
     crate::testkit::start(&mut s, "zelda-lttp");
@@ -273,7 +273,7 @@ fn home_start_wakes_a_screen_dark_for_a_game() {
 #[test]
 fn windows_moved_down_keep_it_on() {
     let mut s = emulator();
-    on_battery(&mut s, true);
+    on_spender(&mut s, true);
     key(&mut s, HardwareKey::WindowDown);
     s.observed(vec![win(1, GAME, "Top"), win(2, GAME, "Bottom")]);
     s.applied(Event::tick(1000));
@@ -283,7 +283,7 @@ fn windows_moved_down_keep_it_on() {
 #[test]
 fn home_start_brings_back_a_screen_off_by_hand_and_by_itself_at_once() {
     let mut s = state();
-    on_battery(&mut s, true);
+    on_spender(&mut s, true);
     s.applied(Event::tick(1000));
     key(&mut s, HardwareKey::BottomPower);
     s.applied(Event::tick(1000 + OFF_AFTER));
@@ -294,7 +294,7 @@ fn home_start_brings_back_a_screen_off_by_hand_and_by_itself_at_once() {
 #[test]
 fn home_start_brings_back_a_screen_off_by_itself() {
     let mut s = state();
-    on_battery(&mut s, true);
+    on_spender(&mut s, true);
     s.applied(Event::tick(1000));
     s.applied(Event::tick(1000 + OFF_AFTER));
     assert_eq!(power(&key(&mut s, HardwareKey::BottomPower)), Some(true), "on, as a touch would");
@@ -367,7 +367,7 @@ fn a_window_moved_up_says_its_rule_is_forgotten() {
 #[test]
 fn a_refresh_calibration_or_an_editor_keeps_it_on() {
     let mut s = state();
-    on_battery(&mut s, true);
+    on_spender(&mut s, true);
     s.applied(Event::tick(1000));
     let fx = s.applied(Event::Pointer(crate::PointerEvent::Activate(crate::Id::Device(crate::DeviceId::Refresh))));
     assert_eq!(power(&fx), Some(false), "off while calibrating");
@@ -376,7 +376,7 @@ fn a_refresh_calibration_or_an_editor_keeps_it_on() {
     assert_eq!(power(&s.applied(Event::RefreshCalibrated(Ok(String::new())))), None, "done: off by itself, so it stays off");
     assert!(s.bottom_off());
     let mut s = state();
-    on_battery(&mut s, true);
+    on_spender(&mut s, true);
     s.applied(Event::tick(1000));
     let step = crate::setup::account::PasswordStep::Current;
     let editor = crate::Editor { purpose: crate::bottom::editor::Purpose::AccountPassword(step), text: String::new() };

@@ -161,7 +161,7 @@ mod tests {
             (Thread::Mixer, Tab::Brightness, Watch::Backlights),
             (Thread::Wifi, Tab::Wifi, Watch::Wifi),
             (Thread::Bluetooth, Tab::Bluetooth, Watch::Bluetooth),
-            (Thread::Battery, Tab::Battery, Watch::Battery),
+            (Thread::Battery, Tab::Power, Watch::Battery),
             (Thread::Metrics, Tab::Sysinfo, Watch::Metrics),
             (Thread::System, Tab::Time, Watch::Time),
         ];

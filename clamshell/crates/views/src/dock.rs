@@ -170,7 +170,7 @@ fn draw_menu(f: &mut Frame, entry: &std::sync::Arc<str>) {
         if running && builtin.is_none() { item(DockId::ForceKill, "Force kill", Tone::Stop) } else { None },
     ];
     let mut area = widgets::header(f, Some(Id::Dock(DockId::Back)), title, false, HeaderRight::None);
-    // What it currently costs, once that has been read (see the battery tab).
+    // What it currently costs, once that has been read (see the Power tab).
     if let Some(clamshell_state::status::battery::Cost { cpu, gpu, memory }) = s.session().running(entry).and_then(|r| s.sys().cost_of(r)) {
         let size = f.text(Text::Small);
         let line = area.take_top(size * 2.0);

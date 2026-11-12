@@ -745,7 +745,7 @@ Pointer(Activate(Tab(Wifi)))
 -- wifi.png
 -- wifi-crowded.png
 -- wifi-scrolled.png
-== group battery.png
+== group power.png
 Tick 1760000000
   Keymap 0 "Default"
   PadRoute Ui
@@ -754,12 +754,12 @@ Start
   Watch Metrics on
 Units [zelda_lttp_60a9bb8eed45713e]
   Apply settings of zelda-lttp
-Pointer(Activate(Tab(Battery)))
+Pointer(Activate(Tab(Power)))
   Watch Metrics off
   Watch Battery on
--- battery.png
--- battery-full.png
--- battery-menu.png
+-- power.png
+-- power-full.png
+-- power-menu.png
 == group top-filter.png
 Tick 1760000000
   Keymap 0 "Default"

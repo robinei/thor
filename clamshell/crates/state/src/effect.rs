@@ -252,7 +252,7 @@ impl Watch {
             Watch::Audio | Watch::Backlights => &[Thread::Mixer],
             Watch::Wifi => &[Thread::Wifi],
             Watch::Bluetooth => &[Thread::Bluetooth],
-            // The battery tab shows the metrics too.
+            // The Power tab shows the metrics too.
             Watch::Battery => &[Thread::Battery, Thread::Metrics],
             Watch::Metrics => &[Thread::Metrics],
             Watch::Status => &[Thread::Status],

@@ -165,7 +165,7 @@ impl Handles {
             Watch::Backlights => self.mixer.send(mixer::Command::Backlights(on)),
             Watch::Wifi => self.wifi.send(wifi::Request::Watch(on)),
             Watch::Bluetooth => self.bluetooth.send(bluetooth::Request::Watch(on)),
-            // The battery tab shows the metrics too.
+            // The Power tab shows the metrics too.
             Watch::Battery => {
                 self.battery.send(Shown(on));
                 self.metrics.send(Shown(on));

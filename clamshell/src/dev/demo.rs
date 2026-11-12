@@ -214,8 +214,8 @@ pub fn audio() -> Audio {
 }
 
 /// A made-up day of charge, falling while playing and charging overnight, and a busy moment's spenders.
-/// The battery tab is opened.
-pub fn battery(now: u64) -> Vec<Event> {
+/// The Power tab is opened.
+pub fn power(now: u64) -> Vec<Event> {
     let mut level = 64.0f32;
     let history = (0..96u64)
         .map(|i| {
@@ -235,7 +235,7 @@ pub fn battery(now: u64) -> Vec<Event> {
     ];
     vec![
         Event::Units(vec![run("zelda-lttp", 0)]),
-        Event::Pointer(PointerEvent::Activate(Id::Tab(Tab::Battery))),
+        Event::Pointer(PointerEvent::Activate(Id::Tab(Tab::Power))),
         Event::Reading(Reading::Battery(Battery { history, spenders, has_history: true })),
         Event::Reading(Reading::Status(Status { battery: Some(41), charging: false, ..STATUS })),
     ]

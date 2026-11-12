@@ -111,7 +111,7 @@ fn read_processes() -> HashMap<u32, Counters> {
     out
 }
 
-/// Whether a process may be ended from the battery tab. ClamShell itself and the session's own processes
+/// Whether a process may be ended from the Power tab. ClamShell itself and the session's own processes
 /// may not. The session's own are those in:
 /// - `session.slice`, which holds ClamShell, udiskie, PipeWire and the bus;
 /// - a login session's scope;

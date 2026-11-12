@@ -14,7 +14,6 @@
 mod apps;
 mod art;
 mod bar;
-mod battery;
 mod bluetooth;
 mod curves;
 mod dark;
@@ -31,6 +30,7 @@ mod library_view;
 mod lights;
 mod notifications;
 mod overlay;
+mod power;
 mod profiles;
 mod radio;
 mod settings;

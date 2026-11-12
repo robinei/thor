@@ -122,15 +122,13 @@ pub const TARGETS: &[Form<Id>] = &[
             }))
         },
     ),
-    form("spender N", "the battery tab's row N of what is using the machine: its menu", |a| {
-        Ok(Id::Battery(clamshell_state::BatteryId::Spender(number(arg(a, 0))?)))
-    }),
-    form("spender-menu ACTION", "a battery tab row's menu: quit, force-kill, back", |a| {
-        use clamshell_state::BatteryId;
-        Ok(Id::Battery(match arg(a, 0) {
-            "quit" => BatteryId::Quit,
-            "force-kill" => BatteryId::ForceKill,
-            "back" => BatteryId::Back,
+    form("spender N", "the Power tab's row N of what is using the machine: its menu", |a| Ok(Id::Power(clamshell_state::PowerId::Spender(number(arg(a, 0))?)))),
+    form("spender-menu ACTION", "a Power tab row's menu: quit, force-kill, back", |a| {
+        use clamshell_state::PowerId;
+        Ok(Id::Power(match arg(a, 0) {
+            "quit" => PowerId::Quit,
+            "force-kill" => PowerId::ForceKill,
+            "back" => PowerId::Back,
             other => return Err(name_err(other)),
         }))
     }),

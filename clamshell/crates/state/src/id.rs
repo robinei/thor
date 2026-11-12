@@ -70,8 +70,8 @@ pub enum Id {
     Device(DeviceId),
     /// Setup's targets (see [`crate::setup::wizard`]).
     Setup(SetupId),
-    /// The battery tab's list of what is using the machine (see [`crate::status::battery`]).
-    Battery(BatteryId),
+    /// The Power tab's list of what is using the machine (see [`crate::status::battery`]).
+    Power(PowerId),
     /// An arrow at an edge of the main screen while Home is held: the previous window of the program shown
     /// there, or with `next` its next. A press acts on it as it comes down ([`crate::PointerEvent::Act`]),
     /// as the pad's window keys do (`HardwareKey::WindowPrevious`, `HardwareKey::WindowNext`), so it is
@@ -323,10 +323,10 @@ pub enum SetupId {
     Back,
 }
 
-/// The battery tab's list of what is using the machine. A tap on a row opens its menu, which offers
+/// The Power tab's list of what is using the machine. A tap on a row opens its menu, which offers
 /// Quit, Force kill, or back to the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum BatteryId {
+pub enum PowerId {
     /// The list's row, by position.
     Spender(u16),
     Quit,

@@ -21,7 +21,7 @@ impl ItemKey {
         ItemKey::of(name)
     }
 
-    /// The key of an item known by `what`, such as the group of processes a row of the battery tab
+    /// The key of an item known by `what`, such as the group of processes a row of the Power tab
     /// shows.
     pub(crate) fn of(what: &(impl std::hash::Hash + ?Sized)) -> ItemKey {
         let mut hasher = std::hash::DefaultHasher::new();

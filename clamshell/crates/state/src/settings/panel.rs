@@ -145,7 +145,7 @@ pub const GRID_COLUMNS: usize = 5;
 /// The settings grid's tiles, the most used first, in rows of [`GRID_COLUMNS`]: four rows show at once and
 /// the grid scrolls. On a program's tab Reset comes before the last, CPU cores, to show with the others.
 /// The keymap's tile stands for one per player, player 1's first (see [`Panel::grid`]). The settings for
-/// the device rather than a program, the charge limit and idle, are on the battery tab.
+/// the device rather than a program, the charge limit and idle, are on the Power tab.
 const GRID: [crate::id::SettingsId; 23] = {
     use crate::id::SettingsId::{Env, Tile};
     [

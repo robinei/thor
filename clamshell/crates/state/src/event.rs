@@ -212,7 +212,7 @@ pub enum Reading {
     Wifi(Wifi),
     /// Bluetooth as BlueZ reports it, after any change.
     Bluetooth(Bluetooth),
-    /// The charge history and what is using the machine. Sent every few seconds while the battery tab is
+    /// The charge history and what is using the machine. Sent every few seconds while the Power tab is
     /// open.
     Battery(Battery),
     /// The audio outputs and the apps playing, while the volume tab is open.

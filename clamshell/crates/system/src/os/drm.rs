@@ -6,7 +6,7 @@
 //! reports only that engine) or `drm-engine-gfx` on amdgpu. Other engines such as compute, video and copy
 //! aren't counted. They run alongside the render engine, so adding them up could pass 100%, and the
 //! render engine alone matches what amdgpu's busy figure means. The sysinfo tab's GPU load and the
-//! battery tab's GPU shares follow the same rule.
+//! Power tab's GPU shares follow the same rule.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;

@@ -9,7 +9,7 @@ use clamshell_ui::toolkit::Frame;
 use clamshell_ui::toolkit::style::Tone;
 
 use super::icons;
-use super::{battery, bluetooth, dock, levels, settings, sysinfo, time, touchpad, wifi};
+use super::{bluetooth, dock, levels, power, settings, sysinfo, time, touchpad, wifi};
 
 /// A tab's view and button.
 pub(super) struct TabView {
@@ -73,7 +73,7 @@ pub(super) fn view(tab: Tab) -> TabView {
             Button { id: Id::Tab(Tab::Wifi), face: Face::Icon(icons::wifi(quality)), tone: reading(quality.is_some()) }
         }),
         // An empty, dim battery when there is none, and the accent colour when low.
-        Tab::Battery => tab_view(battery::draw, |s| {
+        Tab::Power => tab_view(power::draw, |s| {
             let status = &s.sys().status();
             let (icon, tone) = match status.battery {
                 Some(level) => {
@@ -82,7 +82,7 @@ pub(super) fn view(tab: Tab) -> TabView {
                 }
                 None => (Icon::Battery { tenths: 0, charging: false }, Tone::Dim),
             };
-            Button { id: Id::Tab(Tab::Battery), face: Face::Icon(icon), tone }
+            Button { id: Id::Tab(Tab::Power), face: Face::Icon(icon), tone }
         }),
         Tab::Bluetooth => tab_view(bluetooth::draw, |s| {
             let bt = s.radios().bluetooth();

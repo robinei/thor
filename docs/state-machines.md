@@ -775,7 +775,7 @@ once `Visible` says how many rows fit, unless the list was scrolled meanwhile
 `the_pads_focus_on_a_row_shows_it`. Presses resolve by item key: rows tested; items
 `a_dock_press_acts_on_the_entry_it_came_down_on`, `a_collection_press_acts_on_the_collection_it_came_down_on`,
 `an_output_press_chooses_the_output_it_came_down_on`, `a_battery_row_press_opens_the_program_it_came_down_on`
-(the battery tab's rows, keyed by their group, re-rank at every reading).
+(the Power tab's rows, keyed by their group, re-rank at every reading).
 
 ## Drawing (ui/gfx/)
 
@@ -2245,11 +2245,11 @@ the unit. Test: `Modules` (`test_clean_keeps_the_card_slots_kernels` among them)
 | front, tab, listening, dock move | `reconcile_pad` | pad | pad tests |
 | windows down, program, battery, refresh, editor | `power()` for the bottom screen | bottom | screen tests |
 | idle stage | sync: dim and Outputs; status watch | levels, system | idle test |
-| tabs | sync watches; `left_tab` closes the dock menu, releases levels, resets the time page, closes the battery menu | dock, levels, status | per tab; `leaving_the_tab_resets_it_to_its_main_page` |
+| tabs | sync watches; `left_tab` closes the dock menu, releases levels, resets the time page, closes the Power tab's menu | dock, levels, status | per tab; `leaving_the_tab_resets_it_to_its_main_page` |
 | profile (keymap) chosen/deleted/made own | queued `Event::Profile(kind, ProfileEvent)` → prefs, the kind's setting | settings | keymap tests |
 | device view, files, keymaps naming | queued `EditOnKeyboard` / editors | bottom | per area |
 | Library read | problems notice, the Library reload (with it the runners paused together), runner keymaps, dock pins, FetchFirst | bottom, session, keymap, settings, dock | tests `new_library_problems_are_said_once`, `a_library_read_updates_the_runners_paused_together`, `a_library_read_while_fetching_asks_for_library_views_view_first_again`; the Library `listings_outlive_…`, `a_library_read_keeps_what_is_typed`; settings `a_runner_gets_its_keymap_once`; dock `pins_of_entries_gone_…` |
-| battery tab quit | queued `Event::Entry` | session | `a_rows_menu_quits_…` |
+| Power tab quit | queued `Event::Entry` | session | `a_rows_menu_quits_…` |
 | any event | settle `follow_lists` | every scroll | `a_list_changed_by_any_event_…` |
 | battery warning | `Sys::battery_warning` returns it, `State::notify` takes it | notifications | status battery tests |
 | critical notification | `State::notify`: `idle.own_input`, `Bottom::light` | idle, bottom | notification tests |

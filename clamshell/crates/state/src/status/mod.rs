@@ -1,4 +1,4 @@
-//! The system as the bar, the sysinfo tab and the battery tab show it: the last status reading, the
+//! The system as the bar, the sysinfo tab and the Power tab show it: the last status reading, the
 //! metrics with a minute of history, the battery's history and what is using it, the time zones and the
 //! account. The volume and brightness readings in the status go to [`crate::levels::Levels`], which
 //! shows them.
@@ -61,7 +61,7 @@ pub struct Sys {
     time: TimeZones,
     /// The lowest of [`WARN_AT`] warned about since the battery last charged.
     warned: Option<u8>,
-    /// The battery tab row whose menu is open (see [`battery`]).
+    /// The Power tab row whose menu is open (see [`battery`]).
     spender_menu: Option<Group>,
     /// Show clocks in 12-hour format (see [`time`]).
     twelve_hour: bool,
@@ -116,7 +116,7 @@ impl Sys {
         }
     }
 
-    /// A tab was left: the time tab goes back to its main page, and the battery tab's menu closes.
+    /// A tab was left: the time tab goes back to its main page, and the Power tab's menu closes.
     pub(crate) fn left_tab(&mut self) {
         self.time_page = TimePage::Main;
         self.spender_menu = None;

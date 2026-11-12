@@ -32,7 +32,7 @@ pub enum Tab {
     Brightness,
     Wifi,
     Bluetooth,
-    Battery,
+    Power,
     /// The clock's tab, for the time zone.
     Time,
     /// The windows moved down to the second screen, shown below the bar, or how to move one there.
@@ -50,7 +50,7 @@ names!(Tab {
     Brightness: "brightness";
     Bluetooth: "bluetooth";
     Wifi: "wifi";
-    Battery: "battery";
+    Power: "power";
     Time: "time";
     Windows: "windows";
 });
@@ -94,7 +94,7 @@ impl Tab {
         const BRIGHTNESS: TabDefinition = tab(|_| Some(Watch::Backlights), BarPlace::Spread);
         const WIFI: TabDefinition = tab(|_| Some(Watch::Wifi), BarPlace::Spread);
         const BLUETOOTH: TabDefinition = tab(|_| Some(Watch::Bluetooth), BarPlace::Spread);
-        const BATTERY: TabDefinition = tab(|_| Some(Watch::Battery), BarPlace::Spread);
+        const POWER: TabDefinition = tab(|_| Some(Watch::Battery), BarPlace::Spread);
         const SYSINFO: TabDefinition = tab(|_| Some(Watch::Metrics), BarPlace::Spread);
         const TIME: TabDefinition = tab(|_| Some(Watch::Time), BarPlace::Clock);
         const WINDOWS: TabDefinition = tab(|_| None, BarPlace::End);
@@ -110,7 +110,7 @@ impl Tab {
             Tab::Brightness => &BRIGHTNESS,
             Tab::Wifi => &WIFI,
             Tab::Bluetooth => &BLUETOOTH,
-            Tab::Battery => &BATTERY,
+            Tab::Power => &POWER,
             Tab::Sysinfo => &SYSINFO,
             Tab::Time => &TIME,
             Tab::Windows => &WINDOWS,

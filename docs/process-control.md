@@ -64,7 +64,7 @@ back once put right.
 | Steam | its games, whether ClamShell or Steam's window started them | moved from Steam's scope into the game's own | its own, once moved |
 | Anything else, a program with a window or a tray icon | another program's child, a desktop launcher's, one started from a terminal | moved from its scope or unit (an app scope, a login session's) into one of the entry's | its own, once moved (device session) |
 | A systemd service | portals, the polkit agent, PipeWire, D-Bus activated services | its service | not touched: its windows are no entries |
-| The session | ClamShell, udiskie | units in `session.slice` (`clamshell.service`; nested, `clamshell-nested.service`) | the session's own: shown in the battery tab, not endable |
+| The session | ClamShell, udiskie | units in `session.slice` (`clamshell.service`; nested, `clamshell-nested.service`) | the session's own: shown in the Power tab, not endable |
 | Android | Waydroid's apps | the container (`lxc.payload.waydroid`) | paused and stopped through the Android runner |
 | The system | NetworkManager, bluetoothd, sshd, the Waydroid container service | `system.slice` | not touched |
 
@@ -176,7 +176,7 @@ finds running isn't started twice.
 
 - The dock: every running entry, with its tray menu if it has one, Quit and Force kill, and what it
   costs now (memory, CPU, GPU).
-- The battery tab's list of what is using the machine: CPU, GPU and resident memory per group (an
+- The Power tab's list of what is using the machine: CPU, GPU and resident memory per group (an
   entry's launches; an Android app, by its package, from the container's processes; Android's own
   processes; another program by name; the system), idle groups holding 100 MB or more too. A row of a
   program that isn't the session's own (ClamShell, udiskie, PipeWire, the bus: `session.slice`)
@@ -201,7 +201,7 @@ watched through /proc/self/mounts (POLLPRI) and devices through inotify on /dev/
 
 Left: the main thread (the events it is sent: the clock's tick every second, the metrics); metrics
 (about 1.5 ms of CPU a reading, the GPU's load walking every process's DRM clients): every second while
-the sysinfo or battery tab can be seen (open, ClamShell's view on the bottom screen, the screens on),
+the sysinfo or Power tab can be seen (open, ClamShell's view on the bottom screen, the screens on),
 every five seconds otherwise, the graphs' history kept, coarser. Every tab's watch (Wi-Fi, Bluetooth,
 audio, time) stops the same way while its tab can't be seen. D-Bus is libdbus without async: each thread
 that talks to a service has its own connection and waits on it itself (before, zbus' executor threads

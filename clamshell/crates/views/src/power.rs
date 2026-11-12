@@ -1,4 +1,4 @@
-//! The battery tab. The top row shows the level and what the battery is doing (drain and time left),
+//! The Power tab. The top row shows the level and what the battery is doing (drain and time left),
 //! beside tiles for the battery's settings: the charge limit, and when the device sleeps without input
 //! (when the screens dim and go off is on the brightness tab). The tiles are drawn and stepped as in the settings grid. Below is the charge over
 //! the last day, from UPower's history, with charging in green.
@@ -8,7 +8,7 @@
 //! The battery reports only its total drain, so programs are ranked by work, not watts. Tapping a row,
 //! other than the system's, opens its menu in place of the tab, with Quit and Force kill.
 
-use clamshell_state::BatteryId;
+use clamshell_state::PowerId;
 use clamshell_state::settings::Setting;
 use clamshell_state::status::battery::Group;
 use clamshell_state::{Id, State};
@@ -92,7 +92,7 @@ pub(super) fn draw(f: &mut Frame) {
         };
         // The system's and the session's own processes can't be ended from here.
         if p.endable {
-            f.button(Id::Battery(BatteryId::Spender(i as u16)), r, Look::ROW, row);
+            f.button(Id::Power(PowerId::Spender(i as u16)), r, Look::ROW, row);
         } else {
             row(f);
         }
@@ -104,8 +104,8 @@ pub(super) fn draw(f: &mut Frame) {
 fn spender_menu(f: &mut Frame, group: &Group) {
     let s = f.s;
     let name = s.sys().battery().spenders.iter().find(|p| p.group == *group).map_or("", |p| p.name(s.library_view().library()));
-    let area = widgets::header(f, Some(Id::Battery(BatteryId::Back)), name, false, HeaderRight::None);
-    let items = [(Id::Battery(BatteryId::Quit), "Quit", Tone::Stop), (Id::Battery(BatteryId::ForceKill), "Force kill", Tone::Stop)];
+    let area = widgets::header(f, Some(Id::Power(PowerId::Back)), name, false, HeaderRight::None);
+    let items = [(Id::Power(PowerId::Quit), "Quit", Tone::Stop), (Id::Power(PowerId::ForceKill), "Force kill", Tone::Stop)];
     widgets::menu(f, area, items);
 }
 

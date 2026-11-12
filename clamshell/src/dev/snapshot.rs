@@ -654,11 +654,11 @@ pub fn shots(now: u64) -> Result<Vec<Group>, ParseError> {
         group(
             vec![],
             vec![
-                shot("battery.png", Bottom, demo::battery(now)),
+                shot("power.png", Bottom, demo::power(now)),
                 // On the charger, full.
-                shot("battery-full.png", Bottom, vec![Reading::Status(Status { battery: Some(100), charging: true, full: true, ..Status::default() }).into()]),
-                // A program's row in the battery tab tapped: its menu (Quit, Force kill).
-                shot("battery-menu.png", Bottom, vec![tap(Id::Battery(clamshell_state::BatteryId::Spender(0)))]),
+                shot("power-full.png", Bottom, vec![Reading::Status(Status { battery: Some(100), charging: true, full: true, ..Status::default() }).into()]),
+                // A program's row in the Power tab tapped: its menu (Quit, Force kill).
+                shot("power-menu.png", Bottom, vec![tap(Id::Power(clamshell_state::PowerId::Spender(0)))]),
             ],
         ),
         // The Library narrowed by what is typed with no field open: the filter line on the top screen.

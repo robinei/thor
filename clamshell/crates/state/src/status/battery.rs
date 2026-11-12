@@ -1,4 +1,4 @@
-//! What the battery tab shows beyond the bar's status: the charge over the last day, from UPower's
+//! What the Power tab shows beyond the bar's status: the charge over the last day, from UPower's
 //! history, and what is using the machine now, as CPU and GPU time per program read by the system side.
 //! The battery reports only its total drain. There is no power reading per program, so programs are
 //! ranked by their share of the work instead.
@@ -6,7 +6,7 @@
 use crate::out::Out;
 use crate::session::launch_unit::LaunchUnit;
 use crate::status::Sys;
-use crate::{BatteryId, Effect, EntryAct, Event, Library, Running, Session};
+use crate::{Effect, EntryAct, Event, Library, PowerId, Running, Session};
 
 /// Who a spender is. It is a launch of ours, an app or a game, known by its unit. Or an
 /// app run in another program's processes, known by its app id, such as an Android app in Waydroid's
@@ -105,16 +105,16 @@ impl Sys {
     /// A tap on a row of what is using the machine, or a choice in a row's menu. A tap opens the row's
     /// menu, except for rows that can't be ended, such as the system's. In the menu, an entry is quit or
     /// killed as from the dock, and another program's processes are asked to end or killed.
-    pub(crate) fn on_battery(&mut self, id: BatteryId, session: &Session, out: &mut Out) {
+    pub(crate) fn on_spender(&mut self, id: PowerId, session: &Session, out: &mut Out) {
         match id {
-            BatteryId::Spender(i) => {
+            PowerId::Spender(i) => {
                 // An app is ended as its entry, so only one that is running gets a menu.
                 let endable = |s: &&Spender| s.endable && !matches!(&s.group, Group::App(app) if session.running_app(app).is_none());
                 self.spender_menu = self.battery.spenders.get(usize::from(i)).filter(endable).map(|s| s.group.clone());
             }
-            BatteryId::Back => self.spender_menu = None,
-            BatteryId::Quit | BatteryId::ForceKill => {
-                let force = id == BatteryId::ForceKill;
+            PowerId::Back => self.spender_menu = None,
+            PowerId::Quit | PowerId::ForceKill => {
+                let force = id == PowerId::ForceKill;
                 let Some(group) = self.spender_menu.take() else {
                     return;
                 };
@@ -137,7 +137,7 @@ impl Sys {
     }
 
     /// What a running entry costs now, from the last reading, with all its launches together. It is read
-    /// while the battery tab or the entry's dock menu is open.
+    /// while the Power tab or the entry's dock menu is open.
     pub fn cost_of(&self, r: &Running) -> Option<Cost> {
         let mine = self.battery.spenders.iter().filter(|s| match &s.group {
             Group::Launch(i) => i.key == r.key.as_str(),
@@ -158,7 +158,7 @@ mod tests {
     use super::Group;
     use super::*;
     use crate::Compositor;
-    use crate::id::BatteryId;
+    use crate::id::PowerId;
     use crate::testkit::*;
     use crate::*;
 
@@ -194,19 +194,19 @@ mod tests {
         s.applied(Event::Reading(Reading::Battery(Battery { spenders, ..Battery::default() })));
         assert_eq!(s.session().running("zelda-lttp").and_then(|r| s.sys().cost_of(r)), Some(Cost { cpu: 0.1, gpu: Some(0.0), memory: 0 }));
         // Another program ends its processes.
-        tap(&mut s, Id::Battery(BatteryId::Spender(1)));
+        tap(&mut s, Id::Power(PowerId::Spender(1)));
         assert_eq!(s.sys().spender_menu(), Some(&Group::Process("firefox".into())));
-        assert_eq!(tap(&mut s, Id::Battery(BatteryId::ForceKill)), vec![Effect::EndProcesses { pids: vec![40, 41], force: true }]);
+        assert_eq!(tap(&mut s, Id::Power(PowerId::ForceKill)), vec![Effect::EndProcesses { pids: vec![40, 41], force: true }]);
         assert_eq!(s.sys().spender_menu(), None);
         // An entry ends as from the dock. With no window, it is ended at once.
-        tap(&mut s, Id::Battery(BatteryId::Spender(0)));
-        assert_eq!(tap(&mut s, Id::Battery(BatteryId::Quit)), vec![Effect::EndRun { key: zelda.key.clone(), force: false }]);
+        tap(&mut s, Id::Power(PowerId::Spender(0)));
+        assert_eq!(tap(&mut s, Id::Power(PowerId::Quit)), vec![Effect::EndRun { key: zelda.key.clone(), force: false }]);
         // The system's row, or the session's own, has no menu.
-        tap(&mut s, Id::Battery(BatteryId::Spender(2)));
+        tap(&mut s, Id::Power(PowerId::Spender(2)));
         assert_eq!(s.sys().spender_menu(), None);
         let own = Spender { endable: false, ..spender(Group::Process("pipewire".into())) };
         s.applied(Event::Reading(Reading::Battery(Battery { spenders: vec![own], ..Battery::default() })));
-        tap(&mut s, Id::Battery(BatteryId::Spender(0)));
+        tap(&mut s, Id::Power(PowerId::Spender(0)));
         assert_eq!(s.sys().spender_menu(), None);
     }
 
@@ -232,10 +232,10 @@ mod tests {
             "its GPU time: another user's"
         );
         assert_eq!(spender(Group::App("firefox".into())).name(s.library_view().library()), "Firefox");
-        tap(&mut s, Id::Battery(BatteryId::Spender(1)));
+        tap(&mut s, Id::Power(PowerId::Spender(1)));
         assert_eq!(s.sys().spender_menu(), None, "an app that isn't an entry running: no menu");
-        tap(&mut s, Id::Battery(BatteryId::Spender(0)));
-        assert_eq!(tap(&mut s, Id::Battery(BatteryId::Quit)), vec![Effect::Compositor(Compositor::Close(vec![6]))]);
+        tap(&mut s, Id::Power(PowerId::Spender(0)));
+        assert_eq!(tap(&mut s, Id::Power(PowerId::Quit)), vec![Effect::Compositor(Compositor::Close(vec![6]))]);
         // Settings that go through the launch's own process don't reach it either.
         tap(&mut s, Id::Settings(SettingsId::Scope(SettingsLevel::Global)));
         assert!(!s.panel().handed_over(), "All");
@@ -246,16 +246,16 @@ mod tests {
     #[test]
     fn a_rows_menu_closes_when_the_tab_is_left_or_the_row_goes() {
         let mut s = state();
-        tap(&mut s, Id::Tab(Tab::Battery));
+        tap(&mut s, Id::Tab(Tab::Power));
         let firefox = || Battery { spenders: vec![spender(Group::Process("firefox".into()))], ..Battery::default() };
         s.applied(Event::Reading(Reading::Battery(firefox())));
-        tap(&mut s, Id::Battery(BatteryId::Spender(0)));
+        tap(&mut s, Id::Power(PowerId::Spender(0)));
         assert!(s.sys().spender_menu().is_some());
         tap(&mut s, Id::Tab(Tab::Wifi));
         assert_eq!(s.sys().spender_menu(), None, "the tab left");
-        tap(&mut s, Id::Tab(Tab::Battery));
+        tap(&mut s, Id::Tab(Tab::Power));
         s.applied(Event::Reading(Reading::Battery(firefox())));
-        tap(&mut s, Id::Battery(BatteryId::Spender(0)));
+        tap(&mut s, Id::Power(PowerId::Spender(0)));
         s.applied(Event::Reading(Reading::Battery(firefox())));
         assert!(s.sys().spender_menu().is_some(), "the row is still there");
         s.applied(Event::Reading(Reading::Battery(Battery::default())));
@@ -265,7 +265,7 @@ mod tests {
     #[test]
     fn the_battery_tab_watches_while_open() {
         let mut s = state();
-        assert_eq!(tap(&mut s, Id::Tab(Tab::Battery)), vec![Effect::Watch(Watch::Metrics, false), Effect::Watch(Watch::Battery, true)]);
+        assert_eq!(tap(&mut s, Id::Tab(Tab::Power)), vec![Effect::Watch(Watch::Metrics, false), Effect::Watch(Watch::Battery, true)]);
         assert_eq!(tap(&mut s, Id::Tab(Tab::Wifi)), vec![Effect::Watch(Watch::Battery, false), Effect::Watch(Watch::Wifi, true)]);
     }
 }

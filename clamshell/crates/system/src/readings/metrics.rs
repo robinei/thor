@@ -1,6 +1,6 @@
 //! Reads the system's metrics for the sysinfo mode: CPU load (total and per core) and frequency, GPU
 //! load and frequency, temperatures, memory and battery power. They are read once a second while they
-//! can be seen, meaning the sysinfo or battery tab is open, ClamShell's view is on the bottom screen and
+//! can be seen, meaning the sysinfo or Power tab is open, ClamShell's view is on the bottom screen and
 //! the screens are on. Otherwise they are read every five seconds, which keeps the graphs' history at a
 //! coarser rate.
 //!

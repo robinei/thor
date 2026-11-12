@@ -1,4 +1,4 @@
-//! The battery tab's readings while it is open: the charge over the last day from UPower on the system
+//! The Power tab's readings while it is open: the charge over the last day from UPower on the system
 //! bus, which records the battery's level as it changes, and what is using the machine now
 //! ([`super::usage`]). They are sampled every two seconds and sent as [`Reading::Battery`].
 
@@ -54,7 +54,7 @@ impl From<dbus::Error> for Error {
     }
 }
 
-/// Starts the battery thread, which samples what uses the battery while the battery tab is shown.
+/// Starts the battery thread, which samples what uses the battery while the Power tab is shown.
 pub(crate) fn spawn(sink: impl Sink) -> io::Result<Worker<Shown>> {
     Worker::spawn(clamshell_state::Thread::Battery.name(), move |commands| {
         let _ = sample(commands, &sink);

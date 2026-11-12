@@ -177,8 +177,8 @@ impl State {
             Id::Time(id) => self.sys.on_time(id, self.scrolls.get_mut(ListId::Time), out),
             Id::Device(id) => self.device_view.tap(id, self.setup.account(), self.clock.mono(), out),
             Id::Setup(id) => self.setup.wizard_tap(id, out),
-            Id::Battery(id) => {
-                self.sys.on_battery(id, &self.session, out);
+            Id::Power(id) => {
+                self.sys.on_spender(id, &self.session, out);
             }
             Id::PadMouse => {
                 self.pad.toggle_mouse();
