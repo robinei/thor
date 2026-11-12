@@ -805,13 +805,14 @@ Each subsystem, then hibernate with each in use (hibernate matters more to me th
       ClamShell finds it by its capabilities). Check that Steam lists one controller. Steam's Xbox configuration support stays off (its default), so games read
       the virtual pad directly and ClamShell's keymaps are the only remapping; check that Steam's desktop
       layout doesn't act on the pad outside games (it would beside ClamShell's pad navigation).
-- [ ] Lid: the Thor reports a lid switch (`SW_LID`, gpio-keys-lid), and it reads closed lying fully
-      open (flat) as well as closed (2026-11-12: logind, then heeding the lid, slept the device as it
-      booted lying flat). So logind ignores the lid (thor-system's logind.conf) and ClamShell sleeps a
-      minute after the lid closes with no input (docs/state-machines.md, Idle and sleep). Check: closed,
-      ClamShell's log says "lid closed (or the device flat)", then a minute later "idle: sleep, the lid
-      closed ..."; flat and played, it stays awake; flat and untouched, it sleeps after a minute, and
-      tilting the top screen up wakes it. With the lid closed the power key's wakeup is off (`cat
+- [ ] Lid: the Thor reports a lid switch (`SW_LID`, gpio-keys-lid). logind, heeding the lid, once
+      slept the device as it booted lying flat (2026-11-12), so logind ignores the lid (thor-system's
+      logind.conf); a later check found the switch reading open at full opening. ClamShell turns the
+      screens off as the lid closes, ignores input and the power key while it is closed, and sleeps a
+      minute after the closing with Sleep when lid closed on (docs/state-machines.md, Idle and sleep).
+      Check: closed, the screens go off at once and the log says "lid closed: screens off" and "idle:
+      screens off, the lid closed", then a minute later "idle: sleep, 60 s with the lid closed"; opened,
+      the screens are back at once; lying fully open, they stay on. With the lid closed the power key's wakeup is off (`cat
       /sys/class/input/input*/device/power/wakeup` of the `pmic_pwrkey` device), and a press doesn't wake
       it; opening the lid does. `/var/log/thor-wake.log` names what woke it each time.
 - [ ] Battery: capacity, charging, power draw in sysinfo; the charge limit setting. Two ways to hold

@@ -387,7 +387,7 @@ and identity changes, with live ids distinct throughout (invariant 4).
 State: `stage: Awake < Dimmed < Off < Asleep`, compositor activity, `last_input`, `woke_at`,
 `sleep_not_before`, `turned_off` (when the Screens off button was pressed, until input), `waking` (the
 latest press came down while presses are swallowed), `lid_closed_at` (since when the lid's switch reads
-closed). The stage is recomputed every settle from the time idle and the policy. Dimmed
+closed, or since a wake with it closed). The stage is recomputed every settle from the time idle and the policy. Dimmed
 comes after the global `DimAfter` setting's time without input of any kind (15 s to 10 min, 1 min by
 default, or never), whatever the screen-off time (with "never" too; with screens off sooner than the
 dim they go off without dimming first); Off and Asleep after the settings' times.
@@ -412,35 +412,33 @@ compositor's reports don't, so an app keeping the screen on keeps the device awa
 Asleep comes `Sleep − ScreenOff` after the press, as long after as when the screens go off by
 themselves, unless the compositor is busy (input or an inhibitor).
 
-The lid is ClamShell's: logind ignores it (thor-system's `HandleLidSwitch=ignore`), because the Thor's
-hall sensor reads closed lying fully open (flat) as well as closed. The input watch sends `Lid(closed)`
-when it first reads the switch and as it changes (system input/watch.rs, in the device's session). With
-it closed, Asleep comes `LID_SLEEP_AFTER` (60 s) after the later of the closing and the last input on the
-devices or to ClamShell, whatever the settings and the compositor say (a game keeps the screen on for as
-long as it runs; really closed, nothing can be touched). Flat and in use, input holds it off; flat and
-untouched for a minute, it sleeps, and moving the top screen off flat wakes it, as opening does. The
-busy check (`Busy`) postpones it as it does idle's own sleep.
+The lid is ClamShell's: logind ignores it (thor-system's `HandleLidSwitch=ignore`). The input watch
+sends `Lid(closed)` when it first reads the switch and as it changes (system input/watch.rs, in the
+device's session). While it reads closed the stage is at least Off, whatever the settings, the
+compositor (a game keeping the screen on is turned off with the lid) and the Screens off button say,
+so `Outputs{top: false}` turns both screens off and ClamShell stops drawing. Input while it is closed
+doesn't count, since the lid covers the controls and both screens: it doesn't bring the screens back
+and doesn't move `last_input`. The power key does nothing while it is closed (The power key, below).
+Opening it is input: the screens come back at once. This takes the switch to read open with the device
+lying fully open (flat), as a check on the device found (2026-11-12).
 
 The global `LidSleep` setting ("Sleep when lid closed", `LidClosed::Sleep` by default, or `ScreensOff`)
 is a switch row on the brightness tab below the Screens off button (`widgets::switch_row`,
 `SettingsId::Switch(LidSleep)`; a tap or long press flips it and saves the settings; snapshot and focus
-`brightness.png`). Off, the same lid condition turns the screens off instead of sleeping: the stage is at
-least Off, as when their time runs out, so `Outputs{top: false}` turns both off and ClamShell stops
-drawing. This holds whatever the compositor says (a game keeping the screen on is turned off with the
-lid) and where the device may not sleep. Input or opening the lid brings them back at once, and a minute
-more without input turns them off again. The device sleeps only by idle's own times, as with the lid open:
-the `Sleep` time from the last input, held off by the compositor's input or an inhibitor, logged as idle's
-own sleep. So the device can be carried closed while it works. The power key is unchanged: closed, its
-wakeup is off (`power/lid.rs`), which matters only while asleep; awake with the lid closed, a press lights
-the screens if they are off and otherwise sleeps, as ever.
+`brightness.png`). On, Asleep comes `LID_SLEEP_AFTER` (60 s) after the closing, or after a wake with the
+lid still closed (`Resumed` moves `lid_closed_at` to then), where the device may sleep; the compositor
+doesn't hold it off, and the busy check (`Busy`) postpones it as it does idle's own sleep. Off, the
+device sleeps only by idle's own times, as with the lid open: the `Sleep` time from the last input
+before the closing, held off by the compositor's input or an inhibitor, logged as idle's own sleep. So
+the device can be carried closed while it works. Closed, the power key's wakeup is off too
+(`power/lid.rs`), which matters while asleep.
 
-    any --Lid(true), not already closed--> lid_closed_at = now
-    any --Lid(false), it was closed--> lid_closed_at none; input (the screens come back)
-    any --LID_SLEEP_AFTER since max(lid_closed_at, last_input), LidSleep on, may sleep, not before sleep_not_before--> asleep [Sleep; info "the lid closed (or the device flat) and no input for N s"]
-    any --LID_SLEEP_AFTER since max(lid_closed_at, last_input), LidSleep off--> off [Outputs{top: false}; info "screens off, the lid closed (or the device flat) and no input for N s"]
-    off (by the lid) --input, Lid(false)--> awake [Outputs{top: true}]
-    off (by the lid) --Sleep since the last input, the compositor not busy, may sleep--> asleep [Sleep; info idle's own reason]
-    asleep --Resumed, lid still closed--> awake; asleep (or off) again LID_SLEEP_AFTER later without input
+    any --Lid(true), not already closed--> off at least (lid_closed_at = now) [Outputs{top: false}; info "idle: screens off, the lid closed", once, unless the screens were already off]
+    off (lid closed) --input on the devices or to ClamShell, KeptAwake, CompositorInput, the power key--> off (nothing counted)
+    any --Lid(false), it was closed--> lid_closed_at none; input (the screens come back) [Outputs{top: true}]
+    off (lid closed) --LID_SLEEP_AFTER since lid_closed_at, LidSleep on, may sleep, not before sleep_not_before--> asleep [Sleep; info "idle: sleep, N s with the lid closed"]
+    off (lid closed) --Sleep since the last input before the closing, LidSleep off, the compositor not busy, may sleep--> asleep [Sleep; info idle's own reason]
+    asleep --Resumed, lid still closed--> off (lid_closed_at = now); asleep again LID_SLEEP_AFTER later with LidSleep on
 
     awake --ScreensOff activated at t--> off (turned_off = t) [Outputs{top: false, bottom: false}]
     off (turned_off) --device or own input after t + 1 s, Resumed--> awake [Outputs{top: true, bottom: true}]
@@ -472,14 +470,15 @@ timer, so the tab isn't faded for pointing after a waking touch.
 | entering Asleep logs at info why: the seconds without input or since the Screens off button, the screens-off and sleep times, and the compositor's report | `the_state_dims_turns_the_screens_off_and_back_and_sleeps_only_when_allowed`, `after_the_screens_off_button_sleep_comes_as_after_the_screens_off_time` |
 | the pad reaches the button below the screens-off time and A presses it | views `the_screens_off_button_is_pressed_with_a_and_the_waking_touch_sets_nothing`; focus `brightness.png` |
 | Busy → sleep postponed 5 min | `a_busy_machine_sleeps_later` |
-| lid closed: Asleep 60 s after the closing or the last input, whichever is later; not where it may not sleep; a second `Lid(true)` doesn't move the closing; CompositorInput doesn't hold it off; after Resumed 60 s again | `with_the_lid_closed_it_sleeps_after_a_minute_without_input` |
-| lid opened: input, and no lid sleep; open when first read is not input | `opening_the_lid_is_input_and_ends_its_sleep` |
-| the lid's sleep logged at info with the seconds; Busy postpones it by the retry time | `the_lids_sleep_is_logged_and_waits_for_a_busy_machine` |
-| `LidSleep` off: Off 60 s after the closing or the last input, also with CompositorInput and where it may not sleep; Asleep at the `Sleep` time from the last input, not with the compositor busy, not with no sleep time; input → Awake and Off again a minute later; opened → Awake, no lid Off after | `with_lid_sleep_off_the_lid_turns_the_screens_off_and_sleep_keeps_its_time` |
-| `LidSleep` off, through the state: `Outputs{top: false}` and no `Sleep`, logged at info; `Lid(false)` → `Outputs{top: true, bottom: true}`; closed again, `Sleep` at the sleep time logged as idle's own | `with_lid_sleep_off_the_state_turns_the_screens_off_and_opening_brings_them_back` |
+| lid closed: Off at once with `LidSleep` on and off, with CompositorInput and where it may not sleep; device input, own input and KeptAwake while closed keep it Off | `closing_the_lid_turns_the_screens_off_at_once_and_input_keeps_them_off` |
+| `LidSleep` on: Asleep 60 s after the closing; not where it may not sleep; input, a second `Lid(true)` and CompositorInput don't move it; after Resumed Off, and 60 s again | `with_lid_sleep_on_it_sleeps_a_minute_after_the_closing` |
+| lid opened: input, Awake at once, and no lid sleep; open when first read is not input; ends the Screens off button's off | `opening_the_lid_is_input_and_brings_the_screens_back` |
+| `LidSleep` off: no lid sleep; Asleep at the `Sleep` time from the input before the closing, not with no sleep time or where it may not sleep, not with the compositor busy; opened → Awake | `with_lid_sleep_off_sleep_keeps_idles_own_time` |
+| through the state, `LidSleep` on: `Outputs{top: false}` at the closing, logged once at info; input doesn't light them; `Sleep` 60 s after, logged; Busy postpones it by the retry time | `the_lid_through_the_state_turns_the_screens_off_then_sleeps` |
+| through the state, `LidSleep` off: `Outputs{top: false}` at the closing, no `Sleep`, logged at info; `Lid(false)` → `Outputs{top: true, bottom: true}`; closed again, off at once, and `Sleep` at the sleep time from the input before the closing, logged as idle's own | `with_lid_sleep_off_the_state_turns_the_screens_off_and_opening_brings_them_back` |
 | the switch: on by default; a tap and a long press flip it, `Save(Settings)` | `the_lid_switch_flips_sleep_when_lid_closed_and_saves`; the randomized test taps it |
 | the switch row below Screens off now, the pad reaches it | snapshot and focus `brightness.png` |
-| system: the watch sends `Lid` when it first reads the switch, on each `SW_LID` event and after `SYN_DROPPED`, in the device's session only, and logs it at info | on the device: the journal ("lid closed (or the device flat)", "lid open"), and the device lying flat untouched sleeps after a minute |
+| system: the watch sends `Lid` when it first reads the switch, on each `SW_LID` event and after `SYN_DROPPED`, in the device's session only, and logs it at info | on the device: the journal ("lid closed: screens off", "lid open"); lying fully open, the screens stay on |
 | compositor input/quiet; watching off | `the_compositor_holds_idle_off_…`, `with_the_devices_no_longer_read_nothing_goes_idle` |
 | AskAwake 10 s before dimming (or the screens going off, if sooner or never dimming), once, with the shown app's command | `an_app_shown_that_keeps_the_screen_on_…`, `without_a_dim_first_the_runner_is_asked_before_the_screens_go_off` |
 | first tick, wall-clock jumps | `what_is_heard_before_the_clock_is_known_…`, `a_step_of_the_wall_clock_…` |
@@ -517,8 +516,10 @@ stage Off or later, or `turned_off`. With the screens on (Awake or Dimmed), a pr
 sleeps through the Power tab's Sleep (`State::on_power`); with them dark it only wakes them, never
 sleeps. It is acted on at the release, by the screens at the press: the press is input, so they may be
 lit again by then. Every release logs at info what it did, its hold, and the stage at its
-press.
+press. With the lid closed the key does nothing, not even light the screens (they stay off with the lid),
+and a press down at the closing is forgotten; holding it 5 s still powers off (the system's side).
 
+    any --Pressed or Released, the lid closed--> idle [a release: info "nothing: the lid is closed"]
     idle --Pressed--> down (now, dark) [input: dark screens lit through idle]
     down --Pressed within 2 s (the key on another device)--> down, the first press's dark kept
     down --Released, within 3 s of Resumed, or held 1 s or longer--> idle
@@ -540,7 +541,7 @@ that hold's release is a hold to the state, which does nothing. A wake is notice
 whichever of the clock thread and the input watch asks first (`time::wake::noticed`); the watch asks
 before sending presses, so the press that woke the device comes after its `Resumed`. The lid is
 ClamShell's (Idle and sleep: logind ignores it); closed, it also turns the key's wakeup off (`power/lid.rs`),
-so asleep flat the key doesn't wake the device: moving the top screen off flat does.
+so asleep with the lid closed the key doesn't wake the device: opening the lid does.
 
 | Transition | Test |
 |---|---|
@@ -554,7 +555,8 @@ so asleep flat the key doesn't wake the device: moving the top screen off flat d
 | a release without its press; a press whose release was missed replaced by the next | `a_release_without_its_press_does_nothing` |
 | outside the device's session: no `Power`, the notice | `outside_the_devices_session_nothing_sleeps` |
 | each release logs at info its hold, the stage at its press and what it did (sleep, or nothing and why) | `each_release_is_logged_with_why` |
-| system: the lid's switch logged at info as it closes (idle sleeps a minute later without input) and opens | on the device: the journal |
+| lid closed: a press does nothing, the screens stay off, logged; one down before the closing does nothing; opened, a press sleeps | `with_the_lid_closed_a_press_does_nothing` |
+| system: the lid's switch logged at info as it closes (the screens go off) and opens | on the device: the journal |
 | system: the lock is `Inhibit("handle-power-key", "ClamShell", …, "block")`; held while the key's device is read, let go when not; a failure tried again after 30 s, a held lock not taken again | system `the_lock_is_logind_s_block_lock_on_the_power_key`, `the_lock_is_held_while_the_key_is_read_and_taken_again_after_a_failure`; the call itself on the device: `systemd-inhibit --list` shows ClamShell's `handle-power-key` lock (polkit's `inhibit-handle-power-key` is `allow_active`) |
 | system: a press and its release with how long it was held; a repeat or a release without its press nothing; the long press once, at 5 s, not after a release or the key found up | system `presses_and_the_long_press`; powering off, and logind leaving short and long presses alone, on the device |
 | system: a wake noticed once, by the first thread to ask | system `a_sleep_is_noticed_once`, `noticed_starts_with_no_wake` |

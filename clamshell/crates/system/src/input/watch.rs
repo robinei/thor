@@ -193,7 +193,7 @@ fn watch(take_keys: bool, power_key: Option<&'static str>, sink: &impl Sink) -> 
                     log::debug!("input watch: {}{what}", w.device.name().unwrap_or("?"));
                     if take_keys && w.lid {
                         let closed = lid_switch(&w);
-                        log::info!("lid {}", if closed { "closed (or the device flat)" } else { "open" });
+                        log::info!("lid {}", if closed { "closed: screens off" } else { "open" });
                         lid(closed)?;
                     }
                     devices.push(w);
@@ -242,9 +242,9 @@ fn watch(take_keys: bool, power_key: Option<&'static str>, sink: &impl Sink) -> 
                     presses.push(event);
                 }
                 if take_keys && d.lid && raw.kind == EventType::SWITCH && raw.code == SwitchCode::SW_LID.0 {
-                    // The Thor's switch reads closed lying flat too (the state's idle, LID_SLEEP_AFTER).
+                    // Closed, the state's idle turns the screens off at once.
                     if raw.value != 0 {
-                        log::info!("lid closed (or the device flat): sleep after a minute without input");
+                        log::info!("lid closed: screens off");
                     } else {
                         log::info!("lid open");
                     }

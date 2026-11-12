@@ -395,7 +395,7 @@ choices!(
 );
 
 choices!(
-    /// [`Setting::LidSleep`]: what the lid closed and no input for a minute does (see [`crate::idle`]).
+    /// [`Setting::LidSleep`]: whether the device sleeps a minute after the lid closes (see [`crate::idle`]).
     LidClosed for LidSleep, default Sleep {
         /// The device sleeps.
         Sleep = 0, "Sleep", Stock;

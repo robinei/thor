@@ -11,6 +11,9 @@
 //!   hibernation or off, not a press;
 //! - within [`ONCE_WITHIN`] of a release that was acted on, since the key may be on several input devices.
 //!
+//! With the lid closed the key does nothing, not even light the screens: the lid covers it, so a press is
+//! most likely in a bag. A press that came down before the closing does nothing either.
+//!
 //! Every release says in the log what it did and why, with the screens' idle stage at the press.
 //!
 //! ClamShell takes the key from logind with a `handle-power-key` lock while it reads it, and with it
@@ -109,6 +112,11 @@ impl PowerKey {
         }
     }
 
+    /// The press now down is forgotten, as the lid closed.
+    fn forget(&mut self) {
+        self.down = None;
+    }
+
     /// The device woke from sleep at `now`.
     pub(crate) fn resumed(&mut self, now: u64) {
         self.resumed_at = Some(now);
@@ -138,6 +146,13 @@ impl State {
     /// Power tab's Sleep (see the module doc). Each release is logged with what it did.
     pub(crate) fn on_power_key(&mut self, event: PowerKeyEvent, out: &mut Out) {
         let now = self.clock.mono();
+        if self.idle.lid_closed() {
+            self.power_key.forget();
+            if let PowerKeyEvent::Released { held } = event {
+                out.log(LogLevel::Info, format!("power key: up after {} ms: nothing: the lid is closed", held.as_millis()));
+            }
+            return;
+        }
         match event {
             PowerKeyEvent::Pressed => {
                 self.power_key.pressed(self.idle.stage(), self.idle.turned_off(), now);
@@ -304,6 +319,27 @@ mod tests {
         let fx = press(&mut s, SHORT);
         assert!(!fx.iter().any(|e| matches!(e, Effect::Power(_))), "{fx:?}");
         assert_eq!(s.bottom().notice().map(|n| &n.what), Some(&crate::bottom::notice::NoticeKind::NotDeviceSession));
+    }
+
+    /// With the lid closed a press does nothing: no sleep, the screens stay off, logged. One that came
+    /// down before the closing does nothing either. Opened, the key acts again.
+    #[test]
+    fn with_the_lid_closed_a_press_does_nothing() {
+        let mut s = device();
+        s.applied(Event::Idle(IdleEvent::Lid(true)));
+        log(&mut s);
+        let fx = press(&mut s, SHORT);
+        assert!(!sleeps(&fx) && !fx.iter().any(|e| matches!(e, Effect::Compositor(Compositor::Outputs { top: true, .. }))), "{fx:?}");
+        assert_eq!(s.idle().stage(), Stage::Off);
+        assert_eq!(log(&mut s), ["power key: up after 200 ms: nothing: the lid is closed"]);
+        s.applied(Event::Idle(IdleEvent::Lid(false)));
+        s.applied(Event::tick(1010));
+        s.applied(Event::PowerKey(PowerKeyEvent::Pressed));
+        s.applied(Event::Idle(IdleEvent::Lid(true)));
+        assert!(!sleeps(&s.applied(Event::PowerKey(PowerKeyEvent::Released { held: SHORT }))), "pressed before the closing");
+        s.applied(Event::Idle(IdleEvent::Lid(false)));
+        s.applied(Event::tick(1020));
+        assert!(sleeps(&press(&mut s, SHORT)), "opened");
     }
 
     fn log(s: &mut State) -> Vec<String> {
