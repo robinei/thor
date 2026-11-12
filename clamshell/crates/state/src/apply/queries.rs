@@ -54,6 +54,13 @@ impl State {
         !self.bottom.shows_windows(&self.session) && self.bottom.dark(self.session.program().is_some(), self.in_force().choice::<BottomInGame>())
     }
 
+    /// Whether the pointer shows however long ago it moved: while the second screen points (always in the
+    /// touchpad tab, see [`crate::bottom::touch`]) and is on, so that the finger moving it sees where it
+    /// is. Otherwise the compositor shows it only for a while after a mouse moved it.
+    pub fn shows_pointer(&self) -> bool {
+        self.bottom.pointing() && !self.bottom_off()
+    }
+
     /// What the second screen's power follows, as things are now.
     pub(crate) fn power(&self) -> Power {
         Power {

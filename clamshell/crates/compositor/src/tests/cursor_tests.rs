@@ -76,7 +76,15 @@ fn cursor_requests_keep_hotspots_ignore_old_serials_and_release_on_home() {
             pointer.frame(server);
         }
         1 => assert_eq!(server.effective_cursor(), CursorImageStatus::Named(CursorIcon::Text)),
-        2 => assert_eq!(server.effective_cursor(), CursorImageStatus::Hidden),
+        2 => {
+            assert_eq!(server.effective_cursor(), CursorImageStatus::Hidden);
+            // The client's own hiding over its window holds while the second screen points.
+            server.core.handle(Event::ChooseTab(clamshell_state::Tab::Touchpad));
+            server.place();
+            assert!(server.cursor_shown(Instant::now()));
+            assert!(!server.scene.shown().iter().any(|s| matches!(s, crate::scene::Shown::Cursor { .. })), "hidden by the client");
+            server.core.handle(Event::ChooseTab(clamshell_state::Tab::Dock));
+        }
         3 | 4 => {
             let CursorImageStatus::Surface(surface) = server.effective_cursor() else {
                 panic!("expected the client's cursor surface");
@@ -107,4 +115,33 @@ fn cursor_requests_keep_hotspots_ignore_old_serials_and_release_on_home() {
         _ => panic!("unexpected phase"),
     });
     assert_eq!(checked, 6);
+}
+
+/// Touches hide the cursor, except while the second screen points: a finger on the touchpad moves the
+/// pointer, and lifting it leaves the cursor where it can be seen until pointing ends.
+#[test]
+fn the_cursor_stays_shown_while_the_second_screen_points_whatever_the_touches() {
+    use crate::scene::Shown;
+    let (_, mut server) = ServerBuilder::new().relative_motion().started();
+    let cursor = |server: &mut Server| {
+        server.place();
+        server.scene.shown().iter().any(|s| matches!(s, Shown::Cursor { .. }))
+    };
+    let below = (1200.0, 300.0).into();
+    let touch = |server: &mut Server| {
+        server.touch_down(TouchSlot::from(Some(0)), below, InputTime::now());
+        server.touch_frame();
+        server.touch_up(TouchSlot::from(Some(0)), InputTime::now());
+        server.touch_frame();
+    };
+    server.pointer_relative((10.0, 10.0).into(), (10.0, 10.0).into(), InputTime::now());
+    assert!(cursor(&mut server), "moved: shown");
+    touch(&mut server);
+    assert!(!cursor(&mut server), "a touch hides it");
+    server.core.handle(Event::ChooseTab(clamshell_state::Tab::Touchpad));
+    assert!(cursor(&mut server), "the touchpad tab shows it");
+    touch(&mut server);
+    assert!(cursor(&mut server), "a finger on the touchpad lifted: still shown");
+    server.core.handle(Event::ChooseTab(clamshell_state::Tab::Dock));
+    assert!(!cursor(&mut server), "the touchpad tab left: hidden");
 }

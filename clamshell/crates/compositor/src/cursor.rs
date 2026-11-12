@@ -2,7 +2,8 @@
 //! from the XCursor theme), or the default arrow over ClamShell's own view, drawn into the scene, or copied
 //! onto a cursor plane where a screen has one (see `plane_layers`). It shows while the pointer moves and
 //! hides three seconds after, at a touch, and while a window holds the pointer locked, so a game played by
-//! touch or the pad shows none.
+//! touch or the pad shows none. While the second screen points it shows throughout, touches or not, so
+//! the finger moving it sees where it is.
 
 use std::time::{Duration, Instant};
 
@@ -305,7 +306,7 @@ impl Cursor {
     /// keep the nested loop awake; a client's cursor updates through its surface commits.
     #[cfg(feature = "nested")]
     pub(crate) fn deadline(&self, server: &Server, now: Instant) -> Option<Instant> {
-        if !server.pointer.cursor_activity.visible(now) {
+        if !server.cursor_shown(now) {
             return None;
         }
         let CursorImageStatus::Named(icon) = server.effective_cursor() else { return None };
@@ -456,6 +457,12 @@ fn fallback() -> Image {
 }
 
 impl Server {
+    /// Whether the cursor shows at `now`: for a while after the pointer moved, and all the while the second
+    /// screen points (see [`clamshell_state::State::shows_pointer`]), whatever touches did meanwhile.
+    pub(crate) fn cursor_shown(&self, now: Instant) -> bool {
+        self.pointer.cursor_activity.visible(now) || self.core.state().shows_pointer()
+    }
+
     pub(crate) fn effective_cursor(&self) -> CursorImageStatus {
         if self.pointer_locked() {
             return CursorImageStatus::Hidden;

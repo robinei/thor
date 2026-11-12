@@ -297,6 +297,7 @@ State: `items{id, pinned}`, `menu`, `tray` (submenu path), `moving`, `unsaved`.
 | `EditOnKeyboard(e)` with an editor on Keyboard → refused, KeyboardBusy notice | `a_second_editor_for_the_keyboard_is_refused_and_what_is_typed_stays` |
 | an editor on Keyboard saved or cancelled → back from the keyboard, unless another took its place (the new password after the current one) | renaming test (Save); device `the_password_editor_goes_back_where_it_came_from`; file name Cancel: `a_text_field_done_leaves_an_editor_on_the_keyboard_open`, files `a_new_folder_is_named_on_the_keyboard` |
 | Pointing contacts → pointing, `Touchpad` effect; idle → off | `it_points_until_idle_…` |
+| pointing (always in the touchpad tab) with the second screen on → the pointer shows (`State::shows_pointer`); idle, another tab or the second screen off → not | `the_pointer_shows_while_the_second_screen_points_and_is_on` |
 | a finger below the bar that would tap and moves past `POINT_START` (on nothing, `BLANK_POINT_START`) points, after what moves by itself: a slider takes sideways motion, a list that scrolls (more rows than fit) up and down; a list whose rows fit takes none, and the space around and below its rows is nothing (the Volume tab's Apps) | ui `on_a_list_up_and_down_scrolls_and_only_sideways_points`, `on_nothing_a_finger_points_as_soon_as_it_moves`; views `below_a_lists_last_row_a_finger_points_at_once`, `only_a_list_that_scrolls_takes_up_and_down` |
 | `Reading::Screens` with the second screen's pixels and millimetres → `SizeTouchpad(layout)`, again only when it changes; without millimetres → `SizeTouchpad(None)` | `the_touchpad_is_sized_when_the_screens_are_known` |
 
@@ -1402,7 +1403,8 @@ multitouch screen and checks `touchpad` and `keyboard_points` (a tap clicks, a f
 
 Up to 32 contacts, each a slot with a target fixed at its down: a client surface (with the window's
 geometry and the surface's origin), a UI screen, or nothing. Each slot keeps its own surface, so both
-screens can be touched at once. Every down, motion and up hides the cursor; a down also dismisses menus
+screens can be touched at once. Every down, motion and up hides the cursor (unless the second screen
+points, see The cursor); a down also dismisses menus
 outside the window touched (see Popup menus).
 
 | From | Event / condition | To | Effects | Test |
@@ -1559,6 +1561,10 @@ another window: GAP.
     hidden --pointer motion (absolute or relative)--> visible [the loop woken at the 3 s deadline]
     visible --3 s without motion--> hidden
     visible --touch down, motion or up; the nested window losing focus--> hidden
+    any --the state's shows_pointer (the second screen pointing, always in the touchpad tab, and on)--> visible, until it ends, whatever the motion and touches
+
+A mouse and the pad mouse are the same relative motion: shown while they move and for 3 s after. While
+pointing it shows throughout, so a finger lifted from the touchpad leaves it in sight.
 
 It starts hidden. Its image (`effective_cursor`): none while the pointer is locked; the client's request
 (wl_pointer.set_cursor or cursor-shape-v1: Named, a theme image; Hidden, nothing; Surface, the client's
@@ -1574,7 +1580,8 @@ nested host hides its window's own cursor.
 Tests: `motion_shows_the_cursor_and_touch_or_three_seconds_without_motion_hides_it`,
 `cursor_animation_wraps_and_zero_delay_images_do_not_stall_it`,
 `cursor_requests_keep_hotspots_ignore_old_serials_and_release_on_home` (named, hidden, a surface with its
-hotspot, an old serial ignored, touch hiding it, Home, the cursor surface destroyed).
+hotspot, an old serial ignored, touch hiding it, a client's hidden cursor kept hidden while pointing,
+Home, the cursor surface destroyed), `the_cursor_stays_shown_while_the_second_screen_points_whatever_the_touches`.
 `tests/nested-compositor.py`, with a virtual pointer in its sway: the cursor drawn into the scene, the
 damage at its old and new places, the themed cursor after leaving a client, hidden after 3 s and shown
 again by motion.

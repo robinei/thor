@@ -70,7 +70,7 @@ impl Visuals {
             })
         };
         let (was, is) = (at(&self.scene), at(shown));
-        let cursor = server.pointer.cursor_activity.visible(std::time::Instant::now()).then(|| server.effective_cursor());
+        let cursor = server.cursor_shown(std::time::Instant::now()).then(|| server.effective_cursor());
         if was != is || self.cursor != cursor || committed.cursor {
             for at in [was, is].into_iter().flatten() {
                 if let Some(changed) = changes.cursor.get_mut(usize::from(server.screens.below(at.x))) {

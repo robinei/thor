@@ -85,6 +85,30 @@ mod tests {
         assert!(!s.bottom().pointing(), "a field took focus: typing");
     }
 
+    /// The pointer shows while the second screen points and is on: in the touchpad tab, or from a finger's
+    /// pointing until it goes idle.
+    #[test]
+    fn the_pointer_shows_while_the_second_screen_points_and_is_on() {
+        use crate::testkit::tap;
+        use crate::{HardwareKey, Id, Tab};
+        let power = |s: &mut crate::State| s.applied(Event::HardwareKey(HardwareKey::BottomPower));
+        let mut s = crate::testkit::state();
+        assert!(!s.shows_pointer());
+        s.applied(Pointing::Contacts(vec![Contact { slot: 1, phase: ContactPhase::Down, x: 10, y: 20 }]).into());
+        assert!(s.shows_pointer(), "pointing");
+        s.applied(Pointing::Idle.into());
+        assert!(!s.shows_pointer(), "idle");
+        tap(&mut s, Id::Tab(Tab::Touchpad));
+        assert!(s.shows_pointer(), "the touchpad tab");
+        s.applied(Pointing::Idle.into());
+        assert!(s.shows_pointer(), "the touchpad tab, idle or not");
+        power(&mut s);
+        assert!(s.bottom_off());
+        assert!(!s.shows_pointer(), "the second screen off");
+        power(&mut s);
+        assert!(s.shows_pointer(), "on again");
+    }
+
     /// The touchpad is made as soon as the second screen's size in pixels and millimetres are known, and
     /// again only when they change.
     #[test]

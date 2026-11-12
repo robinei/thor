@@ -201,7 +201,7 @@ impl Server {
     /// The cursor in front of all, while it shows: placed on every call, since its showing goes by time and
     /// what it shows is the client's under it, once the windows are placed.
     fn place_cursor(&mut self) {
-        let cursor = (self.pointer.cursor_activity.visible(std::time::Instant::now()) && self.effective_cursor() != CursorImageStatus::Hidden)
+        let cursor = (self.cursor_shown(std::time::Instant::now()) && self.effective_cursor() != CursorImageStatus::Hidden)
             .then_some(Shown::Cursor { at: self.pointer.location });
         let shown = &mut self.scene.shown;
         match (shown.first_mut(), cursor) {
