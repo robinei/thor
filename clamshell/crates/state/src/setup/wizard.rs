@@ -6,7 +6,8 @@
 //!    setting a first password without asking for one is safe (`docs/security.md`). Off the device, where
 //!    there is no helper, the step says so and Next goes on.
 //! 2. Wi-Fi: the Wi-Fi tab's networks. Next goes on, joined or not.
-//! 3. The time zone: the time tab. Done ends Setup for good.
+//! 3. The time zone: the time tab. Done ends Setup for good, and Help opens in front, this once (see
+//!    [`crate::help`]).
 //!
 //! What shows is worked out from the account as read, whether Setup was done (saved, see
 //! [`crate::Init::first_start`]), and the step reached: an account read with no password shows the first
@@ -68,8 +69,8 @@ impl Setup {
         self.password_problem.as_deref()
     }
 
-    /// A tap on one of Setup's targets. Done ends Setup for good, the Library showing next and the default
-    /// tab below.
+    /// A tap on one of Setup's targets. Done ends Setup for good, Help showing next, the Library behind it,
+    /// and the default tab below.
     pub(crate) fn wizard_tap(&mut self, id: SetupId, out: &mut Out) {
         let Some(step) = self.wizard() else { return };
         match (id, step) {
@@ -83,6 +84,7 @@ impl Setup {
                 self.first_start = false;
                 out.effects.push(Effect::Save(Save::FirstStartDone));
                 out.events.push(Event::ChooseTab(Tab::default()));
+                out.events.push(Event::Entry(clamshell_library::BuiltinApp::Help.id().into(), crate::EntryAct::Play));
             }
             (SetupId::Back, Step::Zone) => self.step = Step::Wifi,
             _ => {}
@@ -132,7 +134,8 @@ mod tests {
     }
 
     /// The password step can't be passed until the account has one, typed twice the same; then Wi-Fi, the
-    /// time zone, and Done ends Setup for good with the Library and the default tab.
+    /// time zone, and Done ends Setup for good with Help in front, the default tab below, and the Library
+    /// once Help is closed. At the next start, Setup done, neither Setup nor Help shows.
     #[test]
     fn setup_goes_password_wifi_zone_and_done_ends_it_for_good() {
         let mut s = first_start();
@@ -162,7 +165,11 @@ mod tests {
         tap(&mut s, SetupId::Next);
         let fx = tap(&mut s, SetupId::Next);
         assert!(fx.contains(&Effect::Save(Save::FirstStartDone)), "{fx:?}");
-        assert_eq!((s.top(), s.bottom().tab()), (crate::Top::App { app: crate::BuiltinApp::Library, view: 0 }, Tab::default()));
+        assert_eq!((s.top(), s.bottom().tab()), (crate::Top::App { app: crate::BuiltinApp::Help, view: 0 }, Tab::default()));
+        crate::testkit::tap(&mut s, Id::CloseHelp);
+        assert_eq!(s.top(), crate::Top::App { app: crate::BuiltinApp::Library, view: 0 });
+        let again = crate::testkit::started(Init { first_start: false, account: Account::Read { password: true, ssh: false }, ..init() });
+        assert_eq!(again.top(), crate::Top::App { app: crate::BuiltinApp::Library, view: 0 }, "once");
     }
 
     /// Off the device there is no helper: once that is known, Next passes the password step.
