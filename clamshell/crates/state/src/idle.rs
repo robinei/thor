@@ -262,7 +262,8 @@ impl Idle {
         self.waking || self.waking_at(now)
     }
 
-    fn waking_at(&self, now: u64) -> bool {
+    /// Whether a press coming down at `now` would be the wake-up (see [`Idle::pressed`]).
+    pub(crate) fn waking_at(&self, now: u64) -> bool {
         self.stage >= Stage::Off || self.woke_at.is_some_and(|t| now <= t + WAKE_GRACE)
     }
 

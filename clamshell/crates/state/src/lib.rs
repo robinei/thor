@@ -334,6 +334,12 @@ impl State {
         self.bottom.dimmed_at(&self.session, crate::idle::dim_after(&self.prefs.settings().global), self.clock.mono())
     }
 
+    /// Whether a press coming down now is the wake-up: the screens are off or just came back. The UI
+    /// makes such a press do nothing until it lifts, not even point (see [`crate::idle`]).
+    pub fn press_wakes(&self) -> bool {
+        self.idle.waking_at(self.clock.mono())
+    }
+
     /// Whether the bottom screen is off now, by hand or by itself (see [`Bottom::off_at`]), or with the
     /// main screen by the Screens off button however recently it was touched (see [`crate::idle`]).
     pub fn bottom_off(&self) -> bool {

@@ -511,7 +511,8 @@ fn the_tabs_hidden_past_an_end_are_tapped_through_their_marker() {
 }
 
 /// On the brightness tab the pad reaches the Screens off button below the idle times, and its A turns
-/// both screens off. A finger that then comes down on the brightness row wakes them and sets nothing.
+/// both screens off. A finger that then comes down on the brightness row wakes them and sets nothing,
+/// and one that comes down on nothing and moves wakes them without pointing.
 #[test]
 fn the_screens_off_button_is_pressed_with_a_and_the_waking_touch_sets_nothing() {
     use clamshell_state::idle::{IdleEvent, Stage};
@@ -551,6 +552,35 @@ fn the_screens_off_button_is_pressed_with_a_and_the_waking_touch_sets_nothing() 
     core.up(finger, End::Release, now);
     assert_eq!(core.state().idle().stage(), Stage::Awake, "woken");
     assert_eq!(core.state().levels().level(Level::Brightness), Some(60), "the touch set nothing");
+
+    // Off again, a finger that wakes them on nothing below the bar and moves doesn't point, so the tab
+    // isn't faded; the same move once they are on points.
+    core.handle(Event::tick(1_760_000_040));
+    core.handle(Event::Pad(PadInput::A(true)));
+    core.handle(Event::Pad(PadInput::A(false)));
+    assert_eq!(core.state().idle().stage(), Stage::Off);
+    draw(&mut core);
+    let targets = frames(core.state()).drawn(Screen::Bottom);
+    let on = |x: f32, y: f32, r: &[f32; 4]| x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3];
+    let (x, y) = (0..24)
+        .flat_map(|i| (0..12).map(move |j| (40.0 + 50.0 * i as f32, 300.0 + 30.0 * j as f32)))
+        .find(|&(x, y)| !targets.iter().any(|t| on(x, y, &t.rect) || on(x + 100.0, y, &t.rect)))
+        .expect("nothing under the finger");
+    let swipe = |core: &mut clamshell_ui::Core, time: u32| {
+        core.press(finger, Screen::Bottom, (f64::from(x), f64::from(y)), time);
+        core.moved(finger, (f64::from(x + 100.0), f64::from(y)), time + 50);
+        let moved = core.at(time + 50);
+        core.run(moved);
+        let pointing = core.state().bottom().pointing();
+        let now = core.at(time + 100);
+        core.up(finger, End::Release, now);
+        pointing
+    };
+    core.handle(Event::tick(1_760_000_050));
+    assert!(!swipe(&mut core, 50_000), "the waking finger doesn't point");
+    assert_eq!(core.state().idle().stage(), Stage::Awake, "woken");
+    core.handle(Event::tick(1_760_000_053));
+    assert!(swipe(&mut core, 53_000), "once on, the same finger points");
 }
 
 /// On Help the focus starts on Close, the shoulders page through its lines and the triggers go to their

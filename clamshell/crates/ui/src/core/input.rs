@@ -30,7 +30,10 @@ impl Core {
             return;
         }
         let now = self.clock.at(time);
+        let wakes = self.state.press_wakes();
         self.with_input(|input, _, out| match source {
+            // A press that wakes the screens does nothing until it lifts.
+            Source::Touch(_) | Source::Mouse if wakes => input.wake(source, (x, y), now, out),
             // While the screen is pointing, a finger put down where it may point points too.
             Source::Touch(_) if pointing && points && found.as_ref().is_none_or(|t| t.drag.is_none()) => input.point(source, (x, y), now, out),
             _ => input.touch(source, found.as_ref(), points, (x, y), now, out),

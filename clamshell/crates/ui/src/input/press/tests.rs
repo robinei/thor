@@ -529,3 +529,26 @@ fn the_pads_a_types_a_key_as_it_goes_down() {
     assert_eq!(events(&down), vec![PointerEvent::Down(key(), None).into(), PointerEvent::Activate(key()).into()]);
     assert_eq!(events(&act(|o| input.up(Source::PadA, End::Release, &blank(), t0(), o))), vec![PointerEvent::Up(key()).into()]);
 }
+
+/// A finger that comes down while the screens are off or just came back presses nothing and does
+/// nothing until it lifts: moved past where a finger on nothing points, held, or let go, it neither
+/// points, long-presses, sets a level nor taps. A finger tapping meanwhile that starts pointing leaves it
+/// alone.
+#[test]
+fn the_waking_press_does_nothing_until_it_lifts() {
+    let finger = Source::Touch(1);
+    let mut input = Input::default();
+    let down = act(|o| input.wake(finger, (5.0, 300.0), t0(), o));
+    assert_eq!(down, vec![Action::Emit(PointerEvent::Down(Id::Blank, None).into())], "no timers, no focus hidden");
+    assert!(act(|o| input.moved(finger, (5.0 + BLANK_POINT_START * 50.0, 300.0), t0(), o)).is_empty(), "no pointing");
+    assert!(act(|o| input.timer(finger, Timer::Hold, &blank(), t0(), o)).is_empty(), "no long press");
+    // Another finger on nothing starts pointing; the waking one stays out of it.
+    act(|o| input.touch(Source::Touch(2), None, true, (500.0, 300.0), t0(), o));
+    let pointing = act(|o| input.moved(Source::Touch(2), (600.0, 300.0), t0(), o));
+    assert!(pointing.contains(&Action::Point(Source::Touch(2), ContactPhase::Down, (600.0, 300.0))), "{pointing:?}");
+    assert!(!pointing.iter().any(|a| matches!(a, Action::Point(s, ..) if *s == finger)), "{pointing:?}");
+    assert_eq!(events(&pointing), vec![PointerEvent::Up(Id::Blank).into()], "only the pointing finger is let go");
+    let up = act(|o| input.up(finger, End::Release, &blank(), t0(), o));
+    assert_eq!(events(&up), vec![PointerEvent::Up(Id::Blank).into()], "no tap");
+    assert!(!up.iter().any(|a| matches!(a, Action::Point(..) | Action::Arm(..))), "{up:?}");
+}

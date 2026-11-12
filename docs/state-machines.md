@@ -397,7 +397,10 @@ themselves, unless the compositor is busy (input or an inhibitor).
 
 A press that comes down on dark screens or within 1 s of their waking (`PointerEvent::Down` sets
 `waking`) is the wake-up until the next press comes down: its tap, long press, level set
-(`LevelEvent::Set`) and slide start (`Slide::Start`) are swallowed, however long it stays down.
+(`LevelEvent::Set`) and slide start (`Slide::Start`) are swallowed, however long it stays down. The UI
+asks `State::press_wakes` as a finger or the mouse comes down and makes such a press inert until it
+lifts (`Input::wake`): it presses nothing (`Down(Blank)`), and doesn't point, drag a list or arm a
+timer, so the tab isn't faded for pointing after a waking touch.
 
 | Transition | Test |
 |---|---|
@@ -411,6 +414,7 @@ A press that comes down on dark screens or within 1 s of their waking (`PointerE
 | Resumed at State level (stage, and Apply resent) | tests `back_from_sleep_applies_the_settings_again_and_wakes_the_screens` |
 | a press on dark screens, or within 1 s of waking, is swallowed | idle `a_press_on_dark_screens_only_wakes_them`, `a_tap_on_dark_screens_wakes_them_and_does_nothing_else` |
 | a press that came down then sets no level and starts no slide until the next press comes down | idle `the_press_that_wakes_the_screens_sets_nothing`; views `the_screens_off_button_is_pressed_with_a_and_the_waking_touch_sets_nothing` (a touch through the UI) |
+| a press that came down then is inert in the UI until it lifts: no pointing, drag, hold or tap | ui `the_waking_press_does_nothing_until_it_lifts`; views `the_screens_off_button_is_pressed_with_a_and_the_waking_touch_sets_nothing` (a waking finger on nothing that moves doesn't point; once on, it does) |
 | ScreensOff → Off and both screens off; input within 1 s of it kept off; device input, a key after that → Awake, both on | `the_screens_off_button_turns_both_screens_off_until_input` |
 | after ScreensOff, Asleep at `Sleep − ScreenOff`; CompositorInput keeps it Off without sleeping, until quiet | `after_the_screens_off_button_sleep_comes_as_after_the_screens_off_time` |
 | the pad reaches the button below the screens-off time and A presses it | views `the_screens_off_button_is_pressed_with_a_and_the_waking_touch_sets_nothing`; focus `brightness.png` |

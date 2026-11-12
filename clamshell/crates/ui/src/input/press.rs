@@ -26,6 +26,9 @@
 //! a tap and go to the touchpad. So do fingers that come down there while it points, until no finger has
 //! been on it for [`POINT_IDLE`].
 //!
+//! A finger or the mouse that comes down while the screens are off or just came back is the wake-up
+//! ([`Input::wake`]): it presses nothing and does nothing until it lifts.
+//!
 //! Positions are in the surface's logical pixels; the target's track says what they mean.
 
 use std::time::{Duration, Instant};
@@ -154,6 +157,9 @@ enum Gesture {
     Dragging { list: InList, y: f32 },
     /// Pointing on the keyboard, as a touchpad finger.
     Pointing,
+    /// Came down while the screens were off or had just come back: it is the wake-up and does nothing
+    /// until it lifts.
+    Waking,
 }
 
 /// A press in progress on the target it started on. It keeps where it came down, the list the target is
@@ -323,6 +329,17 @@ impl Input {
         out.push(Action::Point(source, ContactPhase::Down, at));
     }
 
+    /// A finger or the mouse comes down at `at` while the screens are off or just came back
+    /// ([`State::press_wakes`]). It presses nothing, so it wakes the screens, and does nothing else until
+    /// it lifts: no tap, long press, level, slide, list drag or pointing.
+    pub fn wake(&mut self, source: Source, at: (f32, f32), now: Instant, out: &mut Vec<Action>) {
+        if self.pressed(source) {
+            return;
+        }
+        self.presses.push((source, Press::of_touch(None, false, Gesture::Waking, at, now)));
+        out.push(Action::Emit(PointerEvent::Down(Id::Blank, None).into()));
+    }
+
     /// The fingers tapping keys start pointing, because one moved far enough. Each is let go without
     /// typing and comes down on the touchpad where it is.
     fn start_pointing(&mut self, out: &mut Vec<Action>) {
@@ -401,7 +418,7 @@ impl Input {
             Gesture::Sliding { track } => out.push(Action::Emit(Slide::To { x: track.along(x) }.into())),
             Gesture::LevelDrag { level, track } => out.push(Action::Emit(LevelEvent::Set(*level, track.value_at(x)).into())),
             Gesture::Pointing => out.push(Action::Point(source, ContactPhase::Move, (x, y))),
-            Gesture::Tap | Gesture::Held | Gesture::PendingLevel { .. } => {}
+            Gesture::Tap | Gesture::Held | Gesture::PendingLevel { .. } | Gesture::Waking => {}
         }
     }
 
@@ -434,7 +451,12 @@ impl Input {
                 out.push(Action::Disarm(source, Timer::Slide));
                 Self::start_slide(press, out);
             }
-            Timer::Hold if matches!(press.gesture, Gesture::LevelDrag { .. } | Gesture::PendingLevel { .. } | Gesture::Dragging { .. } | Gesture::Pointing) => {
+            Timer::Hold
+                if matches!(
+                    press.gesture,
+                    Gesture::LevelDrag { .. } | Gesture::PendingLevel { .. } | Gesture::Dragging { .. } | Gesture::Pointing | Gesture::Waking
+                ) =>
+            {
                 return;
             }
             Timer::Hold => {}
@@ -512,7 +534,7 @@ impl Input {
                 out.push(Action::Emit(LevelEvent::Set(level, track.value_at(press.down.0)).into()));
                 true
             }
-            Gesture::Held | Gesture::Sliding { .. } | Gesture::Dragging { .. } | Gesture::Pointing => false,
+            Gesture::Held | Gesture::Sliding { .. } | Gesture::Dragging { .. } | Gesture::Pointing | Gesture::Waking => false,
         };
         if activates && end == End::Release {
             out.push(Action::Emit(PointerEvent::Activate(press.id.clone()).into()));
