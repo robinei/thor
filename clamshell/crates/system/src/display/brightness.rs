@@ -200,7 +200,7 @@ mod tests {
         let backlights = Backlights::new(tmp.path().to_path_buf(), profile);
         backlights.set(&mut Setter::default(), &Command { level: 60, bottom: 0, shares: Vec::new() }, false);
         let read = |name: &str| std::fs::read_to_string(tmp.path().join(name).join("brightness")).unwrap();
-        assert_eq!(read("ae94000.dsi.0"), "200", "the bottom one dimmed, at its minimum");
+        assert_eq!(read("ae94000.dsi.0"), "853", "the bottom one dimmed, at its minimum");
         assert_eq!(read("ae96000.dsi.0"), "39321");
         assert_eq!(backlights.level(), Some(0), "read back through its minimum");
     }

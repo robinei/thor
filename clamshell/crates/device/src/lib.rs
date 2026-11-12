@@ -87,8 +87,10 @@ const THOR_REFRESH: RefreshCalibration = RefreshCalibration {
     ],
 };
 /// The Thor's bottom backlight (`ae94000.dsi.0`, maximum 65535) shows nothing at raw 100 and is first
-/// visible at 200, measured on the device.
-const THOR_BOTTOM_BACKLIGHT_MINIMUM: u32 = 200;
+/// visible at 200, measured on the device. Its level 0 is set at what was level 1 (200 plus 1 % of the
+/// rest), since at 200 the screen looked black beside the top screen at its lowest, and at 853 about as
+/// bright.
+const THOR_BOTTOM_BACKLIGHT_MINIMUM: u32 = 853;
 /// The two-screen machine's fixed facts, identified once and passed to their readers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeviceProfile {
