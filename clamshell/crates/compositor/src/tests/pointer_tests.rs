@@ -95,7 +95,7 @@ impl PointerClient {
     fn new(globals: wayland_client::globals::GlobalList, queue: &mut EventQueue<Client>, steps: &Steps<Step>) -> PointerClient {
         let qh = queue.handle();
         let compositor: wl_compositor::WlCompositor = globals.bind(&qh, 1..=6, ()).unwrap();
-        let seat: wl_seat::WlSeat = globals.bind(&qh, 1..=7, ()).unwrap();
+        let seat: wl_seat::WlSeat = globals.bind(&qh, 1..=9, ()).unwrap();
         let pointer = seat.get_pointer(&qh, ());
         let constraints: zwp_pointer_constraints_v1::ZwpPointerConstraintsV1 = globals.bind(&qh, 1..=1, ()).unwrap();
         let relative: zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1 = globals.bind(&qh, 1..=1, ()).unwrap();
@@ -145,6 +145,8 @@ enum Step {
     Deny,
     /// Waits to be given the keyboard again, with the pointer over its window.
     Refocus,
+    /// Waits for scrolls over its window.
+    Scroll,
 }
 
 /// What the host was asked for and refused, and the server's part of each turn: a frame, and the
@@ -498,4 +500,50 @@ fn clipping_the_cursor_does_not_clip_relative_motion_sent_to_a_client() {
         assert_eq!(server.pointer.location, (0.0, 0.0).into());
     });
     assert_eq!(checked, 1);
+}
+
+/// Two fingers scrolling reach the window as a finger's scroll, with continuous amounts and a stop when
+/// they lift, which is what clients start their kinetic scrolling from. A wheel's notches come with it.
+#[test]
+fn a_finger_scroll_reaches_the_window_with_its_source_and_stop() {
+    use crate::input::Scroll;
+    use smithay::backend::input::AxisSource;
+    let (mut display, mut server) = ServerBuilder::new().relative_motion().started();
+    let client = spawn_client(&mut display, ClientState::default(), move |globals, mut queue, steps| {
+        let mut pointer = PointerClient::new(globals, &mut queue, &steps);
+        pointer.roundtrips(&mut queue).unwrap();
+        pointer.client.scrolls.clear();
+        steps.step(Step::Scroll);
+        pointer.roundtrips(&mut queue).unwrap();
+        let expected = [
+            "source Finger",
+            "VerticalScroll Identical",
+            "VerticalScroll 3",
+            "frame",
+            "source Finger",
+            "VerticalScroll Identical",
+            "VerticalScroll 4",
+            "frame",
+            "source Finger",
+            "VerticalScroll stop",
+            "frame",
+            "source Wheel",
+            "VerticalScroll 120/120",
+            "VerticalScroll Identical",
+            "VerticalScroll 15",
+            "frame",
+        ];
+        assert_eq!(pointer.client.scrolls, expected);
+    });
+    let host = std::cell::RefCell::new(Host::default());
+    let checked = client.serve(&mut display, &mut server, turn(&host), |_, server, step| {
+        shown(server, &step);
+        if step == Step::Scroll {
+            for amount in [3.0, 4.0, 0.0] {
+                server.scroll(Scroll { time: InputTime::now(), source: AxisSource::Finger, amounts: [Some(amount), None], v120: [None, None] });
+            }
+            server.scroll(Scroll { time: InputTime::now(), source: AxisSource::Wheel, amounts: [Some(15.0), None], v120: [Some(120.0), None] });
+        }
+    });
+    assert_eq!(checked, 2);
 }

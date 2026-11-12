@@ -10,8 +10,8 @@ use clamshell_state::{Event as StateEvent, HardwareKey, WindowEvent};
 use clamshell_ui::{End, Screen, Source};
 use smithay::{
     backend::input::{
-        AbsolutePositionEvent, Axis, ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent,
-        PointerMotionEvent, TouchEvent,
+        AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, PointerAxisEvent,
+        PointerButtonEvent, PointerMotionEvent, TouchEvent,
     },
     input::{
         keyboard::FilterResult,
@@ -34,6 +34,19 @@ pub(crate) struct Host {
     /// and up.
     pub desktop_keys: bool,
 }
+
+/// One scroll from a host, as [`Server::scroll`] takes it: its source, and on each axis it has
+/// (vertical, horizontal) its amount and a wheel's steps (120 a notch).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Scroll {
+    pub time: smithay::backend::input::InputTime,
+    pub source: AxisSource,
+    pub amounts: [Option<f64>; 2],
+    pub v120: [Option<f64>; 2],
+}
+
+/// The axes in [`Scroll`]'s order.
+const AXES: [Axis; 2] = [Axis::Vertical, Axis::Horizontal];
 
 pub(crate) struct Hit {
     pub window: i64,
@@ -105,7 +118,15 @@ impl Server {
                 }
             }
             InputEvent::PointerButton { event, .. } => self.button::<B>(&event),
-            InputEvent::PointerAxis { event, .. } => self.axis::<B>(&event),
+            InputEvent::PointerAxis { event, .. } => {
+                let scroll = Scroll {
+                    time: event.time(),
+                    source: event.source(),
+                    amounts: AXES.map(|axis| event.amount(axis)),
+                    v120: AXES.map(|axis| event.amount_v120(axis)),
+                };
+                self.scroll(scroll);
+            }
             // Positions are within the device's area of the scene. Winit sends no frame events, so each
             // of its touch events ends a frame.
             InputEvent::TouchDown { event } => {
@@ -241,25 +262,35 @@ impl Server {
     }
 
     /// A wheel or scroll: to the window under the pointer, both axes, else to ClamShell's view there.
-    fn axis<B: InputBackend>(&mut self, event: &B::PointerAxisEvent) {
-        let amount = |axis| event.amount(axis).unwrap_or_else(|| event.amount_v120(axis).unwrap_or_default() / 8.0);
-        let vertical = amount(Axis::Vertical);
+    /// A finger's or a continuous scroll's zero amount ends it on that axis: the client is told the
+    /// scroll stopped, which is where GTK, Qt and Firefox start their own kinetic scrolling. (X11 has no
+    /// such event, so an X11 client gets no fling.)
+    pub(crate) fn scroll(&mut self, scroll: Scroll) {
+        let ends = matches!(scroll.source, AxisSource::Finger | AxisSource::Continuous);
+        let amount = |i: usize| {
+            let [amount, v120] = [scroll.amounts, scroll.v120].map(|a| a.get(i).copied().flatten());
+            amount.or(v120.map(|v| v / 8.0))
+        };
         if self.hit(self.pointer.location).is_some() {
             if let Some(pointer) = self.seat.get_pointer() {
                 // Both axes, with the wheel's steps where it has them.
-                let mut frame = AxisFrame::new(event.time()).source(event.source());
-                for axis in [Axis::Vertical, Axis::Horizontal] {
-                    if event.amount(axis).is_some() || event.amount_v120(axis).is_some() {
-                        frame = frame.value(axis, amount(axis));
+                let mut frame = AxisFrame::new(scroll.time).source(scroll.source);
+                for (i, axis) in AXES.into_iter().enumerate() {
+                    match amount(i) {
+                        Some(a) if a == 0.0 && ends => frame = frame.stop(axis),
+                        Some(a) => frame = frame.value(axis, a),
+                        None => continue,
                     }
-                    if let Some(v120) = event.amount_v120(axis) {
-                        frame = frame.v120(axis, v120 as i32);
+                    if let Some(Some(v120)) = scroll.v120.get(i) {
+                        frame = frame.v120(axis, *v120 as i32);
                     }
                 }
                 pointer.axis(self, frame);
                 pointer.frame(self);
             }
-        } else if let Some((screen, position)) = self.ui_under() {
+        } else if let Some((screen, position)) = self.ui_under()
+            && let Some(vertical) = amount(0).filter(|a| *a != 0.0)
+        {
             self.core.wheel(screen, position, vertical.signum() as i32);
         }
     }

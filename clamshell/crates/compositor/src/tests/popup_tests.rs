@@ -27,6 +27,23 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Client {
         if let wl_pointer::Event::Button { serial, state: wayland_client::WEnum::Value(wl_pointer::ButtonState::Pressed), .. } = event {
             state.pointer_serial = serial;
         }
+        // The enums' names, without WEnum's wrapping.
+        fn name<T: std::fmt::Debug>(e: wayland_client::WEnum<T>) -> String {
+            match e {
+                wayland_client::WEnum::Value(v) => format!("{v:?}"),
+                wayland_client::WEnum::Unknown(n) => format!("unknown {n}"),
+            }
+        }
+        let scroll = match event {
+            wl_pointer::Event::AxisSource { axis_source } => format!("source {}", name(axis_source)),
+            wl_pointer::Event::Axis { axis, value, .. } => format!("{} {value}", name(axis)),
+            wl_pointer::Event::AxisValue120 { axis, value120 } => format!("{} {value120}/120", name(axis)),
+            wl_pointer::Event::AxisStop { axis, .. } => format!("{} stop", name(axis)),
+            wl_pointer::Event::AxisRelativeDirection { axis, direction } => format!("{} {}", name(axis), name(direction)),
+            wl_pointer::Event::Frame if !state.scrolls.is_empty() => "frame".into(),
+            _ => return,
+        };
+        state.scrolls.push(scroll);
     }
 }
 

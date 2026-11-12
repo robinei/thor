@@ -58,6 +58,8 @@ pub(crate) struct Client {
     popup_done: usize,
     relative: Vec<(f64, f64, f64, f64)>,
     constraints: Vec<&'static str>,
+    /// The pointer's scroll events, as words (see `pointer_tests`).
+    scrolls: Vec<String>,
 }
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Client {

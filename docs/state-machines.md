@@ -1474,6 +1474,21 @@ Tests: `a_turned_panels_corners_reach_the_screens_corners`,
 `a_device_is_named_by_its_ids_and_its_name_with_underscores`. The VM suite (DRM host) drives a virtio
 multitouch screen and checks `touchpad` and `keyboard_points` (a tap clicks, a finger moves the pointer).
 
+### Scrolling (input.rs)
+
+A scroll goes to the window under the pointer (else to ClamShell's view there, one notch a non-zero
+event), with its source and amounts as libinput gives them.
+
+    finger scroll --amount on an axis--> the client gets axis_source finger, the amount, frame
+    finger or continuous scroll --zero amount on an axis (the fingers lifted)--> axis_stop on that axis, frame
+    wheel --steps--> axis_source wheel, axis_value120, the amount, frame
+
+The stop is what GTK, Qt and Firefox start kinetic scrolling from. X11 has no such event, so an X11 client
+under Xwayland gets the scroll but no fling.
+
+Tests (tests/pointer_tests.rs): `a_finger_scroll_reaches_the_window_with_its_source_and_stop` (the exact
+events, and a wheel). libinput's finger source for the virtual touchpad: on the device.
+
 ### Touch contacts (touch.rs)
 
 Up to 32 contacts, each a slot with a target fixed at its down: a client surface (with the window's
