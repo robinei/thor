@@ -5,8 +5,9 @@
 //! tapping at the time, are handed to a virtual touchpad, so libinput moves the pointer, taps to click,
 //! scrolls with two fingers and drags.
 //!
-//! Anything that moves by itself takes the motion first: a slider takes sideways motion and a list takes
-//! up and down, so on a list only a sideways move points. A held key never points.
+//! Anything that moves by itself takes the motion first: a slider takes sideways motion and a list that
+//! scrolls takes up and down, so on such a list only a sideways move points. A list whose rows all fit
+//! takes no motion, and the space below its last row is nothing. A held key never points.
 //!
 //! While it is pointing, the area below the bar fades, and fingers that come down on it point too. This
 //! lasts until no finger has been on it for a moment, or a text field takes focus. The touchpad tab is

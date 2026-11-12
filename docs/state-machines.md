@@ -296,6 +296,7 @@ State: `items{id, pinned}`, `menu`, `tray` (submenu path), `moving`, `unsaved`.
 | `EditOnKeyboard(e)` with an editor on Keyboard → refused, KeyboardBusy notice | `a_second_editor_for_the_keyboard_is_refused_and_what_is_typed_stays` |
 | an editor on Keyboard saved or cancelled → back from the keyboard, unless another took its place (the new password after the current one) | renaming test (Save); device `the_password_editor_goes_back_where_it_came_from`; file name Cancel: `a_text_field_done_leaves_an_editor_on_the_keyboard_open`, files `a_new_folder_is_named_on_the_keyboard` |
 | Pointing contacts → pointing, `Touchpad` effect; idle → off | `it_points_until_idle_…` |
+| a finger below the bar that would tap and moves past `POINT_START` (on nothing, `BLANK_POINT_START`) points, after what moves by itself: a slider takes sideways motion, a list that scrolls (more rows than fit) up and down; a list whose rows fit takes none, and the space around and below its rows is nothing (the Volume tab's Apps) | ui `on_a_list_up_and_down_scrolls_and_only_sideways_points`, `on_nothing_a_finger_points_as_soon_as_it_moves`; views `below_a_lists_last_row_a_finger_points_at_once`, `only_a_list_that_scrolls_takes_up_and_down` |
 | `Reading::Screens` with the second screen's pixels and millimetres → `SizeTouchpad(layout)`, again only when it changes; without millimetres → `SizeTouchpad(None)` | `the_touchpad_is_sized_when_the_screens_are_known` |
 
 Editor: one per tab; Char appends, Backspace pops, Enter saves, Esc cancels, Ctrl+V and Paste insert the
@@ -837,7 +838,7 @@ the sound thread hadn't carried out when it restarted give way to the readings. 
 per-screen shares are ClamShell's; the slider; the brightness save. Tests:
 `the_volume_tab_watches_and_sets_levels`, `commands_lost_with_the_sound_thread_give_way_to_the_readings`,
 `brightness_is_the_level_times_each_screens_share`, `the_pad_steps_levels`,
-the slider tests. A finger on a level row in a scrolled list (the Apps, the screens' backlights) waits
+the slider tests. A finger on a level row in a list that scrolls (the Apps, the screens' backlights) waits
 for its first move: up or down drags the list and sets nothing, sideways sets the level and follows,
 let go still it sets the level where it came down (ui
 `a_level_row_in_a_list_scrolls_with_a_vertical_swipe_and_sets_with_a_sideways_one`). Setting a muted stream's level unmutes it, as the output volume does:

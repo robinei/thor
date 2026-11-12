@@ -631,7 +631,9 @@ fn warm_input_does_not_allocate() {
     core.resize(Screen::Top, top_size, 1);
     core.resize(Screen::Bottom, bottom_size, 1);
     core.handle(Event::tick(1_760_000_000));
-    core.handle(wifi_reading());
+    // More networks than fit, so the list scrolls and a swipe drags it.
+    let networks = (0..30).map(|i| wifi::Network { ssid: format!("net {i}"), ..Default::default() }).collect();
+    core.handle(Event::Reading(Reading::Wifi(wifi::Wifi { present: true, on: true, networks, busy: None, error: None })));
     core.handle(Event::Reading(Reading::Status(Status { volume: Some(40), brightness: Some(70), wifi: Some(60), ..Default::default() })));
     core.handle(tap(Id::Tab(Tab::Wifi)));
     let mut frames = clamshell_ui::PadFrames::new(crate::VIEWS, top_size, bottom_size);

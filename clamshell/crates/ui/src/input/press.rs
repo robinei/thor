@@ -15,7 +15,8 @@
 //! the list, and let go before that, it sets the level where it came down.
 //!
 //! A finger on a scrolled list that moves up or down past [`DRAG_START`] drags the list instead, and the
-//! row under it is let go without a tap. If it is let go while moving, the list flings on, slowing down,
+//! row under it is let go without a tap. Only a list that scrolls, with more rows than fit, marks its
+//! targets as in it (see `toolkit::scroll`); one whose rows fit leaves them plain targets. If it is let go while moving, the list flings on, slowing down,
 //! until it stops or reaches an end.
 //!
 //! Last, a finger that came down where the screen lets fingers point (its view's point area, see

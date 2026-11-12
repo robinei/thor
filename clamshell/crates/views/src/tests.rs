@@ -516,3 +516,67 @@ fn the_power_tile_says_the_battery_without_a_power_reading() {
     let none = text(Status::default());
     assert!(none.contains("no battery"), "{none}");
 }
+
+/// A finger on the second screen at `at`, as the compositor presses it: on the topmost target there, or
+/// on nothing. Returns whether moving it by `by` points.
+fn points_after(targets: &[Target], at: (f32, f32), by: (f32, f32)) -> bool {
+    use clamshell_ui::input::{Action, Input, Source};
+    let found = targets.iter().rev().find(|t| t.rect.contains(at.0, at.1));
+    let (mut input, mut out, now) = (Input::default(), Vec::new(), std::time::Instant::now());
+    input.touch(Source::Touch(1), found, true, at, now, &mut out);
+    out.clear();
+    input.moved(Source::Touch(1), (at.0 + by.0, at.1 + by.1), now, &mut out);
+    out.iter().any(|a| matches!(a, Action::Point(..)))
+}
+
+/// The Volume tab with no apps playing, a few and more than fit. The space below the last row is
+/// nothing, where a finger points as soon as it moves, up and down too. A list whose rows fit takes no
+/// up and down motion, so a finger moving up or down on its row points; only one that scrolls drags.
+#[test]
+fn below_a_lists_last_row_a_finger_points_at_once() {
+    use clamshell_state::levels::{Audio, Stream};
+    use clamshell_state::{ListId, PointerEvent};
+    use clamshell_ui::input::press::{BLANK_POINT_START, POINT_START};
+    let mut cache = DrawCache::load();
+    for apps in [0, 2, 30] {
+        let mut state = demo();
+        let streams = (0..apps).map(|i| Stream { id: i, app: format!("app {i}"), title: String::new(), volume: 50, muted: false }).collect();
+        state.apply(Event::Reading(Reading::Audio(Audio { outputs: vec![], streams, seen: 0 })), &mut Vec::new());
+        state.apply(Event::Pointer(PointerEvent::Activate(Id::Tab(Tab::Volume))), &mut Vec::new());
+        let (targets, out) = draw_bottom(&state, (620, 540), &mut cache);
+        let body = out.content.expect("the area below the bar");
+        let scrolls = apps == 30;
+        assert_eq!(targets.iter().any(|t| t.id == Id::List(ListId::Streams)), scrolls, "{apps} apps: the list's area is a target only while it scrolls");
+        let rows: Vec<&Target> = targets.iter().filter(|t| state.lists().of(&t.id).is_some_and(|(l, _)| l == ListId::Streams)).collect();
+        assert_eq!(rows.is_empty(), apps == 0, "{apps} apps");
+        let last = targets.iter().filter(|t| t.rect.y >= body.y).map(|t| t.rect.bottom()).fold(body.y, f32::max);
+        if !scrolls {
+            let below = ((body.x + body.right()) / 2.0, (last + body.bottom()) / 2.0);
+            assert!(last + 2.0 * BLANK_POINT_START < body.bottom(), "{apps} apps: room below the rows");
+            for by in [(0.0, -BLANK_POINT_START), (0.0, BLANK_POINT_START), (BLANK_POINT_START, 0.0)] {
+                assert!(points_after(&targets, below, by), "{apps} apps: below the rows, moved by {by:?}");
+            }
+        }
+        // A finger on an app's mute button, moved up.
+        if let Some(mute) = rows.iter().find(|t| state.lists().of(&t.id).is_some_and(|(_, i)| i == 1)) {
+            let at = (mute.rect.x + mute.rect.w / 2.0, mute.rect.y + mute.rect.h / 2.0);
+            assert_eq!(points_after(&targets, at, (0.0, -POINT_START)), !scrolls, "{apps} apps: a row moved up points unless the list scrolls");
+        }
+    }
+}
+
+/// On every tab, only a list that scrolls marks its targets as its own, which take up and down motion.
+#[test]
+fn only_a_list_that_scrolls_takes_up_and_down() {
+    let mut cache = DrawCache::load();
+    for tab in Tab::ALL {
+        let mut state = demo();
+        state.apply(Event::Pointer(clamshell_state::PointerEvent::Activate(Id::Tab(tab))), &mut Vec::new());
+        let (targets, out) = draw_bottom(&state, (620, 540), &mut cache);
+        for t in targets.iter().filter_map(|t| t.list.map(|l| (t, l))) {
+            let (target, list) = t;
+            let visible = out.lists[list.list.index()].expect("the list reports its rows");
+            assert!(state.lists().len(list.list) as f32 > visible, "{tab:?}: {:?} is in {:?}, which doesn't scroll", target.id, list.list);
+        }
+    }
+}

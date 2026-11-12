@@ -2,8 +2,11 @@
 //! the state (counted in rows) and cut to the area. A thin dim bar shows at the right edge while the list
 //! has more rows than fit.
 //!
-//! The area itself is a target under the rows, so a finger between rows drags the list too. Every target
-//! drawn in it is cut to the area and marked as being in the list (see [`InList`]).
+//! Every target drawn in it is cut to the area. Only a list that scrolls, with more rows than fit, takes
+//! a finger's up and down motion: then its targets are marked as being in the list (see [`InList`]), and
+//! the area is a target under the rows, so a finger between rows drags the list too. A list whose rows all
+//! fit leaves the space around and below them as nothing, where a finger points at once (see
+//! `input::press`).
 
 use clamshell_state::{Id, ListId};
 
@@ -39,6 +42,11 @@ pub struct Scrolled {
     first_target: usize,
 }
 
+/// Whether a list of `len` rows, `visible` of which fit, scrolls.
+fn scrolls(len: usize, visible: f32) -> bool {
+    len > 0 && len as f32 > visible
+}
+
 impl Scrolled {
     /// Begins `list`, with `len` rows of height `row_h`, in `area`. It reports how many rows show, adds
     /// the area's target and limits drawing to the area.
@@ -51,7 +59,7 @@ impl Scrolled {
         // The state keeps it within the list's ends.
         let offset = f.s.lists().scroll(list).offset();
         let first_target = f.targets.len();
-        if area.h > 0.0 && area.w > 0.0 {
+        if area.h > 0.0 && area.w > 0.0 && scrolls(len, visible) {
             f.targets.push(super::Target {
                 rect: area,
                 id: Id::List(list),
@@ -81,25 +89,26 @@ impl Scrolled {
     }
 
     /// Finishes the list. Drawing is no longer limited to the area. The list's targets are cut to the
-    /// area and marked with their list, and those left with no area are dropped. While the list
-    /// overflows, the scroll bar is drawn with its left edge at `bar_x`.
+    /// area and, while it scrolls, marked with their list; those left with no area are dropped. While the
+    /// list scrolls, the scroll bar is drawn with its left edge at `bar_x`.
     pub fn end(self, f: &mut Frame, bar_x: f32) {
         f.c.clip(None);
         let area = self.area;
-        let in_list = InList { list: self.list, row_h: self.row_h };
+        let scrolls = scrolls(self.len, self.visible);
+        let in_list = scrolls.then_some(InList { list: self.list, row_h: self.row_h });
         let mut i = 0;
         f.targets.retain_mut(|t| {
             let keep = if i < self.first_target {
                 true
             } else {
                 t.rect = t.rect.intersect(area);
-                t.list = Some(in_list);
+                t.list = in_list;
                 t.rect.w > 0.0 && t.rect.h > 0.0
             };
             i += 1;
             keep
         });
-        if self.len as f32 > self.visible && self.len > 0 {
+        if scrolls {
             let h = (area.h * self.visible / self.len as f32).max(BAR_MIN).min(area.h);
             let max = self.len as f32 - self.visible;
             let y = area.y + (area.h - h) * (self.offset / max).clamp(0.0, 1.0);
