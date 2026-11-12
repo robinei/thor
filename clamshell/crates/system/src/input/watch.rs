@@ -42,6 +42,9 @@ use crate::{Closed, Sink};
 const ACTIVITY_EVERY: Duration = Duration::from_secs(3);
 /// How often new devices are looked for without inotify.
 const RESCAN_EVERY: Duration = Duration::from_secs(5);
+/// The lid's switch is read at least this often, besides its events, which a wake may lose: closing
+/// the lid on a sleeping device woke it, and the closing was never reported.
+const LID_READ_EVERY: Duration = Duration::from_secs(5);
 /// An absolute axis counts as input once it has moved this fraction of its range since it last counted.
 const ABS_MOVE: f32 = 0.05;
 
@@ -157,7 +160,9 @@ pub(crate) fn spawn(hardware_keys: bool, power_key: Option<&'static str>, sink: 
 
 fn watch(take_keys: bool, power_key: Option<&'static str>, sink: &impl Sink) -> Result<(), Closed> {
     // The lid's state goes to idle, and to the power key's wakeup where the profile has one.
+    let lid_sent = std::cell::Cell::new(None::<bool>);
     let lid = |closed: bool| -> Result<(), Closed> {
+        lid_sent.set(Some(closed));
         if let Some(key) = power_key {
             lid::closed(key, closed);
         }
@@ -213,7 +218,8 @@ fn watch(take_keys: bool, power_key: Option<&'static str>, sink: &impl Sink) -> 
         let held = lock.follow(devices.iter().any(|d| d.power.is_some()), Instant::now(), key::take);
         // Woken for a long press, while the key is ClamShell's, or to take the lock again.
         let long_presses = devices.iter().filter(|_| held).filter_map(|d| d.power.as_ref()?.long_press_at());
-        let due = long_presses.chain(lock.retry_at()).min();
+        let lid_due = devices.iter().any(|d| take_keys && d.lid).then(|| Instant::now() + LID_READ_EVERY);
+        let due = long_presses.chain(lock.retry_at()).chain(lid_due).min();
         look = wait(&devices, notify.as_ref(), due);
         let now = Instant::now();
         let mut input = false;
@@ -269,8 +275,18 @@ fn watch(take_keys: bool, power_key: Option<&'static str>, sink: &impl Sink) -> 
         for key in keys {
             sink.send(Event::HardwareKey(key))?;
         }
-        if let Some(closed) = lid_read.take() {
-            lid(closed)?;
+        // The switch as it is now, where no event said otherwise: a change its events missed.
+        if let Some(d) = devices.iter().find(|d| take_keys && d.lid) {
+            if lid_read.is_none() {
+                let closed = lid_switch(d);
+                if lid_sent.get().is_some_and(|sent| sent != closed) {
+                    log::info!("lid {}, read (its event was missed)", if closed { "closed: screens off" } else { "open" });
+                    lid_read = Some(closed);
+                }
+            }
+            if let Some(closed) = lid_read.take() {
+                lid(closed)?;
+            }
         }
         // A wake by the power key is reported before the key, so that its press is known as the one that
         // woke the device.

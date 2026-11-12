@@ -541,7 +541,11 @@ that hold's release is a hold to the state, which does nothing. A wake is notice
 whichever of the clock thread and the input watch asks first (`time::wake::noticed`); the watch asks
 before sending presses, so the press that woke the device comes after its `Resumed`. The lid is
 ClamShell's (Idle and sleep: logind ignores it); closed, it also turns the key's wakeup off (`power/lid.rs`),
-so asleep with the lid closed the key doesn't wake the device: opening the lid does.
+so asleep with the lid closed the key doesn't wake the device: opening the lid does. Closing the lid on a
+sleeping device wakes it too (the switch's interrupt fires both ways), and that wake lost the closing,
+lighting the screens inside. So the watch also reads the switch every pass and at least every 5 s
+(`LID_READ_EVERY`), sending a change its events missed: the screens go off again, and with LidSleep on
+it sleeps `LID_SLEEP_AFTER` later.
 
 | Transition | Test |
 |---|---|
