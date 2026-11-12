@@ -53,6 +53,8 @@ impl Protocols {
         smithay::wayland::fractional_scale::FractionalScaleManagerState::new::<Server>(dh);
         // Dialogs marked as such (GTK 4, Qt 6, SDL 3), whatever their parent: their role (see `Server::facts`).
         smithay::wayland::shell::xdg::dialog::XdgDialogState::new::<Server>(dh);
+        // Server-side decorations, that is none (see `Server::new_decoration`).
+        smithay::wayland::shell::xdg::decoration::XdgDecorationState::new::<Server>(dh);
         Protocols {
             compositor: CompositorState::new::<Server>(dh),
             shell: XdgShellState::new::<Server>(dh),

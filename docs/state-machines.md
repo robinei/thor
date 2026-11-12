@@ -1278,7 +1278,8 @@ tabs and address bar), unless its client asked to be fullscreen (xdg `set_fullsc
 its first configure; X11 _NET_WM_STATE_FULLSCREEN in the _NET_WM_STATE it is mapped with, or a
 _NET_WM_STATE message to add or toggle it): then it is told fullscreen, at the same size and place. A
 Centred window is told neither, whatever it asks. Asking to be maximized or not changes nothing and is
-answered with the configure the window has. Keyboard focus sets Activated. Drawing and input use one
+answered with the configure the window has. Every client is told server-side decorations (xdg-decoration),
+which are none, whatever mode it asks for. Keyboard focus sets Activated. Drawing and input use one
 `Geometry` (viewport, origin, scale) per window. A scaled Fullscreen window is fitted by its picture (the surface `picture_surface` picks, such
 as Wine's game subsurface), in the picture's own shape when that differs from its place by more than 2 %.
 Native never scales up. A press on the black around a top window reaches neither the window nor the Library
@@ -1327,7 +1328,8 @@ Tests: in the state `dialogs_and_fixed_windows_are_centred_and_games_fit_ignored
 `a_picture_in_part_of_its_window_is_what_is_fitted`; the compositor's lifecycle test above (a client that
 stops acknowledging configure is fitted below at once), `a_centred_wayland_window_chooses_its_own_size`; told maximized or fullscreen, the compositor's
 `an_app_is_maximized_and_fullscreen_when_it_asks`,
-`a_window_asking_for_fullscreen_before_its_first_configure_is_configured_so`, X11's
+`a_window_asking_for_fullscreen_before_its_first_configure_is_configured_so`,
+`a_client_is_told_server_side_decorations`, X11's
 `a_window_is_maximized_and_fullscreen_when_it_asks` (the messages; our own setting of _NET_WM_STATE isn't
 read back) and `the_state_a_window_is_mapped_with_says_whether_it_asks_for_fullscreen`. The activated state, and the black
 around a window, are checked by `tests/nested-compositor.py` (real pixels above, below, on return and at

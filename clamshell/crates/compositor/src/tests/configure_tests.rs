@@ -151,3 +151,38 @@ fn a_window_asking_for_fullscreen_before_its_first_configure_is_configured_so() 
     });
     assert_eq!(checked, 1);
 }
+
+/// ClamShell draws no decorations, and a client asking is told the server's, so that it draws none.
+#[test]
+fn a_client_is_told_server_side_decorations() {
+    use smithay::reexports::wayland_protocols::xdg::decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1::Mode};
+    let (mut display, mut server) = ServerBuilder::new().started();
+    let client = spawn_client(&mut display, launched(), |globals, mut queue, steps| {
+        let qh = queue.handle();
+        let compositor: wl_compositor::WlCompositor = globals.bind(&qh, 1..=6, ()).unwrap();
+        let shell: xdg_wm_base::XdgWmBase = globals.bind(&qh, 1..=6, ()).unwrap();
+        let decorations: zxdg_decoration_manager_v1::ZxdgDecorationManagerV1 = globals.bind(&qh, 1..=1, ()).unwrap();
+        let surface = compositor.create_surface(&qh, ());
+        let xdg = shell.get_xdg_surface(&surface, &qh, ());
+        let top = xdg.get_toplevel(&qh, ());
+        let decoration = decorations.get_toplevel_decoration(&top, &qh, ());
+        top.set_app_id("terminal".into());
+        surface.commit();
+        let mut client = Client::default();
+        while client.states.is_empty() {
+            queue.roundtrip(&mut client).unwrap();
+        }
+        let first = client.decorations.clone();
+        decoration.set_mode(Mode::ClientSide);
+        let configures = client.states.len();
+        while client.states.len() == configures {
+            queue.roundtrip(&mut client).unwrap();
+        }
+        steps.step((first, client.decorations.clone()));
+    });
+    let checked = client.serve(&mut display, &mut server, Server::frame, |_, _, (first, after)| {
+        assert_eq!(first, vec![Mode::ServerSide], "with the first configure");
+        assert_eq!(after, vec![Mode::ServerSide], "a request for its own is answered with a configure, unchanged");
+    });
+    assert_eq!(checked, 1);
+}

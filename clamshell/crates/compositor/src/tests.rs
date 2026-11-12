@@ -11,7 +11,10 @@ use std::time::{Duration, Instant};
 use clamshell_state::{Event, HardwareKey, Init, State, session::windows::WindowPlace};
 use clamshell_ui::Config;
 use smithay::reexports::{
-    wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base},
+    wayland_protocols::xdg::{
+        decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1},
+        shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base},
+    },
     wayland_server::Display,
 };
 use wayland_client::{
@@ -28,6 +31,8 @@ pub(crate) struct Client {
     sizes: Vec<(i32, i32)>,
     /// The states of each toplevel configure (in the protocol's order), in the order they came.
     states: Vec<Vec<xdg_toplevel::State>>,
+    /// The decoration modes configured, in the order they came.
+    decorations: Vec<zxdg_toplevel_decoration_v1::Mode>,
     presentation_clock: Option<u32>,
     presented: Vec<(u32, Duration)>,
     discarded: Vec<u32>,
@@ -88,6 +93,21 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Client {
         }
     }
 }
+impl Dispatch<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, ()> for Client {
+    fn event(
+        state: &mut Self,
+        _: &zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1,
+        event: zxdg_toplevel_decoration_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zxdg_toplevel_decoration_v1::Event::Configure { mode: wayland_client::WEnum::Value(mode) } = event {
+            state.decorations.push(mode);
+        }
+    }
+}
+delegate_noop!(Client: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);
 delegate_noop!(Client: ignore wl_compositor::WlCompositor);
 delegate_noop!(Client: ignore wl_surface::WlSurface);
 delegate_noop!(Client: ignore wl_shm::WlShm);

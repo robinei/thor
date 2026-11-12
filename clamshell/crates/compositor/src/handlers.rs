@@ -29,6 +29,8 @@ use smithay::{
     },
 };
 
+use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as DecorationMode;
+
 use crate::clients::ClientState;
 use crate::server::Server;
 
@@ -253,6 +255,21 @@ impl XdgShellHandler for Server {
 impl smithay::wayland::shell::xdg::dialog::XdgDialogHandler for Server {
     fn dialog_hint_changed(&mut self, toplevel: ToplevelSurface, _: smithay::wayland::shell::xdg::dialog::ToplevelDialogHint) {
         self.facts_changed(&toplevel);
+    }
+}
+
+// ClamShell draws no decorations, and a window has no title bar to move it by or buttons to maximize or close
+// it with: a client that asks is told the server's, so that it draws none either.
+impl smithay::wayland::shell::xdg::decoration::XdgDecorationHandler for Server {
+    fn new_decoration(&mut self, toplevel: ToplevelSurface) {
+        toplevel.with_pending_state(|pending| pending.decoration_mode = Some(DecorationMode::ServerSide));
+        Self::reconfigure(&toplevel);
+    }
+    fn request_mode(&mut self, toplevel: ToplevelSurface, _: DecorationMode) {
+        Self::reconfigure(&toplevel);
+    }
+    fn unset_mode(&mut self, toplevel: ToplevelSurface) {
+        Self::reconfigure(&toplevel);
     }
 }
 
