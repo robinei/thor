@@ -302,6 +302,51 @@ fn empty_games_library() -> Library {
     library
 }
 
+/// The demo library with a Music tab after TV, as the starter's Music source reads `~/Music/Artist`: the
+/// artist's folder holding two albums and a track of its own, and an album alone.
+fn music_library() -> Library {
+    use clamshell_library::{Entry, Launch, RunnerOf};
+    let mut library = clamshell_library::demo::library();
+    let runner = RunnerOf { enqueue: Some(r#"{"command": ["loadfile", "{path}", "append-play"]}"#.into()), ..RunnerOf::new("music", "Music", true) };
+    let entries = library.entries_mut();
+    let color = Entry::new("music:Artist", "").color;
+    let track = |parent: usize, path: &str| {
+        let file = format!("/home/thor/Music/{path}");
+        let title = path.rsplit('/').next().and_then(|f| f.rsplit_once('.')).map_or(path, |(stem, _)| stem);
+        Entry {
+            parent: Some(parent),
+            color,
+            launch: Launch::program(vec!["mpv".into(), file.clone()]),
+            runner: Some(runner.clone()),
+            file: Some(file.into()),
+            ..Entry::new(&format!("music:{path}"), title)
+        }
+    };
+    let folder = |parent: Option<usize>, path: &str, items: Vec<usize>| Entry {
+        parent,
+        color,
+        items,
+        runner: Some(runner.clone()),
+        ..Entry::new(&format!("music:{path}"), path.rsplit('/').next().unwrap_or(path))
+    };
+    let artist = entries.len();
+    let (one, two) = (artist + 1, artist + 4);
+    let flat = artist + 7;
+    entries.push(folder(None, "Artist", vec![one, two, artist + 6]));
+    entries.push(folder(Some(artist), "Artist/Album One", vec![one + 1, one + 2]));
+    entries.push(track(one, "Artist/Album One/01 First.flac"));
+    entries.push(track(one, "Artist/Album One/02 Second.flac"));
+    entries.push(folder(Some(artist), "Artist/Album Two", vec![two + 1]));
+    entries.push(track(two, "Artist/Album Two/01 Only.flac"));
+    entries.push(track(artist, "Artist/Live.flac"));
+    entries.push(Entry { color: Entry::new("music:Flat Album", "").color, ..folder(None, "Flat Album", vec![flat + 1]) });
+    entries.push(Entry { color: Entry::new("music:Flat Album", "").color, ..track(flat, "Flat Album/a.flac") });
+    library.reindex();
+    let at = library.collections.iter().position(|c| c.name == "TV").map_or(0, |i| i + 1);
+    library.collections.insert(at, clamshell_library::Collection::with_icon("Music", "music", vec![artist, flat]));
+    library
+}
+
 /// The demo library with a Steam folder first in Games, holding Hades and Celeste, that takes the Steam
 /// app's icon as its place's `icon_of` says. The app's icon is an image in tests/.
 fn steam_folder_library() -> Library {
@@ -399,6 +444,19 @@ pub fn shots(now: u64) -> Result<Vec<Group>, ParseError> {
         group(
             vec![LibraryViewEvent::Rows(8).into(), Event::Library(Box::new(tv_problem_library()))],
             vec![shot("top-problem-elsewhere.png", Top, vec![]), shot("top-problem-here.png", Top, vec![tap(Id::LibraryView(LibraryViewId::Collection(2)))])],
+        ),
+        // Music as ~/Music lays it out: an artist's folder opened, its albums and then its own track.
+        group(
+            vec![LibraryViewEvent::Rows(8).into(), Event::Library(Box::new(music_library()))],
+            vec![shot(
+                "top-music-artist.png",
+                Top,
+                vec![
+                    tap(Id::LibraryView(LibraryViewId::Collection(3))),
+                    tap(Id::LibraryView(LibraryViewId::Launch)),
+                    Event::Pointer(PointerEvent::Focus(Id::LibraryView(LibraryViewId::Entry("music:Artist/Album One".into())))),
+                ],
+            )],
         ),
         // A folder with the icon of the app it names, Steam's.
         group(vec![LibraryViewEvent::Rows(8).into(), Event::Library(Box::new(steam_folder_library()))], vec![shot("top-folder-icon.png", Top, vec![])]),

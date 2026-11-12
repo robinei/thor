@@ -79,6 +79,14 @@ start "zelda-lttp"; back -
 == top-problem-here.png (top; the pad on both screens)
 start "tv:Cosmos"; back -
 -- library as in top-folder.png
+== top-music-artist.png (top; the pad on both screens)
+start "music:Artist/Album One"; back Activate Up
+-- library
+Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Collection(5), Collection(6): ^"music:Artist/Album One" v"music:Artist/Album Two" <"tv:Cosmos" >"desktop:steam"
+Up: ^Collection(2) v"music:Artist/Album One" <"music:Artist/Album One" >Collection(2)
+"music:Artist/Album One": ^[ListStep(0)] v"music:Artist/Album Two" <"tv:Cosmos" >"desktop:steam"
+"music:Artist/Album Two": ^"music:Artist/Album One" v"music:Artist/Live.flac" <"tv:Cosmos" >"desktop:steam"
+"music:Artist/Live.flac": ^"music:Artist/Album Two" vTab(Keyboard) <"tv:Cosmos" >"desktop:steam"
 == top-folder-icon.png (top; the pad on both screens)
 start "zelda-lttp"; back -
 -- library

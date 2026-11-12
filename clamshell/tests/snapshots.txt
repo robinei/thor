@@ -114,6 +114,7 @@ top-filter.png 920f21b52834f612
 top-folder-icon.png 6a465299f6292c70
 top-folder.png ab2cead4b37e716a
 top-group.png cf08bdd1b3b8331f
+top-music-artist.png 11ff22685837fac8
 top-played.png 6cedec54c9a8a46b
 top-problem-elsewhere.png b7bb39fe9f75dce1
 top-problem-here.png 8ae0ae4fef146c42
