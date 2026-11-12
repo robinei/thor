@@ -296,6 +296,7 @@ pub fn metrics() -> Vec<Event> {
                 cpu_mhz: Some(2900),
                 gpu: Some(wave(1.5)),
                 gpu_mhz: Some(680),
+                gpu_held: false,
                 cpu_temp: Some(58.0),
                 gpu_temp: Some(52.0),
                 fan_rpm: Some(3100),

@@ -941,9 +941,20 @@ sent dimmed. Tests:
 - GPU load: the kernel's direct busy reading whenever there is one, which never walks processes and
   drops the fallback's baseline; without it, the clients' DRM times, sampled only while the metrics
   show, a first interval seeded at start where needed; a lost source, missing or reset counters, no time
-  elapsed or clients gone give no load until an interval is valid. Readings every second while shown,
-  every five while hidden, the graphs' history kept. Tests: `a_direct_gpu_reading_never_scans_processes_and_clears_the_fallback`,
+  elapsed or clients gone give no load this time (`gpu_held`, the state keeping the last load shown and
+  its graph skipping the reading) until an interval is valid; a machine without either source gives
+  none. Readings every second while shown, every five while hidden, the graphs' history kept. Tests:
+  `a_direct_gpu_reading_never_scans_processes_and_clears_the_fallback`,
   `gpu_fallback_handles_missing_reset_and_repeated_samples`.
+- Metrics watch `Watch(Metrics, on)` (the sysinfo or Power tab shown, the screens on): `hidden
+  --Shown(true)--> shown [a reading at once, the next 250 ms later (AGAIN_AFTER), then every second]`,
+  so the loads, rates between two readings, are of now within a moment; `shown --Shown(false)--> hidden
+  [every five seconds]`. Tests: `shown_again_the_second_reading_comes_soon`,
+  `the_thread_reads_at_once_when_shown_and_again_soon_after`.
+- The values and graphs last read stay shown while the watch is off and once it is on again; nothing is
+  cleared. While the screens are off (idle `Off` or `Asleep`) readings update the values but add nothing
+  to the graphs, which go on from where they were at the wake, with neither a gap nor zeros for the time
+  off. Test: `readings_and_their_graphs_stay_while_the_screens_are_off_and_on_again`.
 
 ## Notifications (notifications/, apply/notifying.rs)
 

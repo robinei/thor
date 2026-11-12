@@ -156,12 +156,20 @@ impl Sys {
         })
     }
 
-    /// A metrics reading. The frame rate comes separately (see [`Sys::frames`]) and is kept.
-    pub(crate) fn read_metrics(&mut self, mut m: Metrics) {
+    /// A metrics reading. The frame rate comes separately (see [`Sys::frames`]) and is kept, and so is the
+    /// GPU load when this reading has none to give (`gpu_held`). The graphs' history takes it only while
+    /// the screens are on (`screens_on`): while they are off, the graphs stay as they were and go on from
+    /// where they woke, with neither a gap nor zeros for the time off.
+    pub(crate) fn read_metrics(&mut self, mut m: Metrics, screens_on: bool) {
         m.fps = self.metrics.fps;
         m.frame_ms = self.metrics.frame_ms;
+        if m.gpu_held {
+            m.gpu = self.metrics.gpu;
+        }
         self.metrics = m;
-        self.history.push(&m);
+        if screens_on {
+            self.history.push(&m);
+        }
     }
 
     pub(crate) fn frames(&mut self, fps: Option<f32>, frame_ms: Option<f32>) {
@@ -222,6 +230,47 @@ mod tests {
         assert_eq!(s.notifications().iter().map(|n| n.summary.as_str()).collect::<Vec<_>>(), ["Battery at 4 %"]);
         let fx = s.applied(crate::notifications::NotificationEvent::Dismissed(NotificationId::Battery).into());
         assert!(fx.is_empty() && s.notifications().is_empty(), "ClamShell's own close without a word to the bus: {fx:?}");
+    }
+
+    /// The screens off, the metrics' watch is off; on again, it is on. The values and the graphs read
+    /// before stay shown throughout: readings while off change the values but add nothing to the
+    /// graphs, and a reading without a GPU load keeps the last load, out of its graph.
+    #[test]
+    fn readings_and_their_graphs_stay_while_the_screens_are_off_and_on_again() {
+        use crate::idle::{IdleEvent, Stage};
+        use crate::status::metrics::Metrics;
+        let mut s = state();
+        tap(&mut s, Id::Tab(Tab::Sysinfo));
+        s.applied(Event::tick(1000));
+        s.applied(Event::Idle(IdleEvent::Watching(true)));
+        let reading = |cpu: f32, gpu: Option<f32>| {
+            Reading::Metrics(Metrics { cpu: Some(cpu), gpu, gpu_held: gpu.is_none(), mem_total: 8, mem_used: 2, ..Metrics::default() })
+        };
+        read(&mut s, reading(0.25, Some(0.5)));
+        read(&mut s, reading(0.5, Some(0.75)));
+        let graphs = |s: &State| {
+            let h = s.sys().history();
+            (h.cpu.iter().collect::<Vec<_>>(), h.gpu.iter().collect::<Vec<_>>(), h.mem.len())
+        };
+        let before = graphs(&s);
+        assert_eq!(before, (vec![0.25, 0.5], vec![0.5, 0.75], 2));
+        let fx = s.applied(Event::tick(1300));
+        assert_eq!(s.idle().stage(), Stage::Off);
+        assert!(fx.contains(&Effect::Watch(Watch::Metrics, false)), "{fx:?}");
+        read(&mut s, reading(0.125, None));
+        assert_eq!(graphs(&s), before, "nothing added while off");
+        assert_eq!((s.sys().metrics().cpu, s.sys().metrics().gpu), (Some(0.125), Some(0.75)), "the GPU load kept");
+        let fx = s.applied(Event::Idle(IdleEvent::DeviceInput));
+        assert!(fx.contains(&Effect::Watch(Watch::Metrics, true)), "{fx:?}");
+        assert_eq!(graphs(&s), before, "on again: still shown");
+        assert_eq!(s.sys().metrics().gpu, Some(0.75));
+        // The reading at once on waking has no GPU interval yet; the one soon after has.
+        read(&mut s, reading(1.0, None));
+        assert_eq!(graphs(&s), (vec![0.25, 0.5, 1.0], vec![0.5, 0.75], 3), "on from where it was");
+        assert_eq!(s.sys().metrics().gpu, Some(0.75));
+        read(&mut s, reading(1.0, Some(0.25)));
+        assert_eq!(graphs(&s).1, vec![0.5, 0.75, 0.25]);
+        assert_eq!(s.sys().metrics().gpu, Some(0.25));
     }
 
     #[test]

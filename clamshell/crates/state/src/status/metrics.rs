@@ -20,6 +20,9 @@ pub struct Metrics {
     /// GPU load 0-1 and frequency.
     pub gpu: Option<f32>,
     pub gpu_mhz: Option<u32>,
+    /// The GPU load wasn't read this time (the metrics were hidden, or its interval had only begun), so
+    /// `gpu` says nothing: the state keeps the last load shown, and its graph skips this reading.
+    pub gpu_held: bool,
     /// The hottest CPU and GPU sensor, in °C.
     pub cpu_temp: Option<f32>,
     pub gpu_temp: Option<f32>,
@@ -92,7 +95,9 @@ pub struct History {
 impl History {
     pub fn push(&mut self, m: &Metrics) {
         self.cpu.push(m.cpu.unwrap_or(0.0));
-        self.gpu.push(m.gpu.unwrap_or(0.0));
+        if !m.gpu_held {
+            self.gpu.push(m.gpu.unwrap_or(0.0));
+        }
         self.mem.push(if m.mem_total > 0 { m.mem_used as f32 / m.mem_total as f32 } else { 0.0 });
         self.power.push(m.power_w.unwrap_or(0.0).max(0.0));
         self.fps.push(m.fps.unwrap_or(0.0));

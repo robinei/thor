@@ -45,7 +45,7 @@ impl State {
             Reading::Installed(installed) => self.sys.read_installed(installed),
             Reading::Clipboard(text) => self.bottom.read_clipboard(text),
             Reading::Icon { entry, path } => self.session.set_icon(&entry, path),
-            Reading::Metrics(metrics) => self.sys.read_metrics(metrics),
+            Reading::Metrics(metrics) => self.sys.read_metrics(metrics, self.idle.stage() < crate::idle::Stage::Off),
             Reading::Frames { fps, frame_ms } => self.sys.frames(fps, frame_ms),
             Reading::Screens(screens) => self.presentation.read_screens(*screens),
             Reading::Histogram(histogram) => self.presentation.read_histogram(*histogram),

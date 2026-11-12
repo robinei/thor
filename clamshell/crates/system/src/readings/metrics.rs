@@ -4,6 +4,9 @@
 //! the screens are on. Otherwise they are read every five seconds, which keeps the graphs' history at a
 //! coarser rate.
 //!
+//! Shown again, they are read at once and once more a quarter of a second later, so the loads, which are
+//! rates over the interval between readings, are of now within a moment.
+//!
 //! Every source is optional, and what a machine lacks stays `None`. The sources are /proc/stat,
 //! /proc/meminfo, cpufreq, hwmon and thermal zones, amdgpu on a desktop or devfreq for the Thor's Adreno,
 //! and the battery's power supply.
@@ -28,6 +31,10 @@ use crate::{Closed, Sink};
 /// a coarser history at less cost.
 const SHOWN_EVERY: Duration = Duration::from_secs(1);
 const HIDDEN_EVERY: Duration = Duration::from_secs(5);
+/// Once they can be seen again, they are read at once and then again after this, rather than a second
+/// later: the loads are rates over the interval between two readings, and the GPU's per-client fallback
+/// has no interval until its second sample.
+const AGAIN_AFTER: Duration = Duration::from_millis(250);
 
 /// Starts the metrics thread. Its commands say whether the metrics can be seen; they are read at once
 /// when they become visible.
@@ -37,24 +44,63 @@ pub(crate) fn spawn(sink: impl Sink) -> io::Result<Worker<Shown>> {
     })
 }
 
-/// Reads and sends the metrics every second while seen, every five seconds otherwise, until the UI is
-/// gone.
+/// Reads and sends the metrics as [`Pace`] says, until the UI is gone.
 fn follow(sink: &impl Sink, commands: &Receiver<Shown>) -> Result<(), Closed> {
     let mut previous = read_cpu_times();
     let mut gpu = GpuTimes::default();
-    let mut shown = false;
+    let mut pace = Pace::default();
+    let mut wait = HIDDEN_EVERY;
     loop {
-        match worker::next(commands, Some(if shown { SHOWN_EVERY } else { HIDDEN_EVERY })) {
-            Next::Command(Shown(now_shown)) => shown = now_shown,
+        match worker::next(commands, Some(wait)) {
+            Next::Command(Shown(shown)) => pace.show(shown),
             Next::Elapsed => {}
             Next::Disconnected => return Ok(()),
         }
         let now = read_cpu_times();
         let mut m = read(&previous, &now);
-        m.gpu = gpu.load(m.gpu, shown, gpu_time);
+        (m.gpu, m.gpu_held) = match gpu.load(m.gpu, pace.shown, gpu_time) {
+            Gpu::Load(load) => (Some(load), false),
+            Gpu::Missing => (None, false),
+            Gpu::Unread => (None, true),
+        };
         sink.send(Event::Reading(Reading::Metrics(m)))?;
         previous = now;
+        wait = pace.next();
     }
+}
+
+/// When the next reading is due. A command reads at once; shown again after being hidden, the reading
+/// after that comes [`AGAIN_AFTER`] later, and then every [`SHOWN_EVERY`]. Hidden, every [`HIDDEN_EVERY`].
+#[derive(Debug, Default)]
+struct Pace {
+    shown: bool,
+    again: bool,
+}
+
+impl Pace {
+    fn show(&mut self, shown: bool) {
+        self.again = shown && !self.shown;
+        self.shown = shown;
+    }
+
+    /// The wait after a reading.
+    fn next(&mut self) -> Duration {
+        match (std::mem::take(&mut self.again), self.shown) {
+            (true, _) => AGAIN_AFTER,
+            (false, true) => SHOWN_EVERY,
+            (false, false) => HIDDEN_EVERY,
+        }
+    }
+}
+
+/// The GPU's load in one reading.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Gpu {
+    Load(f32),
+    /// This machine gives none.
+    Missing,
+    /// None this time: hidden, or the fallback's interval isn't valid yet. The state keeps the last.
+    Unread,
 }
 
 /// The per-client fallback's last sample. A direct busy reading discards that baseline so a source
@@ -66,17 +112,25 @@ impl GpuTimes {
     /// The GPU's load: `busy` where the GPU says it, else from the clients' times `scan` gives, over the
     /// interval since the last. The scan is costly, so it is made only while `shown`; hidden, the
     /// baseline is dropped and the first interval once shown again seeds a new one.
-    fn load(&mut self, busy: Option<f32>, shown: bool, scan: impl FnOnce() -> Option<(u64, Instant)>) -> Option<f32> {
-        if busy.is_some() || !shown {
+    fn load(&mut self, busy: Option<f32>, shown: bool, scan: impl FnOnce() -> Option<(u64, Instant)>) -> Gpu {
+        if let Some(busy) = busy {
             self.0 = None;
-            return busy;
+            return Gpu::Load(busy);
         }
-        let next = scan();
-        let previous = std::mem::replace(&mut self.0, next);
-        let ((t0, i0), (t1, i1)) = (previous?, next?);
-        let wall = i1.checked_duration_since(i0)?.as_nanos() as f64;
+        if !shown {
+            self.0 = None;
+            return Gpu::Unread;
+        }
+        let Some((t1, i1)) = scan() else {
+            self.0 = None;
+            return Gpu::Missing;
+        };
+        let Some((t0, i0)) = self.0.replace((t1, i1)) else {
+            return Gpu::Unread;
+        };
+        let wall = i1.checked_duration_since(i0).map_or(0.0, |d| d.as_nanos() as f64);
         // Exiting clients can lower the total. Keep the new baseline but report no load then.
-        (t1 >= t0 && wall > 0.0).then(|| ((t1 - t0) as f64 / wall).clamp(0.0, 1.0) as f32)
+        if t1 >= t0 && wall > 0.0 { Gpu::Load(((t1 - t0) as f64 / wall).clamp(0.0, 1.0) as f32) } else { Gpu::Unread }
     }
 }
 
@@ -231,7 +285,7 @@ mod tests {
     fn a_direct_gpu_reading_never_scans_processes_and_clears_the_fallback() {
         let mut gpu = GpuTimes::default();
         let at = Instant::now();
-        assert_eq!(gpu.load(None, true, || Some((100, at))), None);
+        assert_eq!(gpu.load(None, true, || Some((100, at))), Gpu::Unread);
         let scanned = std::cell::Cell::new(false);
         for busy in [0.0, 0.5, 1.0] {
             assert_eq!(
@@ -239,29 +293,68 @@ mod tests {
                     scanned.set(true);
                     Some((200, at))
                 }),
-                Some(busy)
+                Gpu::Load(busy)
             );
         }
         assert!(!scanned.get());
-        assert_eq!(gpu.load(None, true, || Some((900, at + Duration::from_secs(10)))), None, "a lost direct source seeds a new baseline");
-        assert_eq!(gpu.load(None, true, || Some((500_000_900, at + Duration::from_secs(11)))), Some(0.5));
+        assert_eq!(gpu.load(None, true, || Some((900, at + Duration::from_secs(10)))), Gpu::Unread, "a lost direct source seeds a new baseline");
+        assert_eq!(gpu.load(None, true, || Some((500_000_900, at + Duration::from_secs(11)))), Gpu::Load(0.5));
     }
 
     #[test]
     fn gpu_fallback_handles_missing_reset_and_repeated_samples() {
         let mut gpu = GpuTimes::default();
         let at = Instant::now();
-        assert_eq!(gpu.load(None, true, || None), None);
-        assert_eq!(gpu.load(None, true, || Some((100, at))), None);
-        assert_eq!(gpu.load(None, false, || panic!("no scan while hidden")), None);
-        assert_eq!(gpu.load(None, true, || Some((100, at))), None, "shown again: a new baseline");
-        assert_eq!(gpu.load(None, true, || Some((100, at))), None, "no elapsed time");
-        assert_eq!(gpu.load(None, true, || Some((250_000_100, at + Duration::from_secs(1)))), Some(0.25));
-        assert_eq!(gpu.load(None, true, || Some((5, at + Duration::from_secs(2)))), None, "a client exited");
-        assert_eq!(gpu.load(None, true, || Some((500_000_005, at + Duration::from_secs(3)))), Some(0.5));
-        assert_eq!(gpu.load(None, true, || None), None);
-        assert_eq!(gpu.load(None, true, || Some((900, at + Duration::from_secs(4)))), None, "missing counters reset the interval");
-        assert_eq!(gpu.load(None, true, || Some((2_000_000_900, at + Duration::from_secs(5)))), Some(1.0), "load is clamped");
+        assert_eq!(gpu.load(None, true, || None), Gpu::Missing);
+        assert_eq!(gpu.load(None, true, || Some((100, at))), Gpu::Unread, "a first interval");
+        assert_eq!(gpu.load(None, false, || panic!("no scan while hidden")), Gpu::Unread);
+        assert_eq!(gpu.load(None, true, || Some((100, at))), Gpu::Unread, "shown again: a new baseline");
+        assert_eq!(gpu.load(None, true, || Some((100, at))), Gpu::Unread, "no elapsed time");
+        assert_eq!(gpu.load(None, true, || Some((250_000_100, at + Duration::from_secs(1)))), Gpu::Load(0.25));
+        assert_eq!(gpu.load(None, true, || Some((5, at + Duration::from_secs(2)))), Gpu::Unread, "a client exited");
+        assert_eq!(gpu.load(None, true, || Some((500_000_005, at + Duration::from_secs(3)))), Gpu::Load(0.5));
+        assert_eq!(gpu.load(None, true, || None), Gpu::Missing);
+        assert_eq!(gpu.load(None, true, || Some((900, at + Duration::from_secs(4)))), Gpu::Unread, "missing counters reset the interval");
+        assert_eq!(gpu.load(None, true, || Some((2_000_000_900, at + Duration::from_secs(5)))), Gpu::Load(1.0), "load is clamped");
+    }
+
+    /// Shown again, a reading comes at once (the command) and the next after AGAIN_AFTER, then every
+    /// second; a repeated command doesn't hurry it again, and hidden it is every five seconds.
+    #[test]
+    fn shown_again_the_second_reading_comes_soon() {
+        let mut pace = Pace::default();
+        assert_eq!(pace.next(), HIDDEN_EVERY);
+        pace.show(true);
+        assert_eq!([pace.next(), pace.next(), pace.next()], [AGAIN_AFTER, SHOWN_EVERY, SHOWN_EVERY]);
+        pace.show(true);
+        assert_eq!(pace.next(), SHOWN_EVERY, "already shown");
+        pace.show(false);
+        assert_eq!(pace.next(), HIDDEN_EVERY);
+        pace.show(true);
+        assert_eq!(pace.next(), AGAIN_AFTER);
+    }
+
+    /// Through the thread: hidden, nothing comes for five seconds; shown, the first reading comes at
+    /// once and the second after AGAIN_AFTER, not a second later.
+    #[test]
+    fn the_thread_reads_at_once_when_shown_and_again_soon_after() {
+        let (events, received) = std::sync::mpsc::channel();
+        let (commands, taken) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || follow(&events, &taken));
+        let reading = |within: Duration| match received.recv_timeout(within) {
+            Ok(Event::Reading(Reading::Metrics(m))) => Some(m),
+            Ok(other) => panic!("{other:?}"),
+            Err(_) => None,
+        };
+        assert!(reading(Duration::from_millis(300)).is_none(), "hidden: none yet");
+        let start = Instant::now();
+        commands.send(Shown(true)).unwrap();
+        assert!(reading(Duration::from_millis(200)).is_some(), "at once");
+        assert!(reading(Duration::from_millis(800)).is_some(), "soon after");
+        let second = start.elapsed();
+        assert!(second >= AGAIN_AFTER && second < SHOWN_EVERY, "{second:?}");
+        drop(commands);
+        thread.join().unwrap().unwrap();
     }
 
     #[test]
