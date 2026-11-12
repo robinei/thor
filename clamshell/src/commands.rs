@@ -65,7 +65,10 @@ pub(crate) fn print_library(library: &Library) {
         }
     }
     for problem in &library.problems {
-        println!("problem: {problem}");
+        match &problem.tab {
+            Some(tab) => println!("problem in {tab}{}: {}", problem.folder.as_deref().map_or_else(String::new, |f| format!(" {f}")), problem.text),
+            None => println!("problem: {}", problem.text),
+        }
     }
 }
 

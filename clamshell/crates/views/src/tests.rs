@@ -405,7 +405,9 @@ fn fingers_point_only_below_the_bar() {
 fn a_long_notice_is_cut_to_the_screen() {
     let mut state = demo();
     let mut library = clamshell_library::demo::library();
-    library.problems.push("/home/thor/.config/clamshell/library.json: line 12: unknown field `pictures_from`, expected one of `id`, `dir`".into());
+    library.problems.push(clamshell_library::Problem::new(
+        "/home/thor/.config/clamshell/library.json: line 12: unknown field `pictures_from`, expected one of `id`, `dir`".into(),
+    ));
     state.apply(Event::Library(Box::new(library)), &mut Vec::new());
     let (w, h) = (1240, 1080);
     let mut cache = DrawCache::load();

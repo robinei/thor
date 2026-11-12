@@ -43,7 +43,7 @@ pub struct Library {
     entries: Vec<Entry>,
     /// Problems found while reading it, such as mistakes in library.json or a source's missing dir, to
     /// show to the user.
-    pub problems: Vec<String>,
+    pub problems: Vec<Problem>,
     /// The id prefixes (`<source id>:`) of sources whose dir is missing, such as an SD card that isn't
     /// inserted. Their entries are away, not gone.
     pub away: Vec<String>,
@@ -66,6 +66,35 @@ pub struct Library {
     pub config: Option<std::sync::Arc<crate::config::Config>>,
     /// The lookups by id and the rest, kept with `entries`.
     index: Index,
+}
+
+/// A problem found reading the library, and where in the Library it is shown. All of them are listed
+/// in the Tools tab's Rescan library.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    pub text: String,
+    /// The tab it concerns, such as a source's, by name. None: the library as a whole, such as a mistake in
+    /// library.json, shown in every tab.
+    pub tab: Option<String>,
+    /// The folder in `tab` it concerns, by id, such as the folder of a source whose emulator lacks a
+    /// BIOS file. It is shown in that folder and in the folders inside it, and in no other part of the tab.
+    pub folder: Option<Arc<str>>,
+}
+
+impl Problem {
+    /// A problem of the library as a whole.
+    pub fn new(text: String) -> Problem {
+        Problem { text, tab: None, folder: None }
+    }
+
+    /// Whether it is shown in tab `tab` with the folders `open` open, outermost first.
+    pub fn shown_in<'a>(&self, tab: &str, mut open: impl Iterator<Item = &'a str>) -> bool {
+        match (&self.tab, &self.folder) {
+            (None, _) => true,
+            (Some(t), None) => t == tab,
+            (Some(t), Some(folder)) => t == tab && open.any(|id| id == &**folder),
+        }
+    }
 }
 
 /// One of ClamShell's own tabs as declared: its name and icon.
@@ -112,8 +141,8 @@ impl Library {
     fn report_rejected_keys(&mut self) {
         for id in self.index.rejected() {
             let message = format!("{id}: persistent key conflicts with another entry; entry unavailable");
-            if !self.problems.contains(&message) {
-                self.problems.push(message);
+            if !self.problems.iter().any(|p| p.text == message) {
+                self.problems.push(Problem::new(message));
             }
         }
     }

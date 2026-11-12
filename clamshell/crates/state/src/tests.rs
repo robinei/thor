@@ -79,7 +79,7 @@ fn new_library_problems_are_said_once() {
     let mut s = state();
     let with = |problems: &[&str]| {
         let mut library = clamshell_library::demo::library();
-        library.problems = problems.iter().map(|p| (*p).to_owned()).collect();
+        library.problems = problems.iter().map(|p| clamshell_library::Problem::new((*p).to_owned())).collect();
         Event::Library(Box::new(library))
     };
     s.applied(with(&["wpctl isn't installed: the volume can't be set", "x: no launch command"]));
@@ -91,7 +91,7 @@ fn new_library_problems_are_said_once() {
     let mut library = clamshell_library::demo::library();
     library.runner_keymaps = vec![("runner:snes".into(), "viewer".into()), ("runner:nes".into(), "typo".into())];
     s.applied(Event::Library(Box::new(library)));
-    assert_eq!(s.library_view().library().problems, ["runner:nes: there is no keymap \"typo\""]);
+    assert_eq!(s.library_view().library().problems, [clamshell_library::Problem::new("runner:nes: there is no keymap \"typo\"".into())]);
 }
 
 #[test]

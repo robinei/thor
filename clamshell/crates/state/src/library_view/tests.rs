@@ -442,3 +442,32 @@ fn tapping_a_collection_from_apps_or_tv_selects_the_same_tab() {
         assert_eq!(s.library_view().current(), 1, "repeated taps are idempotent");
     }
 }
+
+/// A problem of a folder is shown in it and in the folders inside it, one of a tab anywhere in that tab,
+/// and one of the library as a whole in every tab, so a source's missing BIOS file or key isn't said
+/// everywhere.
+#[test]
+fn a_problem_is_shown_where_it_concerns() {
+    use clamshell_library::Problem;
+    let mut s = state();
+    let mut library = clamshell_library::demo::library();
+    let series = library.entries().iter().find(|g| g.title == "Cosmos").map(|g| g.id.clone());
+    let at = |text: &str, tab: &str, folder: Option<Arc<str>>| Problem { text: text.into(), tab: Some(tab.into()), folder };
+    library.problems = vec![Problem::new("library.json: a mistake".into()), at("games: no folder", "Games", None), at("cosmos: needs a key", "TV", series)];
+    s.applied(Event::Library(Box::new(library)));
+    // Enter on the bottom screen's keyboard opens the selected folder.
+    tap(&mut s, Id::Tab(crate::Tab::Keyboard));
+    let key = |s: &mut State, k| crate::bottom::keyboard::find(k).map(|pos| tap(s, Id::Key(pos))).unwrap_or_default();
+    let here = |s: &State| s.library_view().problems_here().map(|p| p.text.clone()).collect::<Vec<_>>();
+    assert_eq!(here(&s), ["library.json: a mistake", "games: no folder"], "the Games tab");
+    tap(&mut s, Id::LibraryView(LibraryViewId::Collection(2)));
+    assert_eq!(here(&s), ["library.json: a mistake"], "the TV tab, the series closed");
+    key(&mut s, Key::Named(crate::bottom::keyboard::Named::Enter));
+    assert!(s.library_view().group().is_some_and(|g| g.title == "Cosmos"));
+    assert_eq!(here(&s), ["library.json: a mistake", "cosmos: needs a key"], "in the series");
+    key(&mut s, Key::Named(crate::bottom::keyboard::Named::Enter));
+    assert!(s.library_view().group().is_some_and(|g| g.title != "Cosmos"), "a season open");
+    assert_eq!(here(&s), ["library.json: a mistake", "cosmos: needs a key"], "in a season inside it");
+    tap(&mut s, Id::LibraryView(LibraryViewId::Collection(0)));
+    assert_eq!(here(&s), ["library.json: a mistake", "games: no folder"], "back in Games");
+}

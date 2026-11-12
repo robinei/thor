@@ -60,6 +60,13 @@ Tick 1760000000
   Save Resume
 -- top-group.png
 -- top-recent.png
+== group top-problem-elsewhere.png
+Tick 1760000000
+  Keymap 0 "Default"
+  PadRoute Ui
+  Lights(..)
+-- top-problem-elsewhere.png
+-- top-problem-here.png
 == group bottom.png
 Tick 1760000000
   Keymap 0 "Default"

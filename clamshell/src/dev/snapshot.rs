@@ -279,7 +279,16 @@ fn fps_with_layer() -> Result<Vec<Event>, ParseError> {
 /// The demo library with a problem in library.json, as a mistyped field gives.
 fn problem_library() -> Library {
     let mut library = clamshell_library::demo::library();
-    library.problems.push("/home/thor/.config/clamshell/library.json: line 12: unknown field `pictures_from`, expected one of `id`, `dir`".into());
+    library.problems.push(clamshell_library::Problem::new(
+        "/home/thor/.config/clamshell/library.json: line 12: unknown field `pictures_from`, expected one of `id`, `dir`".into(),
+    ));
+    library
+}
+
+/// The demo library with a problem of its TV tab's source, as a missing TMDB key gives.
+fn tv_problem_library() -> Library {
+    let mut library = clamshell_library::demo::library();
+    library.problems.push(clamshell_library::Problem { text: "tv: tmdb needs keys.tmdb".into(), tab: Some("TV".into()), folder: None });
     library
 }
 
@@ -343,6 +352,11 @@ pub fn shots(now: u64) -> Result<Vec<Group>, ParseError> {
                 // Recent shows the played episode with its series and season before its title.
                 shot("top-recent.png", Top, vec![tap(Id::LibraryView(LibraryViewId::Collection(0)))]),
             ],
+        ),
+        // A problem of the TV tab's source is said in that tab's top line and in no other tab.
+        group(
+            vec![LibraryViewEvent::Rows(8).into(), Event::Library(Box::new(tv_problem_library()))],
+            vec![shot("top-problem-elsewhere.png", Top, vec![]), shot("top-problem-here.png", Top, vec![tap(Id::LibraryView(LibraryViewId::Collection(2)))])],
         ),
         group(vec![], vec![shot("bottom.png", Bottom, vec![])]),
         // The windows' tab with nothing moved down: how to move a window there.

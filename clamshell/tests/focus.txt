@@ -73,6 +73,12 @@ start "tv:Cosmos/Season 1/1. The Shores of the Cosmic Ocean.mkv"; back -
 -- library
 Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Collection(5), Collection(6): ^"tv:Cosmos/Season 1/1. The Shores of the Cosmic Ocean.mkv" v"tv:Cosmos/Season 1/1. The Shores of the Cosmic Ocean.mkv" <"browse:Files/Home" >"zelda-lttp"
 "tv:Cosmos/Season 1/1. The Shores of the Cosmic Ocean.mkv": ^[ListStep(0)] vTab(Keyboard) <"browse:Files/Home" >"zelda-lttp"
+== top-problem-elsewhere.png (top; the pad on both screens)
+start "zelda-lttp"; back -
+-- library as in top.png
+== top-problem-here.png (top; the pad on both screens)
+start "tv:Cosmos"; back -
+-- library as in top-folder.png
 == bottom.png (bottom; the pad on both screens)
 start "zelda-lttp"; back -
 -- bar

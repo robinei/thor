@@ -71,12 +71,12 @@ impl State {
     pub(crate) fn library_read(&mut self, mut library: Library, out: &mut Out) {
         for (key, preset) in &library.runner_keymaps {
             if crate::keymap::preset(preset).is_none() {
-                library.problems.push(format!("{key}: there is no keymap \"{preset}\""));
+                library.problems.push(clamshell_library::Problem::new(format!("{key}: there is no keymap \"{preset}\"")));
             }
         }
         let problems = &library.problems;
         if !problems.is_empty() && *problems != self.library_view.library().problems {
-            let first = problems.first().cloned().unwrap_or_default();
+            let first = problems.first().map(|p| p.text.clone()).unwrap_or_default();
             self.bottom.notice_mut().show(crate::bottom::notice::NoticeKind::Problems(first, problems.len()), self.clock.mono());
         }
         let first = !self.library_view.read();

@@ -144,9 +144,11 @@ pub(super) fn draw(f: &mut Frame, screen: Rect) -> usize {
     // The tabs are the list's, whose moves are its own (see `moves`).
     f.pad_use_since(first, PadUse::List);
 
-    // The first problem found reading the library, such as in library.json or a missing folder, shown at
-    // the right end.
-    let problems = &s.library_view().library().problems;
+    // The first problem found reading the library that concerns what is shown, such as a mistake in
+    // library.json or this folder's missing BIOS file, at the right end, with how many more.
+    let mut problems = s.library_view().problems_here();
+    let first = problems.next();
+    let more = problems.count();
     // Picking, what is asked for and Cancel take their place; saving, also the name (Save as) and Save
     // here, dimmed while no folder it can go in is open. Each shows the pad's button for it, as the
     // details' actions do: B, Start and Y.
@@ -185,9 +187,9 @@ pub(super) fn draw(f: &mut Frame, screen: Rect) -> usize {
                 f.c.text_fit(asks, size, Tone::Accent, pick.asks(), Keep::End);
             }
         }
-    } else if let Some(first) = problems.first() {
-        let more = Fmt::<16>::of(format_args!(" (+{})", problems.len() - 1));
-        let text = Fmt::<256>::of(format_args!("{first}{}", if problems.len() > 1 { &*more } else { "" }));
+    } else if let Some(first) = first {
+        let more_text = Fmt::<16>::of(format_args!(" (+{more})"));
+        let text = Fmt::<256>::of(format_args!("{}{}", first.text, if more > 0 { &*more_text } else { "" }));
         let x = tabs_end + pad * 2.0;
         let size = h * DETAIL;
         let tw = f.c.text_width(size, &text).min(w - pad - x);

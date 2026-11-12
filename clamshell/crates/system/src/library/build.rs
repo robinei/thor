@@ -91,18 +91,40 @@ pub(super) struct Builder<'a> {
     pub(super) collections: Vec<Collection>,
     pub(super) folders: Folders<'a>,
     pub(super) hows: Vec<(usize, How)>,
-    pub(super) problems: Vec<String>,
+    /// Each problem with the place it concerns, if it concerns one.
+    pub(super) problems: Vec<(Option<String>, String)>,
     pub(super) away: Vec<String>,
     pub(super) mounts: Vec<crate::files::mounts::Mount>,
 }
 
 impl Builder<'_> {
+    /// Records a problem of the library as a whole.
+    pub(super) fn problem(&mut self, text: String) {
+        self.problems.push((None, text));
+    }
+
+    /// Records a problem that concerns the resolved place `place`, where the Library shows it.
+    pub(super) fn problem_at(&mut self, place: &str, text: String) {
+        self.problems.push((Some(place.to_owned()), text));
+    }
+
+    /// The problems, each with the tab and the folder it concerns.
+    pub(super) fn placed_problems(&self) -> Vec<clamshell_library::Problem> {
+        let problem = |(place, text): &(Option<String>, String)| {
+            let Some(place) = place else { return clamshell_library::Problem::new(text.clone()) };
+            let (tab, path) = content::place(place);
+            let folder = self.folders.made.get(&(tab.to_owned(), path.to_owned())).and_then(|&f| self.games.get(f)).map(|g| g.id.clone());
+            clamshell_library::Problem { text: text.clone(), tab: Some(tab.to_owned()), folder }
+        };
+        self.problems.iter().map(problem).collect()
+    }
+
     /// Reports tabs with a picture or an image icon. A tab shows only an icon from the UI's set, because
     /// something in it is always selected.
     pub(super) fn check_tabs(&mut self) {
         for p in self.places.iter().filter(|p| !p.path.trim().trim_matches('/').contains('/')) {
             if p.picture.is_some() || p.icon.as_deref().is_some_and(|i| i.contains(['/', '.'])) {
-                self.problems.push(format!("{}: a tab has an icon of the UI's (gamepad, film, ...), no picture", p.path));
+                self.problem(format!("{}: a tab has an icon of the UI's (gamepad, film, ...), no picture", p.path));
             }
         }
     }
@@ -110,7 +132,7 @@ impl Builder<'_> {
     /// The path of the place declared as `id`. If there is none, the problem is recorded and none is
     /// returned.
     pub(super) fn resolve(&mut self, place: &str) -> Option<String> {
-        content::resolve(place, self.places).map_err(|e| self.problems.push(e)).ok()
+        content::resolve(place, self.places).map_err(|e| self.problem(e)).ok()
     }
 
     /// Puts `entries` at the resolved `place`: in its tab, or in a folder in it that takes its art from
@@ -136,18 +158,18 @@ impl Builder<'_> {
 
     /// Where a source's `metadata` says its entries' covers and details come from. Problems with it are
     /// recorded.
-    pub(super) fn how(&mut self, id: &str, metadata: Option<&str>) -> Option<How> {
+    pub(super) fn how(&mut self, id: &str, place: &str, metadata: Option<&str>) -> Option<How> {
         let m = metadata?;
         let Some(how) = How::parse(m) else {
-            self.problems.push(format!("{id}: metadata \"{m}\" isn't libretro:<system>, tmdb:movie, tmdb:tv, steamgriddb or steam"));
+            self.problem_at(place, format!("{id}: metadata \"{m}\" isn't libretro:<system>, tmdb:movie, tmdb:tv, steamgriddb or steam"));
             return None;
         };
         // Without the key nothing is asked. That isn't recorded as a miss, so it is fetched once the key is
         // there.
         let keys = &self.config.keys;
         match how {
-            How::Tmdb(_) if keys.tmdb.is_none() => self.problems.push(format!("{id}: tmdb needs keys.tmdb")),
-            How::SteamGridDb if keys.steamgriddb.is_none() => self.problems.push(format!("{id}: steamgriddb needs keys.steamgriddb")),
+            How::Tmdb(_) if keys.tmdb.is_none() => self.problem_at(place, format!("{id}: tmdb needs keys.tmdb")),
+            How::SteamGridDb if keys.steamgriddb.is_none() => self.problem_at(place, format!("{id}: steamgriddb needs keys.steamgriddb")),
             how => return Some(how),
         }
         None
@@ -158,10 +180,16 @@ impl Builder<'_> {
     pub(super) fn scan(&mut self, source: &content::Scan) {
         let runners = self.runners;
         let home = self.sources.home.as_deref();
+        // The source's problems are shown at its place.
+        let place = self.resolve(&source.place);
+        let problem = |b: &mut Self, text: String| match &place {
+            Some(place) => b.problem_at(place, text),
+            None => b.problem(text),
+        };
         // The runner the source names opens all its entries, and its patterns are used unless the source
         // has its own. Otherwise each entry opens with the runner matching its file name.
         let named = match source.runner.as_deref().map(|id| runners.iter().find(|r| r.id == id).ok_or(id)) {
-            Some(Err(id)) => return self.problems.push(format!("{}: no runner {id}", source.id)),
+            Some(Err(id)) => return problem(self, format!("{}: no runner {id}", source.id)),
             Some(Ok(r)) => Some(r),
             None => None,
         };
@@ -179,32 +207,32 @@ impl Builder<'_> {
             Some(on) => match self.mounts.iter().find(|m| content::on_matches(on, &m.label, &m.uuid, &m.fs)) {
                 Some(m) => m.dir.join(source.dir.trim_start_matches('/')),
                 None => {
-                    self.problems.push(format!("{}: its card or stick isn't in", source.id));
+                    problem(self, format!("{}: its card or stick isn't in", source.id));
                     self.away.push(format!("{}:", source.id));
                     return;
                 }
             },
             None => match content::expand_dir(&source.dir, home) {
                 Ok(dir) => dir,
-                Err(name) => return self.problems.push(format!("{}: ${name} isn't set", source.id)),
+                Err(name) => return problem(self, format!("{}: ${name} isn't set", source.id)),
             },
         };
         if !dir.is_dir() {
-            self.problems.push(format!("{}: no folder {}", source.id, dir.display()));
+            problem(self, format!("{}: no folder {}", source.id, dir.display()));
             self.away.push(format!("{}:", source.id));
         }
         let scan = content::Scan { patterns, dir: dir.to_string_lossy().into_owned(), on: None, ..source.clone() };
         let entries = content::scan(&scan, &mut self.games, &open);
-        if let Some(how) = self.how(&source.id, source.metadata.as_deref()) {
+        let Some(place) = place else {
+            return;
+        };
+        if let Some(how) = self.how(&source.id, &place, source.metadata.as_deref()) {
             // libretro has games, not folders of them.
             let games = &self.games;
             let fits = |i: &usize| !matches!(how, How::Libretro(_)) || games.get(*i).is_some_and(|g| !g.is_group());
             let fitting: Vec<usize> = entries.iter().copied().filter(fits).collect();
             self.hows.extend(fitting.into_iter().map(|i| (i, how.clone())));
         }
-        let Some(place) = self.resolve(&source.place) else {
-            return;
-        };
         let empty = entries.is_empty();
         self.put(&place, &dir, entries);
         // The folder says where its files go while it has none, and which BIOS files its runner lacks.
@@ -232,8 +260,8 @@ impl Builder<'_> {
         let place = format!("{}/{}", within.trim().trim_matches('/'), root.name.trim());
         let dir = match content::expand_dir(&root.dir, self.sources.home.as_deref()) {
             Ok(dir) if dir.is_dir() || root.trash => dir,
-            Ok(dir) => return self.problems.push(format!("{place}: no folder {}", dir.display())),
-            Err(name) => return self.problems.push(format!("{place}: ${name} isn't set")),
+            Ok(dir) => return self.problem_at(&within, format!("{place}: no folder {}", dir.display())),
+            Err(name) => return self.problem_at(&within, format!("{place}: ${name} isn't set")),
         };
         // The Trash's folder may not exist yet.
         if root.trash
@@ -278,7 +306,7 @@ impl Builder<'_> {
     pub(super) fn browsed_root(&mut self, place: &str, mut root: Entry) {
         let (tab, path) = content::place(place);
         if path.is_empty() {
-            return self.problems.push(format!("{place}: a browsed dir's place needs a tab and its folder's title (Files/Home)"));
+            return self.problem(format!("{place}: a browsed dir's place needs a tab and its folder's title (Files/Home)"));
         }
         let (within, name) = path.rsplit_once('/').unwrap_or(("", path));
         name.clone_into(&mut root.title);
@@ -334,7 +362,7 @@ impl Builder<'_> {
             let Some(runner) = source_runner(rule, self.runners, kind) else {
                 let what = if kind == runners::Kind::Steam { "steam" } else { "desktop" };
                 let named = rule.runner.as_deref().map_or_else(String::new, |id| format!(" ({id} isn't one)"));
-                self.problems.push(format!("a {what} source needs a runner of type {what} to open its entries{named}"));
+                self.problem(format!("a {what} source needs a runner of type {what} to open its entries{named}"));
                 continue;
             };
             game.runner = Some(runner.of(self.sources.home.as_deref()));
@@ -342,12 +370,12 @@ impl Builder<'_> {
             if let Some(launch) = ids::desktop_file(&game.id).and_then(|id| runner.wrap(id, &game.launch, self.sources.home.as_deref())) {
                 game.launch = launch;
             }
-            let how = match (rule.metadata.as_deref(), &game.launch) {
-                (Some("steam"), Launch::Steam { appid }) => Some(How::Steam(*appid)),
-                (metadata, _) => self.how(&game.id, metadata),
-            };
             let Some(place) = self.resolve(place) else {
                 continue;
+            };
+            let how = match (rule.metadata.as_deref(), &game.launch) {
+                (Some("steam"), Launch::Steam { appid }) => Some(How::Steam(*appid)),
+                (metadata, _) => self.how(&game.id, &place, metadata),
             };
             self.games.push(game);
             let i = self.games.len() - 1;
@@ -424,7 +452,7 @@ impl Builder<'_> {
     pub(super) fn needed(&mut self) {
         for (program, for_what) in NEEDED {
             if !runners::on_path(program) {
-                self.problems.push(format!("{program} isn't installed: {for_what}"));
+                self.problem(format!("{program} isn't installed: {for_what}"));
             }
         }
     }
@@ -433,10 +461,10 @@ impl Builder<'_> {
     pub(super) fn builtin(&mut self, source: &content::BuiltinPlace) {
         let Some(builtin) = clamshell_library::BuiltinApp::ENTRIES.into_iter().find(|app| app.name() == source.id.trim()) else {
             let names: Vec<&str> = clamshell_library::BuiltinApp::ENTRIES.map(clamshell_library::BuiltinApp::name).into();
-            return self.problems.push(format!("builtin {}: not one of ClamShell's screens ({})", source.id, names.join(", ")));
+            return self.problem(format!("builtin {}: not one of ClamShell's screens ({})", source.id, names.join(", ")));
         };
         if self.games.iter().any(|g| g.launch == Launch::Builtin(builtin)) {
-            return self.problems.push(format!("builtin {}: placed twice", source.id));
+            return self.problem(format!("builtin {}: placed twice", source.id));
         }
         let Some(place) = self.resolve(&source.place) else {
             return;
@@ -456,15 +484,36 @@ impl Builder<'_> {
         }
     }
 
-    /// Records a problem for each BIOS file a runner needs that isn't where its emulator looks.
+    /// Records a problem for each BIOS file a runner needs that isn't where its emulator looks. It is
+    /// shown at the place of each dir source that names the runner, or everywhere if none does, since
+    /// then any file its patterns match may need it.
     pub(super) fn bios(&mut self) {
         let runners = self.runners;
         for r in runners {
+            let mut texts = Vec::new();
             if let Some(Err(var)) = r.bios.as_ref().map(|b| content::expand_dir(&b.dir, self.sources.home.as_deref())) {
-                self.problems.push(format!("{}: its BIOS folder needs ${var}", r.title()));
+                texts.push(format!("{}: its BIOS folder needs ${var}", r.title()));
             }
             for (file, dir) in self.missing_bios(r) {
-                self.problems.push(format!("{}: its BIOS {file} isn't in {}", r.title(), dir.display()));
+                texts.push(format!("{}: its BIOS {file} isn't in {}", r.title(), dir.display()));
+            }
+            if texts.is_empty() {
+                continue;
+            }
+            let places: Vec<String> = self
+                .config
+                .sources
+                .iter()
+                .filter_map(|s| match s {
+                    content::Source::Dir(scan) if scan.runner.as_deref() == Some(r.id.as_str()) => content::resolve(&scan.place, self.places).ok(),
+                    _ => None,
+                })
+                .collect();
+            for text in texts {
+                match places.as_slice() {
+                    [] => self.problem(text),
+                    places => places.iter().for_each(|place| self.problem_at(place, text.clone())),
+                }
             }
         }
     }
@@ -487,7 +536,7 @@ impl Builder<'_> {
             let mut summary = summary.to_owned();
             if tool == Tool::Rescan && !self.problems.is_empty() {
                 summary.push_str("\n\nWhat is wrong now:");
-                for p in &self.problems {
+                for (_, p) in &self.problems {
                     summary.push_str("\n· ");
                     summary.push_str(p);
                 }

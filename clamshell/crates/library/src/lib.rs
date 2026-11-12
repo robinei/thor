@@ -25,7 +25,7 @@ mod runner;
 
 pub use entry::{BrowseKind, Browsed, BuiltinApp, DONE, Details, Entry, Launch, Playback, PowerAct, Tool, key_matches, key_of};
 pub use index::Runner;
-pub use library::{Collection, Library, OwnTab};
+pub use library::{Collection, Library, OwnTab, Problem};
 pub use meta::Meta;
 pub use plays::Plays;
 pub use runner::{RunnerOf, runner_key};

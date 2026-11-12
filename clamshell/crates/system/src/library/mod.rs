@@ -139,7 +139,7 @@ pub fn load(sources: &Sources) -> Loaded {
         places: &places,
         folders: Folders { made: HashMap::new(), places: &places, home: sources.home.as_deref(), config_dir },
         hows: Vec::new(),
-        problems: config_problem.into_iter().chain(place_problems).chain(runner_problems).collect(),
+        problems: config_problem.into_iter().chain(place_problems).chain(runner_problems).map(|p| (None, p)).collect(),
         away: Vec::new(),
         mounts: if config.sources.iter().any(|s| matches!(s, content::Source::Removable(_) | content::Source::Dir(content::Scan { on: Some(_), .. }))) {
             crate::files::mounts::media_mounts()
@@ -168,7 +168,8 @@ pub fn load(sources: &Sources) -> Loaded {
     let runner_keymaps = runners.iter().filter_map(|r| Some((clamshell_library::runner_key(&r.id), r.keymap.clone()?))).collect();
     let order: Vec<String> = places.iter().map(|p| p.path.trim().trim_matches('/')).filter(|p| !p.contains('/')).map(str::to_owned).collect();
     let (recent, favourites) = (b.own(content::OwnTab::Recent), b.own(content::OwnTab::Favourites));
-    let Builder { games, collections, hows, problems, away, .. } = b;
+    let problems = b.placed_problems();
+    let Builder { games, collections, hows, away, .. } = b;
     let parsed = config_problem_none.then(|| Arc::new(config.clone()));
     let mut library = Library::new(collections, games);
     (library.problems, library.away, library.runner_keymaps, library.order) = (problems, away, runner_keymaps, order);
@@ -326,10 +327,15 @@ mod tests {
         let runner = |title: &str| lib.entries().iter().find(|g| g.title == title).and_then(|g| g.runner.as_ref()).map(|r| r.key.to_string());
         assert_eq!(runner("Celeste").as_deref(), Some("runner:desktop-games"), "the runner it names");
         assert_eq!(runner("Foot").as_deref(), Some("runner:apps"), "else the first of its type");
-        assert!(lib.problems.iter().any(|p| p.ends_with("steamgriddb needs keys.steamgriddb")), "{:?}", lib.problems);
+        let key = lib.problems.iter().find(|p| p.text.ends_with("steamgriddb needs keys.steamgriddb"));
+        assert_eq!(key.map(|p| (p.tab.as_deref(), p.folder.as_deref())), Some((Some("Games"), None)), "shown in its place's tab: {:?}", lib.problems);
         assert!(loaded.wanted.iter().any(|w| w.how == How::Steam(10)), "Steam's store, as it says");
         assert!(!loaded.wanted.iter().any(|w| w.how == How::SteamGridDb), "not without the key");
-        assert!(lib.problems.iter().any(|p| p == "sd: its card or stick isn't in") && lib.away.contains(&"sd:".to_owned()), "away, not gone");
+        assert!(
+            lib.problems.iter().any(|p| p.text == "sd: its card or stick isn't in" && p.tab.as_deref() == Some("Games"))
+                && lib.away.contains(&"sd:".to_owned()),
+            "away, not gone"
+        );
         assert_eq!(lib.away_favourites, vec!["sd:mario".to_owned(), "sd:zelda".to_owned()]);
     }
 
@@ -409,7 +415,7 @@ mod tests {
         // The test's emulators aren't installed, and that should be the only problem, besides the tools
         // ClamShell runs that this machine may lack.
         let tool_missing = |p: &str| NEEDED.iter().any(|(tool, _)| p.starts_with(&format!("{tool} isn't installed")));
-        assert!(lib.problems.iter().all(|p| p.ends_with("isn't installed") || tool_missing(p)), "{:?}", lib.problems);
+        assert!(lib.problems.iter().all(|p| p.text.ends_with("isn't installed") || tool_missing(&p.text)), "{:?}", lib.problems);
         assert_eq!(lib.collections.last().map(|c| c.name.as_str()), Some("Mine"), "ClamShell's tools, named and placed as declared");
         assert_eq!((lib.collections[0].name.as_str(), lib.collections[0].icon.as_deref()), ("Games", Some("film")), "listed: its icon; Other has nothing");
         let games = |ids: &[usize]| ids.iter().map(|&i| lib.entries()[i].title.clone()).collect::<Vec<_>>();
@@ -433,7 +439,7 @@ mod tests {
 
     /// A scan's files are its runner's, and `also`'s; a builtin source places a built-in in a tab that
     /// ClamShell's tools join, and one not placed is there all the same; a browsed dir is a folder in the
-    /// place `in`, titled `name`; a runner's BIOS files not where its emulator looks are problems.
+    /// place `in`, titled `name`; a runner's BIOS files not where its emulator looks are problems, shown in the folder of the source that names it.
     #[test]
     fn also_builtins_browsed_folders_and_bios() {
         let tmp = tempfile::tempdir().unwrap();
@@ -470,7 +476,15 @@ mod tests {
         assert_eq!(tab("Tools"), ["Device", "Rescan library", "Fetch missing art again", "Sleep", "Restart", "Shut down"], "one Tools tab");
         assert_eq!(lib.collections.iter().filter(|c| c.name == "Tools").count(), 1);
         assert!(lib.entry("builtin:library").is_some(), "not placed, but there");
-        assert!(lib.problems.iter().any(|p| p.starts_with("PlayStation: its BIOS scph5501.bin isn't in")), "{:?}", lib.problems);
-        assert!(!lib.problems.iter().any(|p| p.contains("scph5500")), "{:?}", lib.problems);
+        let bios = lib.problems.iter().find(|p| p.text.starts_with("PlayStation: its BIOS scph5501.bin isn't in"));
+        assert_eq!(
+            bios.map(|p| (p.tab.as_deref(), p.folder.as_deref())),
+            Some((Some("Games"), Some("place:psx"))),
+            "shown in the folder of the source that names the runner: {:?}",
+            lib.problems
+        );
+        assert!(!lib.problems.iter().any(|p| p.text.contains("scph5500")), "{:?}", lib.problems);
+        let missing = lib.problems.iter().find(|p| p.text.starts_with("psx: no folder"));
+        assert_eq!(missing.map(|p| p.folder.as_deref()), Some(Some("place:psx")), "a source's problem, at its place");
     }
 }

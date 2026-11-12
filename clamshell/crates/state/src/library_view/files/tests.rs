@@ -132,7 +132,7 @@ fn a_listing_that_makes_a_key_collide_is_a_problem() {
     let clash = Entry { key: clamshell_library::key_of("browse:Trash"), ..entry("browse:Home/z.txt", false, BrowseKind::Plain) };
     listed(&mut s, "browse:Home", vec![clash]);
     let problems = &s.library_view().library().problems;
-    assert!(problems.iter().any(|p| p.starts_with("browse:Home/z.txt:")), "{problems:?}");
+    assert!(problems.iter().any(|p| p.text.starts_with("browse:Home/z.txt:")), "{problems:?}");
 }
 
 #[test]

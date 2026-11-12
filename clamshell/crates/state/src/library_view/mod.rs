@@ -257,6 +257,16 @@ impl LibraryView {
         self.library.entries().get(g)
     }
 
+    /// The library's problems shown in the current tab with the folders open in it: those of the library
+    /// as a whole, of the tab, and of an open folder ([`clamshell_library::Problem::shown_in`]). The
+    /// Tools tab's Rescan library lists them all.
+    pub fn problems_here(&self) -> impl Iterator<Item = &clamshell_library::Problem> {
+        let tab = self.collection().map_or("", |c| c.name.as_str());
+        let open = self.navs.get(self.current).map_or(&[][..], |n| n.open.as_slice());
+        let entries = self.library.entries();
+        self.library.problems.iter().filter(move |p| p.shown_in(tab, open.iter().filter_map(|&g| entries.get(g)).map(|g| &*g.id)))
+    }
+
     /// Whether there is a place for each collection, the current collection is among them unless there
     /// are none, and each place has a list place for the collection and for each open group.
     fn navs_consistent(&self) -> bool {
