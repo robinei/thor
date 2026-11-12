@@ -263,18 +263,34 @@ time.sleep(300)
                 x11_command("focus")
                 return False
             wait(checked, description)
-        expected_keys = 0
+        def strokes():
+            text = (directory / "x11-client.log").read_text()
+            return text.count("key down 38"), text.count("key up 38")
+        def settled_strokes(description):
+            # A tapped key is held at least 100 ms, and a host slow enough to hold it past the 200 ms
+            # repeat delay has Xwayland repeat it, so the counts are read once the key is up and they
+            # have stayed the same for a while, not at the first release seen.
+            seen, since = strokes(), time.monotonic()
+            def quiet():
+                nonlocal seen, since
+                now = strokes()
+                if now != seen:
+                    seen, since = now, time.monotonic()
+                return now[0] == now[1] and time.monotonic() - since >= 0.5
+            wait(quiet, description)
+            return seen
         for mode, gets_keys, takes_focus in [("passive", True, False), ("local-focus", True, True), ("global-focus", True, True), ("no-focus", False, False), ("passive", True, False)]:
             before_take = (directory / "x11-client.log").read_text().count("take focus ")
             x11_command(mode)
             if takes_focus:
                 wait(lambda: (directory / "x11-client.log").read_text().count("take focus ") > before_take, "active X11 client receives a timestamped focus offer")
             wait_focus(gets_keys, f"X11 {mode} focus policy")
+            before = settled_strokes(f"X11 {mode}: no key held before the tap")
             control("tap", "key", "a")
             if gets_keys:
-                expected_keys += 1
-                wait(lambda: (directory / "x11-client.log").read_text().count("key up 38") == expected_keys, f"X11 {mode} receives a complete key stroke")
-        assert (directory / "x11-client.log").read_text().count("key down 38") == expected_keys, "no-input clients receive no keys"
+                wait(lambda: strokes()[1] > before[1], f"X11 {mode} receives a complete key stroke")
+            after = settled_strokes(f"X11 {mode}: the key let go")
+            assert (after[0] > before[0]) == gets_keys, f"X11 {mode}: {'a' if gets_keys else 'no'} key stroke ({before} then {after}); no-input clients receive no keys"
         x11_command("menu")
         wait(lambda: colour_at(120, 140, (64, 128, 32)), "X11 menu is drawn over its parent")
         move_pointer(120, 100, True)
