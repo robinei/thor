@@ -19,8 +19,8 @@ fn draw_bottom(state: &State, (w, h): (u32, u32), cache: &mut DrawCache) -> (Vec
     (targets, out)
 }
 
-/// The text drawn on the main screen for `state`, at the device's size.
-fn top_text(state: &State) -> String {
+/// The main screen drawn for `state`, at the device's size.
+fn draw_top(state: &State) -> Recording {
     let mut cache = DrawCache::load();
     let mut rec = Recording::default();
     let mut targets = Vec::new();
@@ -29,7 +29,12 @@ fn top_text(state: &State) -> String {
     let mut f = Frame::new(&mut canvas, state, &mut images, &mut scratch, &mut targets);
     top(&mut f, Rect::new(0.0, 0.0, 1920.0, 1080.0));
     f.finish();
-    String::from_utf8_lossy(rec.all_text()).into_owned()
+    rec
+}
+
+/// The text drawn on the main screen for `state`, at the device's size.
+fn top_text(state: &State) -> String {
+    String::from_utf8_lossy(draw_top(state).all_text()).into_owned()
 }
 
 /// The Library is empty for a moment at start, while the library is read: it doesn't say that nothing was
@@ -53,6 +58,24 @@ fn an_empty_tab_says_where_its_files_go() {
     assert!(top_text(&state).contains(hint), "{}", top_text(&state));
     state.apply(clamshell_state::LibraryViewEvent::CollectionStep(1).into(), &mut Vec::new());
     assert!(!top_text(&state).contains("Nothing here yet"), "{}", top_text(&state));
+}
+
+/// A Library tab with the pad's focus, as an empty tab has it, draws no focus ring: its highlight and
+/// underline show it, as tabs with entries show none around them.
+#[test]
+fn a_focused_library_tab_has_no_ring() {
+    use clamshell_state::{LibraryViewId, PointerEvent};
+    use clamshell_ui::gfx::record::Op;
+    let mut library = clamshell_library::demo::library();
+    library.collections.insert(0, clamshell_library::Collection { hint: "Nothing here yet".into(), ..clamshell_library::Collection::new("Empty", Vec::new()) });
+    let mut state = State::new(Init { library: Some(library), ..Init::default() });
+    let tab = Id::LibraryView(LibraryViewId::Collection(0));
+    assert_eq!(state.library_view().focus(), Some(tab.clone()));
+    state.apply(PointerEvent::Focus(tab.clone()).into(), &mut Vec::new());
+    assert!(state.pointer().focused(&tab));
+    let tabs_h = (1080.0 * library_view::TABS_H) as i32;
+    let rings: Vec<_> = draw_top(&state).cmds().iter().filter(|c| matches!(c.op, Op::Outline { .. }) && c.bounds.y0 < tabs_h).copied().collect();
+    assert!(rings.is_empty(), "{rings:?}");
 }
 
 fn demo() -> State {

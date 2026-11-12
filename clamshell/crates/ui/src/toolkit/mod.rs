@@ -244,6 +244,12 @@ impl<'f, 'c> Frame<'f, 'c> {
     /// [`Frame::button`] for something drawn smaller than its target. The background and the focus ring
     /// follow `shown`, and the target is `rect`.
     pub fn button_in(&mut self, id: Id, rect: Rect, shown: Rect, look: Look, content: impl FnOnce(&mut Self)) {
+        self.button_ringed(id, rect, shown, look, true, content);
+    }
+
+    /// [`Frame::button`] with no focus ring when `ringed` is false, for a button whose content already
+    /// shows the focus (a tab that is current whenever it is focused).
+    pub fn button_ringed(&mut self, id: Id, rect: Rect, shown: Rect, look: Look, ringed: bool, content: impl FnOnce(&mut Self)) {
         let pressed = self.pressed(&id);
         let background = if pressed && look.press_fill { Some(PRESSED) } else { look.fill };
         if let Some(color) = background {
@@ -255,7 +261,7 @@ impl<'f, 'c> Frame<'f, 'c> {
             }
         }
         content(self);
-        if self.s.pointer().focused(&id) {
+        if ringed && self.s.pointer().focused(&id) {
             self.ring(shown, look);
         }
         let item = self.s.lists().item_key(&id);

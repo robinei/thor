@@ -44,11 +44,11 @@ pub(super) fn draw(f: &mut Frame, screen: Rect, edit: &Edit) -> usize {
     let (size, inner) = (h * TAB_TEXT, pad * 0.5);
     let lists_w = f.c.text_width(size, "Sources") + f.c.text_width(size, "Runners") + inner * 4.0;
     let right = lists_w + tabs_h + h * 0.2 + pad * 2.0;
-    let end = widgets::tabs(f, Rect::new(pad, 0.0, w - pad - right, tabs_h), size, inner, f32::INFINITY, items);
+    let end = widgets::tabs(f, Rect::new(pad, 0.0, w - pad - right, tabs_h), size, inner, f32::INFINITY, true, items);
     f.text_button(EditId::NewTab.into(), Rect::new(end, 0.0, tabs_h, tabs_h), size, Tone::Fn, "+", Align::Center);
     let lists =
         [(EditId::Sources.into(), None, "Sources", edit.panel() == Panel::Sources), (EditId::Runners.into(), None, "Runners", edit.panel() == Panel::Runners)];
-    widgets::tabs(f, Rect::new(w - pad - h * 0.2 - pad - lists_w, 0.0, lists_w + 1.0, tabs_h), size, inner, f32::INFINITY, lists);
+    widgets::tabs(f, Rect::new(w - pad - h * 0.2 - pad - lists_w, 0.0, lists_w + 1.0, tabs_h), size, inner, f32::INFINITY, true, lists);
     done(f, Rect::new(w - pad - h * 0.2, 0.0, h * 0.2, tabs_h), size);
 
     let body = Rect::new(pad, tabs_h + pad * 0.5, w - 2.0 * pad, h - tabs_h - pad * 1.5);

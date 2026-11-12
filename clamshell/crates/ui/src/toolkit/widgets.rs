@@ -17,8 +17,10 @@ use crate::gfx::{Align, Canvas, Column, Keep, LINE, Rect, Rgb};
 /// under it. When they don't all fit, the row scrolls: it starts as far along as it must for the current
 /// tab and the one after it to show, so a tap on the last shown brings the next in, and a dim ‹ or › at an
 /// end says there are more that way. A tap on ‹ or › is a tap on the nearest tab hidden that way, which
-/// then shows. Returns where the next tab would start.
-pub fn tabs<'a, I>(f: &mut Frame, area: Rect, size: f32, inner: f32, max: f32, items: I) -> f32
+/// then shows. A focused tab has the focus ring if `ringed`; without it, as for the Library's tabs, where
+/// the pad's focus is only ever on the current tab, the current tab's look shows the focus. Returns where
+/// the next tab would start.
+pub fn tabs<'a, I>(f: &mut Frame, area: Rect, size: f32, inner: f32, max: f32, ringed: bool, items: I) -> f32
 where
     I: IntoIterator<Item = (Id, Option<Icon>, &'a str, bool)>,
     I::IntoIter: Clone,
@@ -72,7 +74,7 @@ where
             hidden_after = Some(id);
             break;
         }
-        f.button(id, r, Look::TAB, |f| {
+        f.button_ringed(id, r, r, Look::TAB, ringed, |f| {
             let tone = if current { Tone::High } else { Tone::Dim };
             if let Some(icon) = icon {
                 f.c.icon(icon, Rect::new(r.x + inner, r.y + (r.h - icon_w) / 2.0, icon_w, icon_w), tone);
@@ -86,7 +88,7 @@ where
     }
     let more = |f: &mut Frame, id: Id, r: Rect, mark: &str| {
         let tone = if f.pressed(&id) { Tone::High } else { Tone::Dim };
-        f.button(id, r, Look::TAB, |f| {
+        f.button_ringed(id, r, r, Look::TAB, ringed, |f| {
             f.c.text_in(r, size, tone, mark, Align::Center);
         });
     };

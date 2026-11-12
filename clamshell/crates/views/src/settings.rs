@@ -88,7 +88,7 @@ pub(super) fn draw(f: &mut Frame) {
     let tabs = std::iter::once((SettingsLevel::Global, "All")).chain(levels.iter().flatten().map(|(level, program)| (*level, program.title)));
     let items = tabs.map(|(level, name)| (Id::Settings(SettingsId::Scope(level)), None, name, level == shown));
     let tabs_area = Rect::new(bar.x - inner, bar.y, bar.w + inner, bar.h);
-    let tabs_end = widgets::tabs(f, tabs_area, f.text(Text::Heading), inner, bar.w * TAB_MAX, items);
+    let tabs_end = widgets::tabs(f, tabs_area, f.text(Text::Heading), inner, bar.w * TAB_MAX, true, items);
     let running = context.is_some_and(|g| s.session().program() == Some(&g.id));
     let note = match (entry.is_some().then_some(()), running) {
         (Some(_), true) => "applies now",

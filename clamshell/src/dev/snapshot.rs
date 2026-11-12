@@ -461,7 +461,13 @@ pub fn shots(now: u64) -> Result<Vec<Group>, ParseError> {
         // A folder with the icon of the app it names, Steam's.
         group(vec![LibraryViewEvent::Rows(8).into(), Event::Library(Box::new(steam_folder_library()))], vec![shot("top-folder-icon.png", Top, vec![])]),
         // A tab with nothing in it says where its files go.
-        group(vec![LibraryViewEvent::Rows(8).into(), Event::Library(Box::new(empty_games_library()))], vec![shot("top-empty-tab.png", Top, vec![])]),
+        group(
+            vec![LibraryViewEvent::Rows(8).into(), Event::Library(Box::new(empty_games_library()))],
+            vec![
+                // The pad's focus on the empty tab, which draws no ring around it.
+                shot("top-empty-tab.png", Top, vec![Event::Pointer(PointerEvent::Focus(Id::LibraryView(LibraryViewId::Collection(0))))]),
+            ],
+        ),
         group(vec![], vec![shot("bottom.png", Bottom, vec![])]),
         // The windows' tab with nothing moved down: how to move a window there.
         group(vec![], vec![shot("windows-empty.png", Bottom, vec![tab(Tab::Windows)])]),

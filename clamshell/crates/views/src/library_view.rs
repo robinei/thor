@@ -141,7 +141,9 @@ pub(super) fn draw(f: &mut Frame, screen: Rect) -> usize {
         (Id::LibraryView(LibraryViewId::Collection(i as u16)), icon, coll.name.as_str(), i == s.library_view().current())
     });
     let first = f.targets_drawn();
-    let tabs_end = widgets::tabs(f, Rect::new(pad, 0.0, w - 2.0 * pad, tabs_h), h * TAB_TEXT, pad * 0.8, f32::INFINITY, items);
+    // The pad's focus is on a tab only while it is current (in a tab with nothing in it), so the tab's
+    // highlight and underline show it, with no ring.
+    let tabs_end = widgets::tabs(f, Rect::new(pad, 0.0, w - 2.0 * pad, tabs_h), h * TAB_TEXT, pad * 0.8, f32::INFINITY, false, items);
     // The tabs are the list's, whose moves are its own (see `moves`).
     f.pad_use_since(first, PadUse::List);
 
