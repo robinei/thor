@@ -1,6 +1,8 @@
 //! The lid and the power key: while the lid is closed, the power key doesn't wake the device. Otherwise,
-//! in a bag, a pressed key would wake it with the screens on until logind put it back to sleep. Opening
-//! the lid wakes it, and logind sleeps when it is closed, per logind.conf.
+//! in a bag, a pressed key would wake it with the screens on until it went back to sleep. Opening
+//! the lid wakes it, and ClamShell sleeps a minute after it closes with no input (the state's idle; logind
+//! leaves the lid alone). The Thor's switch reads closed lying flat too, so asleep flat the power key
+//! doesn't wake it either: moving the top screen off flat does, as opening the lid does.
 //!
 //! The input watch, in the device session only, calls [`closed`] as the lid closes and opens, and with
 //! its state when it first sees the lid. This turns the power key's wakeup off and on through its

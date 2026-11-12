@@ -6,8 +6,8 @@
 //!   resting stick's jitter isn't input.
 //! - In the device's own session, the device's hardware keys. These are volume, mute and brightness on
 //!   small button devices such as gpio-keys or a headset's buttons, never on a full keyboard, whose keys
-//!   are the desktop's business. The lid is read too, for the power key's wakeup
-//!   ([`crate::power::lid`]).
+//!   are the desktop's business. The lid is read too: its state goes to the state's idle, which sleeps
+//!   with it closed and no input, and to the power key's wakeup ([`crate::power::lid`]).
 //! - In the device's own session, the power key, on the device the profile names. While it is read, it
 //!   is taken from logind, and its presses go to the state; held for a long press, it powers off
 //!   ([`crate::power::key`]).
@@ -156,12 +156,15 @@ pub(crate) fn spawn(hardware_keys: bool, power_key: Option<&'static str>, sink: 
 }
 
 fn watch(take_keys: bool, power_key: Option<&'static str>, sink: &impl Sink) -> Result<(), Closed> {
-    // The lid's state goes to the power key's wakeup, where the profile has one.
-    let lid = |closed: bool| {
+    // The lid's state goes to idle, and to the power key's wakeup where the profile has one.
+    let lid = |closed: bool| -> Result<(), Closed> {
         if let Some(key) = power_key {
             lid::closed(key, closed);
         }
+        sink.send(Event::Idle(IdleEvent::Lid(closed)))
     };
+    // The lid's latest state read while reading the devices, sent after.
+    let mut lid_read = None;
     let mut devices: Vec<Watched> = Vec::new();
     let mut scanned: Option<Instant> = None;
     let mut reported: Option<Instant> = None;
@@ -189,7 +192,9 @@ fn watch(take_keys: bool, power_key: Option<&'static str>, sink: &impl Sink) -> 
                     };
                     log::debug!("input watch: {}{what}", w.device.name().unwrap_or("?"));
                     if take_keys && w.lid {
-                        lid(lid_switch(&w));
+                        let closed = lid_switch(&w);
+                        log::info!("lid {}", if closed { "closed (or the device flat)" } else { "open" });
+                        lid(closed)?;
                     }
                     devices.push(w);
                 }
@@ -237,18 +242,17 @@ fn watch(take_keys: bool, power_key: Option<&'static str>, sink: &impl Sink) -> 
                     presses.push(event);
                 }
                 if take_keys && d.lid && raw.kind == EventType::SWITCH && raw.code == SwitchCode::SW_LID.0 {
-                    // The lid's sleep is logind's (HandleLidSwitch); said here so that ClamShell's log has
-                    // every reason for a sleep.
+                    // The Thor's switch reads closed lying flat too (the state's idle, LID_SLEEP_AFTER).
                     if raw.value != 0 {
-                        log::info!("lid closed: logind puts the device to sleep");
+                        log::info!("lid closed (or the device flat): sleep after a minute without input");
                     } else {
                         log::info!("lid open");
                     }
-                    lid(raw.value != 0);
+                    lid_read = Some(raw.value != 0);
                 }
                 // Events were dropped, perhaps the lid's among them, so read the lid as it is now.
                 if take_keys && d.lid && raw.kind == EventType::SYNCHRONIZATION && raw.code == SynchronizationCode::SYN_DROPPED.0 {
-                    lid(lid_switch(d));
+                    lid_read = Some(lid_switch(d));
                 }
                 // The power key's release may be among the dropped events.
                 if raw.kind == EventType::SYNCHRONIZATION
@@ -264,6 +268,9 @@ fn watch(take_keys: bool, power_key: Option<&'static str>, sink: &impl Sink) -> 
         });
         for key in keys {
             sink.send(Event::HardwareKey(key))?;
+        }
+        if let Some(closed) = lid_read.take() {
+            lid(closed)?;
         }
         // A wake by the power key is reported before the key, so that its press is known as the one that
         // woke the device.

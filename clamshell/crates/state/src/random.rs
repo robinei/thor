@@ -806,11 +806,12 @@ fn draw_once(rng: &mut Rng, s: &State, w: &mut World, clock: &mut u64) -> Option
             }),
         },
         // Idle's sources.
-        90..=92 => Event::Idle(match rng.below(5) {
+        90..=92 => Event::Idle(match rng.below(7) {
             0 => IdleEvent::Watching(true),
             1 => IdleEvent::CompositorQuiet,
             2 => IdleEvent::CompositorInput,
             3 => IdleEvent::KeptAwake,
+            4 => IdleEvent::Lid(rng.one_in(2)),
             _ => IdleEvent::DeviceInput,
         }),
         // Levels and the slider.

@@ -17,6 +17,14 @@
 //!
 //! A press that wakes the screens does nothing else: not a tap, a long press, a level set or a slide.
 //!
+//! The lid: while its switch reads closed, the device sleeps after [`LID_SLEEP_AFTER`] without input on
+//! the devices or to ClamShell, counted from the later of the closing and the last input. logind leaves
+//! the lid alone (thor-system's logind.conf), because the Thor's hall sensor reads closed lying fully open
+//! (flat, both screens in one plane) as well as closed. In use, flat, there is input; really closed there
+//! can be none, since the lid covers the controls and both screens. The compositor's reports don't count
+//! here, since a game keeps the screen on for as long as it runs. So flat and untouched for that long, it
+//! sleeps too, and moving the top screen off flat wakes it, as opening the lid does.
+//!
 //! The device only sleeps where ClamShell may put it to sleep, which is in the device's own session and
 //! never on a desktop that runs ClamShell for testing. A program in front doesn't hold sleep off. One
 //! that should, such as a video player, asks the compositor to keep the screen on.
@@ -62,7 +70,12 @@ pub enum IdleEvent {
     /// Sleep was due, but the machine was busy, for example downloading or building. It didn't sleep, and
     /// will try again after [`SLEEP_RETRY`].
     Busy,
+    /// The lid's switch reads closed (true) or open, as it changes and when it is first read.
+    Lid(bool),
 }
+
+/// With the lid's switch reading closed, the device sleeps after this many seconds without input.
+pub const LID_SLEEP_AFTER: u64 = 60;
 
 /// How long sleep waits after the machine was found busy.
 pub(crate) const SLEEP_RETRY: u64 = 300;
@@ -95,6 +108,8 @@ pub struct Idle {
     turned_off: Option<u64>,
     /// The latest press came down while presses were taken as the wake-up, so what it does is too.
     waking: bool,
+    /// Since when the lid's switch has read closed; none while it reads open.
+    lid_closed_at: Option<u64>,
 }
 
 /// What the idle times are, and whether sleeping is allowed now.
@@ -153,6 +168,15 @@ impl Idle {
             IdleEvent::CompositorQuiet => self.compositor = Reported::QuietSince(now.saturating_sub(NOTIFY_AFTER)),
             IdleEvent::CompositorInput => self.compositor = Reported::Busy,
             IdleEvent::Busy => self.sleep_not_before = now + SLEEP_RETRY,
+            IdleEvent::Lid(true) => {
+                self.lid_closed_at.get_or_insert(now);
+            }
+            // Opened (or moved off flat): input, so the screens come back.
+            IdleEvent::Lid(false) => {
+                if self.lid_closed_at.take().is_some() {
+                    self.input(now);
+                }
+            }
         }
     }
 
@@ -227,6 +251,9 @@ impl Idle {
     /// Turned off with the Screens off button, they are off, and the device sleeps as long after as it would after they went
     /// off by themselves, unless the compositor hears input or an app keeping the screen on.
     pub(crate) fn wanted(&self, now: u64, policy: Policy) -> Stage {
+        if policy.may_sleep && self.lid_due(now).is_some() && now >= self.sleep_not_before {
+            return Stage::Asleep;
+        }
         if let Some(at) = self.turned_off {
             let after = policy.sleep.map(|sleep| sleep.saturating_sub(policy.screen_off.unwrap_or(0)));
             let sleeps = policy.may_sleep && self.compositor != Reported::Busy && after.is_some_and(|after| now >= at + after) && now >= self.sleep_not_before;
@@ -245,6 +272,13 @@ impl Idle {
         } else {
             Stage::Awake
         }
+    }
+
+    /// With the lid closed, how long without input since it closed or the last input, once that is
+    /// [`LID_SLEEP_AFTER`] or more.
+    fn lid_due(&self, now: u64) -> Option<u64> {
+        let quiet = now.saturating_sub(self.lid_closed_at?.max(self.last_input));
+        (quiet >= LID_SLEEP_AFTER).then_some(quiet)
     }
 
     /// Moves to `stage`. Returns the stage it was at.
@@ -305,6 +339,9 @@ impl Idle {
     fn sleep_reason(&self, now: u64, policy: Policy) -> String {
         let mins = |t: Option<u64>| t.map_or_else(|| "never".to_owned(), |t| format!("{} min", t / 60));
         let times = format!("screens off after {}, sleep after {}", mins(policy.screen_off), mins(policy.sleep));
+        if let Some(quiet) = self.lid_due(now) {
+            return format!("idle: sleep, the lid closed (or the device flat) and no input for {quiet} s");
+        }
         match self.turned_off {
             Some(at) => format!("idle: sleep, {} s after the Screens off button ({times})", now.saturating_sub(at)),
             None => {
@@ -503,6 +540,68 @@ mod tests {
         assert_eq!(s.idle().stage(), Stage::Off);
         assert!(!s.applied(Event::tick(1900 + SLEEP_RETRY - 1)).contains(&Effect::Sleep));
         assert!(s.applied(Event::tick(1900 + SLEEP_RETRY)).contains(&Effect::Sleep));
+    }
+
+    #[test]
+    fn with_the_lid_closed_it_sleeps_after_a_minute_without_input() {
+        let mut idle = Idle::default();
+        let p = policy(5, 15, true);
+        idle.heard(IdleEvent::Watching(true), 0);
+        idle.heard(IdleEvent::Lid(true), 100);
+        assert_eq!(idle.wanted(100 + LID_SLEEP_AFTER - 1, p), Stage::Dimmed, "a minute and more since the last input");
+        assert_eq!(idle.wanted(100 + LID_SLEEP_AFTER, p), Stage::Asleep, "a minute after the closing");
+        assert_eq!(idle.wanted(100 + LID_SLEEP_AFTER, policy(5, 15, false)), Stage::Dimmed, "not allowed to sleep");
+        // Flat and in use (the switch reads closed): input holds it off, counted from the last.
+        idle.heard(IdleEvent::DeviceInput, 150);
+        assert_eq!(idle.wanted(150 + LID_SLEEP_AFTER - 1, p), Stage::Awake);
+        assert_eq!(idle.wanted(150 + LID_SLEEP_AFTER, p), Stage::Asleep);
+        // The closing counts from the first report: a second doesn't move it.
+        idle.heard(IdleEvent::Lid(true), 200);
+        assert_eq!(idle.wanted(150 + LID_SLEEP_AFTER, p), Stage::Asleep);
+        // The compositor's reports don't hold it off: a game keeps the screen on while it runs.
+        idle.heard(IdleEvent::CompositorInput, 220);
+        assert_eq!(idle.wanted(220 + LID_SLEEP_AFTER, p), Stage::Asleep);
+        // Back from sleep with the lid still closed: a minute again, from the wake.
+        idle.resumed(1000);
+        assert_eq!(idle.wanted(1000 + LID_SLEEP_AFTER - 1, p), Stage::Awake);
+        assert_eq!(idle.wanted(1000 + LID_SLEEP_AFTER, p), Stage::Asleep);
+    }
+
+    #[test]
+    fn opening_the_lid_is_input_and_ends_its_sleep() {
+        let mut idle = Idle::default();
+        let p = policy(5, 15, true);
+        idle.heard(IdleEvent::Watching(true), 0);
+        idle.heard(IdleEvent::Lid(true), 0);
+        idle.set(Stage::Off, 200);
+        idle.heard(IdleEvent::Lid(false), 250);
+        assert_eq!(idle.wanted(250, p), Stage::Awake, "opened: input");
+        assert_eq!(idle.wanted(250 + LID_SLEEP_AFTER, p), Stage::Dimmed, "no lid sleep with it open, only the dim");
+        assert_eq!(idle.wanted(250 + 900, p), Stage::Asleep, "idle's own times again");
+        // Open when first read, or opened again: not input.
+        let mut idle = Idle::default();
+        idle.heard(IdleEvent::Watching(true), 0);
+        idle.heard(IdleEvent::Lid(false), 300);
+        assert_eq!(idle.wanted(300, p), Stage::Off);
+    }
+
+    #[test]
+    fn the_lids_sleep_is_logged_and_waits_for_a_busy_machine() {
+        use crate::Event;
+        let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
+        s.applied(Event::tick(1000));
+        s.applied(Event::Idle(IdleEvent::Watching(true)));
+        s.applied(Event::Idle(IdleEvent::Lid(true)));
+        s.take_log().count();
+        assert!(!s.applied(Event::tick(1000 + LID_SLEEP_AFTER - 1)).contains(&Effect::Sleep));
+        assert!(s.applied(Event::tick(1000 + LID_SLEEP_AFTER)).contains(&Effect::Sleep));
+        let log: Vec<String> = s.take_log().map(|(_, line)| line).collect();
+        assert_eq!(log, ["idle: sleep, the lid closed (or the device flat) and no input for 60 s"]);
+        // Busy, such as with a download: tried again after the retry time, as idle's own sleep is.
+        s.applied(Event::Idle(IdleEvent::Busy));
+        let at = 1000 + LID_SLEEP_AFTER;
+        assert!(!s.applied(Event::tick(at + SLEEP_RETRY - 1)).contains(&Effect::Sleep));
+        assert!(s.applied(Event::tick(at + SLEEP_RETRY)).contains(&Effect::Sleep));
     }
 
     #[test]
