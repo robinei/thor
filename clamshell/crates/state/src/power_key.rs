@@ -27,6 +27,8 @@ pub const AFTER_RESUME: u64 = 3;
 pub const ONCE_WITHIN: u64 = 2;
 /// A key held this long isn't a press.
 pub const HOLD: Duration = Duration::from_secs(1);
+/// What the key does, as Help says it beside the buttons. A `\n` starts a line of its own.
+pub const SAYS: &str = "sleep; with the screens off,\nwake them; hold 5 s to\npower off";
 
 /// The power key, as the input watch reads it while ClamShell holds it from logind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

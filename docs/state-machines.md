@@ -521,7 +521,8 @@ logind's still (`handle-lid-switch` isn't taken), and its turning the key's wake
 Help is a built-in app (`BuiltinApp::Help`, runs while open, on the dock while it runs or pinned), placed in
 the starter library.json's Apps. Its lines are worked out in the state, so the list's length is known there:
 the left column from the tables the pad's input goes by (`controls::HOME`, `controls::HOME_CHORDS`,
-`controls::PAD`), the right from `bottom::touch::TOUCH` and `help::GOOD_TO_KNOW`; a `\n` in a text starts a
+`controls::PAD`) and, after Home's combinations, the power button (`help::POWER_BUTTON`,
+`power_key::SAYS`, beside the power key's rules), the right from `bottom::touch::TOUCH` and `help::GOOD_TO_KNOW`; a `\n` in a text starts a
 line of its own.
 
 | Transition | Test |
@@ -529,7 +530,7 @@ line of its own.
 | the Help entry or its dock tile → it runs (on the dock) and shows; Close or B → closed, the Library in its place | `help_is_pinned_and_unpinned_like_any_entry_and_closes`; views `on_help_the_pad_scrolls_and_b_closes` |
 | a new user's dock (the home's starting `dock.json`, copied only when the home has none) has Help pinned; Unpin (its menu, or X in the Library) removes it from the dock while it isn't running, its entry staying in the Library | `help_is_pinned_and_unpinned_like_any_entry_and_closes`; system `a_new_users_dock_pins_help` |
 | Setup's Done at the first start → Help in front, the Library behind it; not at a later start, Setup being done for good | setup `setup_goes_password_wifi_zone_and_done_ends_it_for_good` |
-| every row of `HOME_CHORDS` and `PAD` is drawn, named by its inputs, and every line of every text whole at the device's size | views `help_shows_every_control_and_every_line_whole`; snapshots `help.png`, `help-end.png` |
+| every row of `HOME_CHORDS` and `PAD` is drawn, named by its inputs, the power button once among the buttons, and every line of every text whole at the device's size | `every_control_has_a_line`; views `help_shows_every_control_and_every_line_whole`; snapshots `help.png`, `help-end.png` |
 | the two columns scroll together as `ListId::Help`: a finger on them, the wheel, or the pad's shoulders (a page) and triggers (an end); the focus is on Close, whose only move by direction is down to the second screen, so a text page has no trap | views `on_help_the_pad_scrolls_and_b_closes`; snapshot focus `help.png`; randomized test (its targets) |
 
 ## Pad route and pointer (nav/pad.rs, nav/pointer.rs)

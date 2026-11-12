@@ -630,7 +630,8 @@ fn help_shows_every_control_and_every_line_whole() {
         assert!(text.contains(&name), "{name}");
         assert!(row.says.split('\n').all(|line| text.contains(line)), "{}", row.says);
     }
-    let texts = clamshell_state::bottom::touch::TOUCH.iter().chain(clamshell_state::help::GOOD_TO_KNOW.iter());
+    let power = (clamshell_state::help::POWER_BUTTON, clamshell_state::power_key::SAYS);
+    let texts = clamshell_state::bottom::touch::TOUCH.iter().chain(clamshell_state::help::GOOD_TO_KNOW.iter()).chain(std::iter::once(&power));
     for (name, says) in texts {
         assert!(text.contains(name) && says.split('\n').all(|line| text.contains(line)), "{name}: {says}");
     }

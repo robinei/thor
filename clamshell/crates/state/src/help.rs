@@ -1,8 +1,8 @@
 //! Help, one of ClamShell's own apps on the main screen: the controls in two columns of lines, scrolled
 //! together as one list ([`crate::ListId::Help`]). The left column is the buttons, from the tables the
-//! pad's input goes by ([`crate::controls`]); the right is touch on the second screen
-//! ([`crate::bottom::touch::TOUCH`]) and what is good to know ([`GOOD_TO_KNOW`]). A text's `\n` starts a
-//! line of its own, so the lines are known here and each fits its column (the views' tests check that).
+//! pad's input goes by ([`crate::controls`]) and the power key's rules ([`crate::power_key::SAYS`]); the
+//! right is touch on the second screen ([`crate::bottom::touch::TOUCH`]) and what is good to know
+//! ([`GOOD_TO_KNOW`]). A text's `\n` starts a line of its own, so the lines are known here and each fits its column (the views' tests check that).
 //! B or Close closes it.
 //!
 //! It is pinned to a new user's dock by the starting `dock.json` (packages/thor-session), and opens once
@@ -26,6 +26,9 @@ pub const GOOD_TO_KNOW: [(&str, &str); 10] = [
     ("Screenshots", "in ~/Pictures/Screenshots"),
     ("Help", "in the Library's Apps"),
 ];
+
+/// The power key's name in Help.
+pub const POWER_BUTTON: &str = "Power button";
 
 /// One line of a column.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -57,6 +60,7 @@ pub fn left() -> impl Iterator<Item = Line> {
     once(Line::Heading("Buttons"))
         .chain(lines(Name::Home, controls::HOME))
         .chain(controls::HOME_CHORDS.iter().flat_map(|row| lines(Name::HomeWith(row), row.says)))
+        .chain(lines(Name::Text(POWER_BUTTON), crate::power_key::SAYS))
         .chain([Line::Gap, Line::Heading("On ClamShell's screens")])
         .chain(controls::PAD.iter().flat_map(|row| lines(Name::Pad(row), row.says)))
 }
@@ -113,6 +117,7 @@ mod tests {
         assert_eq!(named(&|n| matches!(n, Name::HomeWith(_))), controls::HOME_CHORDS.len());
         assert_eq!(named(&|n| matches!(n, Name::Pad(_))), controls::PAD.len());
         assert_eq!(named(&|n| *n == Name::Home), 1);
+        assert_eq!(named(&|n| *n == Name::Text(POWER_BUTTON)), 1, "the power key, among the buttons");
         assert_eq!(rows(), left().count().max(right().count()));
     }
 }
