@@ -86,28 +86,42 @@ pub fn follow(appid: u32) {
 
 /// Asks Steam to start a game, starting Steam for it if it isn't running.
 pub(super) fn ask_steam(request: &Request, appid: u32) -> Result<(), Error> {
-    let env = &request.env;
-    // With `-silent`, a Steam that isn't running starts without its window, so only the game shows.
-    let argv: Vec<String> = ["steam", "-gamepadui", "-silent", "-applaunch", &appid.to_string()].map(String::from).to_vec();
     if !steam_client_running() {
-        let unit = steam_unit(&request.unit);
-        let displays = env.iter().filter(|(k, _)| k == "WAYLAND_DISPLAY" || k == "DISPLAY").cloned().collect();
-        let job = Job {
-            unit: unit.name(),
-            slice: Some(unit.slice()),
-            argv: argv.into_iter().map(Into::into).collect(),
-            env: displays,
-            workdir: None,
-            properties: vec![],
-        };
+        let job = steam_start(request, appid);
         log::info!("launcher: Steam isn't running: starting it in {}", job.unit);
         job::start(&job)?;
     } else {
         let mut steam = Process::new("steam");
-        steam.args(argv.iter().skip(1)).stdin(Stdio::null()).process_group(0);
+        steam.args(steam_argv(appid).iter().skip(1)).stdin(Stdio::null()).process_group(0);
         job::reap(steam.spawn()?);
     }
     Ok(())
+}
+
+/// The command that asks Steam to start game `appid`: handed to a running client, or starting one.
+/// With `-silent`, a Steam that isn't running starts without its window, so only the game shows. A cold
+/// client takes `-applaunch` once it is up: on the device (2026-11-12) it started the game 39 s after
+/// the command, once logged on. `-silent` makes the client start in its desktop interface, whatever
+/// `-gamepadui` says ("ComputeStartupMode: forcing desktopui via -silent"), so its dialogs, if any, are
+/// the desktop interface's; asked to show itself later, it opens Big Picture
+/// (`launchers::show_command` in the state).
+fn steam_argv(appid: u32) -> [String; 5] {
+    ["steam", "-gamepadui", "-silent", "-applaunch", &appid.to_string()].map(String::from)
+}
+
+/// Steam started for game `appid` as a launch of Steam's own entry, so it is on the dock and outlives
+/// the game. Of the game's environment it gets only the displays.
+fn steam_start(request: &Request, appid: u32) -> Job {
+    let unit = steam_unit(&request.unit);
+    let displays = request.env.iter().filter(|(k, _)| k == "WAYLAND_DISPLAY" || k == "DISPLAY").cloned().collect();
+    Job {
+        unit: unit.name(),
+        slice: Some(unit.slice()),
+        argv: steam_argv(appid).into_iter().map(Into::into).collect(),
+        env: displays,
+        workdir: None,
+        properties: vec![],
+    }
 }
 
 /// Moves Steam's launchers for a game (`launchers`, with `marker` in their command line), and what they
@@ -161,8 +175,29 @@ pub(super) fn steam_launchers(marker: &str) -> Vec<u32> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// A game launched with Steam not running starts Steam, silently, as a launch of Steam's own entry
+    /// with the game's request on its command line, and with none of the game's environment but the
+    /// displays: Steam's environment would reach every game it starts.
+    #[test]
+    fn a_cold_steam_is_started_silently_with_the_game_on_its_command_line() {
+        let request = Request {
+            entry: "steam:211420".into(),
+            unit: LaunchUnit { key: clamshell_library::key_of("steam:211420"), secs: 100, n: 3 },
+            launch: clamshell_state::Launch::Steam { appid: 211420 },
+            env: vec![("WAYLAND_DISPLAY".into(), "wayland-1".into()), ("DISPLAY".into(), ":0".into()), ("FEX_APP_CONFIG".into(), "x".into())],
+            settings: Default::default(),
+            ignore: None,
+        };
+        let job = steam_start(&request, 211420);
+        assert_eq!(job.argv, ["steam", "-gamepadui", "-silent", "-applaunch", "211420"].map(std::ffi::OsString::from));
+        assert_eq!(job.env, [("WAYLAND_DISPLAY".to_owned(), "wayland-1".to_owned()), ("DISPLAY".into(), ":0".into())]);
+        assert_eq!(job.unit, steam_unit(&request.unit).name());
+        assert_eq!(job.slice, Some(steam_unit(&request.unit).slice()), "in Steam's entry's slice, not the game's");
+    }
 
     /// Two Steam games launched in the same second start Steam in units of their own, and neither is a
     /// unit the state gives a launch of Steam's entry.
