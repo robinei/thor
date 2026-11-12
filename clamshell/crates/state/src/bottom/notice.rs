@@ -51,6 +51,12 @@ pub enum NoticeKind {
     Problems(String, usize),
     /// A file of ClamShell's own couldn't be written (see [`crate::Event::NotSaved`]).
     NotSaved(&'static str),
+    /// Restart or Shut down went on with this many programs that didn't close (see [`crate::power`]).
+    NotClosed(usize, crate::power::PowerAct),
+    /// Sleep, Restart or Shut down wasn't done, since ClamShell isn't the device's own session.
+    NotDeviceSession,
+    /// logind refused Sleep, Restart or Shut down, with the reason.
+    PowerFailed(crate::power::PowerAct, String),
     /// A controller seen for the first time: its name, and the player it joined.
     Controller(String, crate::device_view::controllers::Player),
 }

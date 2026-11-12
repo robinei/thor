@@ -68,7 +68,8 @@ and the rules the code follows are in `docs/architecture.md`. What it has:
   library), and Setup at the first start (the password, Wi-Fi, the time zone).
 - The second screen has a bar of tabs: the settings for the program in front, the dock (pinned and
   running programs), the on-screen keyboard, the touchpad, system information, volume, brightness,
-  Bluetooth, Wi-Fi, the battery, the time, and the windows moved down to it.
+  Bluetooth, Wi-Fi, power (the battery, Sleep, Restart and Shut down), the time, and the windows moved
+  down to it.
 - Settings at three levels (all, a runner, one entry): the power profile, CPU and GPU caps, the big
   cores, the fan, an FPS cap, the refresh rate, a HUD; x86 emulation's preset (FEX inside Proton) and
   the Vulkan driver (the system's Mesa or the newest Turnip, `turnip-devel`); the game's picture (its resolution, scaling with
@@ -158,7 +159,8 @@ Files, Apps, Tools; the Desktop, Android (Waydroid's apps) and Steam runners, a 
 (RetroArch's cores, PPSSPP, ScummVM), Video and Music (mpv), Images (imv), PDF (zathura), Text (`less` in
 foot), last Other files (`xdg-open`); a scan per system (`~/Roms/<system>`) and for films, series
 (`~/Videos`) and music, Steam, the desktop files, Home, the Roms folder, Root, the Trash, removable
-storage, and the Device view in Tools. In every list, folders come first. A file opened from the Files
+storage, and the Device view in Tools, where ClamShell adds its own tools (Rescan library, Fetch
+missing art again, Sleep, Restart, Shut down). In every list, folders come first. A file opened from the Files
 tab opens by the first runner whose patterns match its name. The design: `docs/runners.md`. The format
 as read (`clamshell --library` prints the library it makes): `crates/library/src/config.rs`; the rules
 (ids, titles, art, icons): `crates/system/src/library/content/`.

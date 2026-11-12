@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use clamshell_library::{BrowseKind, Browsed, Collection, Details, Entry, Launch, Library, Meta, Tool, ids};
+use clamshell_library::{BrowseKind, Browsed, Collection, Details, Entry, Launch, Library, Meta, PowerAct, Tool, ids};
 
 use meta::{How, Keys, RETRY_MISS, Wanted};
 use runners::Opens as _;
@@ -71,7 +71,7 @@ const NEEDED: [(&str, &str); 7] = [
 ];
 
 /// The Tools tab's entries: id, title, the tool and what it does.
-const TOOLS: [(&str, &str, Tool, &str); 2] = [
+const TOOLS: [(&str, &str, Tool, &str); 5] = [
     (
         "tool:rescan",
         "Rescan library",
@@ -79,6 +79,19 @@ const TOOLS: [(&str, &str, Tool, &str); 2] = [
         "Reads library.json, its folders, Steam and the desktop files again, then fetches the covers and details still missing.",
     ),
     ("tool:refetch", "Fetch missing art again", Tool::Refetch, "Tries again for the entries whose covers and details weren't found, then rescans."),
+    ("tool:sleep", "Sleep", Tool::Power(PowerAct::Sleep), "Puts the device to sleep now, as on the Power tab."),
+    (
+        "tool:restart",
+        "Restart",
+        Tool::Power(PowerAct::Restart),
+        "Closes the running programs, so that games can save, then restarts. Pressed once, it asks to be pressed again.",
+    ),
+    (
+        "tool:shut-down",
+        "Shut down",
+        Tool::Power(PowerAct::ShutDown),
+        "Closes the running programs, so that games can save, then shuts down. Pressed once, it asks to be pressed again.",
+    ),
 ];
 
 /// A browsed dir's own folder.
@@ -454,7 +467,7 @@ mod tests {
         let said = &psx.details.summary;
         assert!(said.starts_with("Nothing here yet: its files go in") && said.contains("Needs scph5501.bin in"), "{said}");
         assert_eq!(tab("Files"), ["Home"]);
-        assert_eq!(tab("Tools"), ["Device", "Rescan library", "Fetch missing art again"], "one Tools tab");
+        assert_eq!(tab("Tools"), ["Device", "Rescan library", "Fetch missing art again", "Sleep", "Restart", "Shut down"], "one Tools tab");
         assert_eq!(lib.collections.iter().filter(|c| c.name == "Tools").count(), 1);
         assert!(lib.entry("builtin:library").is_some(), "not placed, but there");
         assert!(lib.problems.iter().any(|p| p.starts_with("PlayStation: its BIOS scph5501.bin isn't in")), "{:?}", lib.problems);

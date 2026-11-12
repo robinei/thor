@@ -21,7 +21,10 @@ use crate::{Closed, Sink};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
     SaveScreenshot(Result<clamshell_state::ScreenshotPixels, String>),
+    /// Idle's sleep: suspends unless the machine is busy.
     Sleep,
+    /// The Power tab's Sleep, Restart or Shut down, asked of logind at once.
+    Power(clamshell_state::power::PowerAct),
     /// Read the time zone and the ones to choose from.
     ReadTime,
     ReadInstalled,
@@ -97,11 +100,29 @@ fn carry_out(
                         vec![Event::Idle(IdleEvent::Busy)]
                     }
                     None => {
-                        sleep::suspend();
+                        if let Err(e) = sleep::suspend() {
+                            log::warn!("sleep: {e}");
+                        }
                         vec![]
                     }
                 },
                 Vec::new,
+            );
+            Ok(())
+        }
+        // On a thread of its own, as the sleep above: logind may take a while to answer.
+        Command::Power(act) => {
+            in_background(
+                "power",
+                sink,
+                move || match sleep::power(act) {
+                    Ok(()) => vec![],
+                    Err(why) => {
+                        log::warn!("power: {act:?}: {why}");
+                        vec![Event::PowerFailed(act, why.to_string())]
+                    }
+                },
+                move || vec![Event::PowerFailed(act, "it panicked".into())],
             );
             Ok(())
         }

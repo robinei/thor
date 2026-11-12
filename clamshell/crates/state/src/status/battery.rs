@@ -113,6 +113,8 @@ impl Sys {
                 self.spender_menu = self.battery.spenders.get(usize::from(i)).filter(endable).map(|s| s.group.clone());
             }
             PowerId::Back => self.spender_menu = None,
+            // (Sleep, Restart and Shut down are State's: `State::on_power`.)
+            PowerId::Act(_) => {}
             PowerId::Quit | PowerId::ForceKill => {
                 let force = id == PowerId::ForceKill;
                 let Some(group) = self.spender_menu.take() else {

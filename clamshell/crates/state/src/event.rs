@@ -127,6 +127,9 @@ pub enum Event {
     CalibrateGyro,
     /// A requested gyro calibration ended. True if it worked, meaning the device was held still enough.
     GyroCalibrated(bool),
+    /// logind refused what the Power tab asked of it ([`crate::Effect::Power`]), or couldn't be reached,
+    /// with the reason.
+    PowerFailed(crate::power::PowerAct, String),
     /// Progress or the end of a stick calibration (see [`crate::setup`]).
     Sticks(crate::device_view::SticksEvent),
     /// A controller taken or gone, or a controller's player stepped (see

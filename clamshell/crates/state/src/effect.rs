@@ -135,6 +135,10 @@ pub enum Effect {
     Watch(Watch, bool),
     /// Sleep, for idle in the device's session. Suspends, then hibernates where the system can.
     Sleep,
+    /// What the Power tab's Sleep, Restart or Shut down asks of logind, in the device's session (see
+    /// [`crate::power`]): sleep at once, as [`Effect::Sleep`] does without asking whether the machine is
+    /// busy; reboot; power off. A refusal comes back as [`crate::Event::PowerFailed`].
+    Power(crate::power::PowerAct),
     /// Ask the account helper to do something (see [`crate::setup::account`]). A change is reported and
     /// the account is then read again.
     Account(crate::setup::account::AccountCommand),

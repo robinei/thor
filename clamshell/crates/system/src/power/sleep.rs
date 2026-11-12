@@ -1,5 +1,7 @@
-//! Sleep. Suspending is done by logind, triggered by the power button and the lid per logind.conf, and by
-//! the Sleep action ([`suspend`]), which first checks that the machine isn't busy ([`busy`]). While the
+//! Sleep, and logind's other power actions. Suspending is done by logind, triggered by the power button
+//! and the lid per logind.conf, by the Sleep action ([`suspend`]), which first checks that the machine
+//! isn't busy ([`busy`]), and by the Power tab's Sleep, which doesn't ([`power`], also Restart and Shut
+//! down). While the
 //! lid is closed the power key doesn't wake the device (see [`crate::power::lid`]). Waking is noticed
 //! from the clocks ([`crate::time::wake`]).
 //!
@@ -12,6 +14,8 @@
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
+
+use clamshell_state::power::PowerAct;
 
 use crate::input::pad;
 use crate::os::dbus::{self, Bus, Message};
@@ -159,21 +163,31 @@ fn user_cgroup() -> Option<PathBuf> {
 
 /// Suspends through logind. Where the system can, because it has a swap file to hibernate to, it
 /// suspends and then hibernates after a while (logind's HibernateDelaySec). Otherwise it just suspends.
-pub(crate) fn suspend() {
-    let logind = |bus: &mut dbus::Bus, method: &str| bus.call::<(String,)>(LOGIN1, LOGIN1_PATH, MANAGER, method, ());
-    let slept = dbus::Bus::system().and_then(|mut bus| {
-        let method = if logind(&mut bus, "CanSuspendThenHibernate")?.0 == "yes" {
-            log::info!("sleep: suspend, then hibernate");
-            "SuspendThenHibernate"
-        } else {
-            log::info!("sleep: suspend");
-            "Suspend"
-        };
-        // (Not interactive: no polkit question is asked for it.)
-        bus.call::<()>(LOGIN1, LOGIN1_PATH, MANAGER, method, (false,))
-    });
-    if let Err(e) = slept {
-        log::warn!("sleep: {e}");
+pub(crate) fn suspend() -> Result<(), dbus::Error> {
+    power(PowerAct::Sleep)
+}
+
+/// Asks logind for `act`: sleep as [`suspend`] does, reboot or power off. The calls aren't interactive,
+/// so no polkit question is asked: systemd's policy allows them to the active local session's user
+/// (`allow_active` of `org.freedesktop.login1.{suspend,reboot,power-off}` and their
+/// `-multiple-sessions`, with other sessions such as an ssh login open), and thor-system's polkit rules
+/// leave them alone. Delay locks, such as [`spawn_hold`]'s, only delay it; a program's block lock makes
+/// logind refuse, which is reported.
+pub(crate) fn power(act: PowerAct) -> Result<(), dbus::Error> {
+    let mut bus = dbus::Bus::system()?;
+    let hibernates = act == PowerAct::Sleep && bus.call::<(String,)>(LOGIN1, LOGIN1_PATH, MANAGER, "CanSuspendThenHibernate", ())?.0 == "yes";
+    let method = logind_method(act, hibernates);
+    log::info!("power: {method}");
+    bus.call::<()>(LOGIN1, LOGIN1_PATH, MANAGER, method, (false,))
+}
+
+/// logind's method for `act`, where the system `hibernates` (it can suspend, then hibernate).
+fn logind_method(act: PowerAct, hibernates: bool) -> &'static str {
+    match act {
+        PowerAct::Sleep if hibernates => "SuspendThenHibernate",
+        PowerAct::Sleep => "Suspend",
+        PowerAct::Restart => "Reboot",
+        PowerAct::ShutDown => "PowerOff",
     }
 }
 
@@ -194,6 +208,14 @@ mod tests {
 
     /// The signals are taken in their order: the lock released once at the first sleep, a sleep given up
     /// at once a wake, and a sleep again before the lock was taken leaving it released.
+    #[test]
+    fn each_act_is_its_logind_method() {
+        assert_eq!(logind_method(PowerAct::Sleep, true), "SuspendThenHibernate");
+        assert_eq!(logind_method(PowerAct::Sleep, false), "Suspend");
+        assert_eq!(logind_method(PowerAct::Restart, false), "Reboot");
+        assert_eq!(logind_method(PowerAct::ShutDown, true), "PowerOff");
+    }
+
     #[test]
     fn prepare_for_sleep_signals_are_taken_in_their_order() {
         let turn = |held, signals: &[bool]| after_signals(held, signals.iter().copied());

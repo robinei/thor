@@ -57,6 +57,7 @@ impl State {
         }
         self.dock.close();
         self.sys.left_tab();
+        self.power.left_tab();
     }
 
     /// The editor's Save or Cancel, by its button or a key. Either closes it. Save hands the text to its

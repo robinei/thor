@@ -11,6 +11,7 @@
 use clamshell_state::bottom::BarPlace;
 use clamshell_state::bottom::notice::NoticeKind;
 use clamshell_state::levels::slider::{Control, Slider};
+use clamshell_state::power::PowerAct;
 use clamshell_state::{Id, Tab};
 
 use clamshell_ui::gfx::icons::Icon;
@@ -145,6 +146,20 @@ fn draw_notice(f: &mut Frame, what: &NoticeKind, w: f32, bar_h: f32) {
         NoticeKind::Problems(first, 1) => (None, Fmt::of(format_args!("{first}"))),
         NoticeKind::Problems(_, n) => (None, Fmt::of(format_args!("{n} problems: see Tools, Rescan library"))),
         NoticeKind::NotSaved(file) => (None, Fmt::of(format_args!("{file} not saved (see the log)"))),
+        NoticeKind::NotClosed(n, act) => {
+            let going = if *act == PowerAct::Restart { "restarting" } else { "shutting down" };
+            let programs = if *n == 1 { "program" } else { "programs" };
+            (None, Fmt::of(format_args!("{n} {programs} didn't close; {going}")))
+        }
+        NoticeKind::NotDeviceSession => (None, Fmt::of(format_args!("Only in the device's own session"))),
+        NoticeKind::PowerFailed(act, why) => {
+            let what = match act {
+                PowerAct::Sleep => "Didn't sleep",
+                PowerAct::Restart => "Not restarted",
+                PowerAct::ShutDown => "Not shut down",
+            };
+            (None, Fmt::of(format_args!("{what}: {why}")))
+        }
         NoticeKind::Controller(name, player) => (None, Fmt::of(format_args!("{name}: player {}", player.number()))),
     };
     // Half a bar's height kept free on either side; a longer text is cut, keeping its start.

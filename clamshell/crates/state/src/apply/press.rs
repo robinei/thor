@@ -7,7 +7,7 @@ use crate::out::LogLevel;
 use crate::out::Out;
 use crate::profiles::picker::{Kind as ProfileKind, Owner};
 use crate::session::overview::OverviewEvent;
-use crate::{BtId, Compositor, Control, EditorId, Effect, Event, HardwareKey, Id, ListId, PointerEvent, RowPart, State, Tab, WifiId};
+use crate::{BtId, Compositor, Control, EditorId, Effect, Event, HardwareKey, Id, ListId, PointerEvent, PowerId, RowPart, State, Tab, WifiId};
 
 /// How a target was pressed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,6 +177,7 @@ impl State {
             Id::Time(id) => self.sys.on_time(id, self.scrolls.get_mut(ListId::Time), out),
             Id::Device(id) => self.device_view.tap(id, self.setup.account(), self.clock.mono(), out),
             Id::Setup(id) => self.setup.wizard_tap(id, out),
+            Id::Power(PowerId::Act(act)) => self.on_power(act, out),
             Id::Power(id) => {
                 self.sys.on_spender(id, &self.session, out);
             }

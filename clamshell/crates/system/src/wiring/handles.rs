@@ -98,8 +98,10 @@ impl Handles {
                 }
             }
             Effect::FetchFirst(ids) => self.fetching.first(ids),
-            Effect::Tool(tool) if *tool == clamshell_library::Tool::Refetch => self.rescan.send(super::Rescan::Refetch),
-            Effect::Tool(_) => self.rescan.send(super::Rescan::Read),
+            Effect::Tool(clamshell_library::Tool::Refetch) => self.rescan.send(super::Rescan::Refetch),
+            Effect::Tool(clamshell_library::Tool::Rescan) => self.rescan.send(super::Rescan::Read),
+            // The state carries these out itself, as the Power tab's buttons (`Effect::Power`).
+            Effect::Tool(clamshell_library::Tool::Power(act)) => log::warn!("effect: the tool {act:?} isn't the system's"),
             Effect::WriteLibrary(config) => {
                 log::info!("effect: library.json written");
                 self.rescan.send(super::Rescan::Write(config.clone()));
@@ -141,6 +143,7 @@ impl Handles {
             Effect::Tray(command) => self.tray.send(command.clone()),
             Effect::AskAwake(argv) => self.system.send(crate::errands::Command::AskAwake(argv.clone())),
             Effect::Sleep => self.system.send(crate::errands::Command::Sleep),
+            Effect::Power(act) => self.system.send(crate::errands::Command::Power(*act)),
             Effect::Account(command) => self.system.send(crate::errands::Command::Account(command.clone())),
             Effect::ReadInstalled => self.system.send(crate::errands::Command::ReadInstalled),
             Effect::CalibrateRefresh => self.system.send(crate::errands::Command::CalibrateRefresh),

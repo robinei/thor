@@ -569,6 +569,8 @@ pub(crate) enum Instead {
     App(clamshell_library::BuiltinApp),
     Group,
     Show,
+    /// Sleep, Restart or Shut down, as on the Power tab (see [`crate::power`]).
+    Power(crate::power::PowerAct),
 }
 
 impl Session {
@@ -656,6 +658,7 @@ impl Session {
     pub(crate) fn launch(&mut self, request: LaunchRequest, library: &Library, settings: &Settings, clock: &Clock, out: &mut Out) -> Launched {
         let LaunchRequest { entry, command, start } = request;
         match library.entry(&entry).map(|g| &g.launch) {
+            Some(Launch::Tool(clamshell_library::Tool::Power(act))) => return Launched::Instead(Instead::Power(*act)),
             Some(Launch::Tool(tool)) => {
                 out.effects.push(Effect::Tool(*tool));
                 return Launched::No;

@@ -132,6 +132,15 @@ pub const TARGETS: &[Form<Id>] = &[
             other => return Err(name_err(other)),
         }))
     }),
+    form("power ACT", "the Power tab's sleep, restart or shut-down (restart and shut-down twice)", |a| {
+        use clamshell_state::power::PowerAct;
+        Ok(Id::Power(clamshell_state::PowerId::Act(match arg(a, 0) {
+            "sleep" => PowerAct::Sleep,
+            "restart" => PowerAct::Restart,
+            "shut-down" => PowerAct::ShutDown,
+            other => return Err(name_err(other)),
+        })))
+    }),
     form("dock-step DIR", "moving a dock entry: one place (left, right) or row (up, down) along", |a| {
         Ok(Id::Dock(DockId::Step(match arg(a, 0) {
             "left" => clamshell_state::keymap::Dir::Left,

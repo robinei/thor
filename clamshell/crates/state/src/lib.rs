@@ -75,6 +75,7 @@ pub mod notifications;
 pub(crate) mod out;
 pub use out::LogLevel;
 pub mod portal;
+pub mod power;
 pub mod presentation;
 pub mod profiles;
 pub mod radios;
@@ -141,7 +142,7 @@ pub use status::{Status, Sys};
 
 pub use clamshell_device::DeviceProfile;
 pub use clamshell_device::layout::{ControlLayout, Group as ControlGroup, Labels as ControlLabels};
-pub use clamshell_library::{BrowseKind, Browsed, BuiltinApp, Collection, Entry, Launch, Library, Meta, RunnerOf, config, ids, runner_key};
+pub use clamshell_library::{BrowseKind, Browsed, BuiltinApp, Collection, Entry, Launch, Library, Meta, RunnerOf, Tool, config, ids, runner_key};
 
 /// What the state starts from, as read from disk and the environment.
 #[derive(Debug, Default)]
@@ -208,6 +209,8 @@ pub struct State {
     pointer: Pointer,
     sys: Sys,
     notifications: Notifications,
+    /// The Power tab's Sleep, Restart and Shut down (see [`power`]).
+    power: power::Power,
     /// What went wrong and was worked around, until taken (see [`State::take_log`]).
     log: Vec<(out::LogLevel, String)>,
     /// Apps' file choosers waiting (see [`portal`]).
@@ -542,6 +545,7 @@ impl State {
             Event::CalibrationRate(hz) => self.device_view.calibration_asks(hz),
             Event::CalibrateGyro => self.calibrate_gyro(out),
             Event::GyroCalibrated(ok) => self.bottom.notice_mut().show(NoticeKind::Gyro(Some(ok)), now),
+            Event::PowerFailed(act, why) => self.power_failed(act, why),
             // What the helper did, or why it failed, shown for a moment.
             Event::AccountChanged(result) => {
                 self.setup.account_changed(&result);
@@ -609,6 +613,8 @@ impl State {
     /// 7. Quitting entries are ended once their windows are gone, after 6, which a quitting entry isn't
     ///    paused for (`the_background_is_followed_before_the_quitting`). Whether an entry is quitting is
     ///    worked out from when its quit was asked (`Quitting::going_on`), so no step gives quits up first.
+    ///    Then a Restart or Shut down waiting for the programs to close goes on once they are gone, after
+    ///    the quits' effects (`programs_close_before_the_power_goes_off`, see [`crate::power`]).
     /// 8. The dock: running entries are added to it and ended ones removed.
     /// 9. The windows and the group in front are remembered for the next pass's 3 and 5
     ///    ([`crate::Session::followed`]; the tests of 5).
@@ -692,6 +698,8 @@ impl State {
         // once; before the quitting, which a quitting entry isn't paused for.
         self.session.follow_background(self.clock.mono(), self.library_view.library(), self.prefs.settings(), out);
         self.session.follow_quitting(self.clock.mono(), self.library_view.library(), out);
+        // After the quits are followed, which end the entries whose windows are gone.
+        self.follow_power(out);
         self.dock.follow(&self.session);
         // After every step that reads what the last pass saw: the new windows and the group in front.
         self.session.followed();

@@ -133,6 +133,8 @@ struct World {
     account: bool,
     screenshot: bool,
     asleep: bool,
+    /// logind was asked for this (see [`crate::power`]); it answers with a refusal, or a sleep's wake.
+    power: Option<crate::power::PowerAct>,
     /// The main screen's rates in Hz as last told (DisplayModes), and the one it had at start (0 if not
     /// told), for invariant 2's refresh, worked out apart from `DisplayModes`.
     rates: Vec<u16>,
@@ -159,6 +161,7 @@ impl World {
                 Effect::Account(_) => self.account = true,
                 Effect::Compositor(Compositor::Screenshot) => self.screenshot = true,
                 Effect::Sleep => self.asleep = true,
+                Effect::Power(act) => self.power = Some(*act),
                 Effect::Files(_) => self.files += 1,
                 // A program adopted is moved into a scope of ours, which systemd lists.
                 Effect::Adopt { unit, .. } if !self.units.contains(unit) => self.units.push(unit.clone()),
@@ -422,7 +425,10 @@ fn targets(rng: &mut Rng, s: &State) -> Vec<Id> {
             ids.extend([TimeId::Back, TimeId::Zone, TimeId::Ntp, TimeId::TwelveHour].map(Id::Time));
             ids.extend(row(ListId::Time, s.lists().len(ListId::Time)));
         }
-        Tab::Power => ids.push(Id::Power(PowerId::Back)),
+        Tab::Power => {
+            ids.push(Id::Power(PowerId::Back));
+            ids.extend(crate::power::PowerAct::ALL.map(|act| Id::Power(PowerId::Act(act))));
+        }
         Tab::Brightness => {
             ids.extend([Setting::DimAfter, Setting::ScreenOff].map(|t| Id::Control(Control::Setting(t))));
             ids.push(Id::ScreensOff);
@@ -607,7 +613,7 @@ fn draw_once(rng: &mut Rng, s: &State, w: &mut World, clock: &mut u64) -> Option
             Event::Entry(id, *rng.pick(&act)?)
         }
         // The system threads' answers to what was asked.
-        74..=76 => match rng.below(6) {
+        74..=76 => match rng.below(7) {
             0 if w.sticks => {
                 if rng.one_in(3) {
                     w.sticks = false;
@@ -644,6 +650,13 @@ fn draw_once(rng: &mut Rng, s: &State, w: &mut World, clock: &mut u64) -> Option
             5 if w.asleep => {
                 w.asleep = false;
                 if rng.one_in(3) { Event::Idle(IdleEvent::Busy) } else { Event::Resumed }
+            }
+            6 if let Some(act) = w.power.take() => {
+                if act == crate::power::PowerAct::Sleep && rng.one_in(2) {
+                    Event::Resumed
+                } else {
+                    Event::PowerFailed(act, "refused".into())
+                }
             }
             _ => return None,
         },

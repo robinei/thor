@@ -420,6 +420,28 @@ A press that comes down on dark screens or within 1 s of their waking (`PointerE
 | a suspend that fails without Busy leaves the stage Asleep with screens off until input | `a_suspend_that_failed_waits_for_input` |
 | the system's sleep thread (`power/sleep.rs`) holds logind's delay lock; PrepareForSleep(true) while held → `pad::Command::Sleep` (the gyro's stream closed, waited for at most 1 s), the lock released; PrepareForSleep(false), the clocks saying it slept, or 10 s released without sleeping → `pad::Command::Woke`, the lock taken again. A batch of signals is taken in its order: released once, a sleep given up at once (true, false) a wake, a sleep again before the lock was taken (false, true) still released | system `prepare_for_sleep_signals_are_taken_in_their_order`; the lock and the pad's part: VM `gyro_sleep` |
 
+### Sleep, Restart and Shut down (power.rs; system power/sleep.rs)
+
+State: `PowerStage`: `Ready`, `Confirming{act, until}`, `Closing{act, until}`, `Asked(act)`. The Power
+tab's three buttons and the Tools' entries of the same names (`Tool::Power`, which `Session::launch`
+hands back as `Instead::Power`) go through one rule, `State::on_power`, so a first press on either is
+confirmed by a second on either. Both show `act_label` (views/power.rs).
+
+| Transition | Test |
+|---|---|
+| Ready/Confirming --Sleep--> Ready [`Power(Sleep)`]: suspends at once through logind, suspend-then-hibernate where it can, without idle's busy check | `sleep_suspends_at_once`, `sleep_drops_a_confirmation_waiting` |
+| Ready --Restart/Shut down--> Confirming{act, now + 4 s}; the button reads "Tap again to restart"/"…shut down" | `restart_and_shut_down_need_a_second_tap`; snapshot `power-confirm.png` |
+| Confirming --a tick at or past `until`--> Ready (worked out from the clock, `Power::stage`); a press then is a first press | `the_confirmation_goes_back_by_itself` |
+| Confirming(a) --the other one--> Confirming(b); --the tab left--> Ready | `the_other_button_or_leaving_the_tab_starts_over` |
+| Confirming(a) --a again--> Closing{a, now + 15 s} [each running entry but the built-ins queued `Entry(id, Quit)`, as the dock's Quit; windows of no program `Close`] | `programs_close_before_the_power_goes_off` |
+| Closing --settle, after `follow_quitting`: no program or window of no program left--> Asked [`Power(act)`]; the quits' effects come first, so games are asked to close (and can save) before logind is | `programs_close_before_the_power_goes_off` (the order pinned) |
+| Closing --`until` reached with some left--> Asked [`Power(act)`], notice "N programs didn't close; restarting", warn logged with their ids | `a_program_that_doesnt_close_is_said_and_doesnt_hold_it_up` |
+| Closing/Asked --any press--> nothing | `programs_close_before_the_power_goes_off` |
+| Asked/Ready --`PowerFailed(act, why)`--> Ready, notice "Not restarted: why" | `a_refusal_is_said_and_the_tab_is_ready_again` |
+| not the device's session: Sleep, or Closing done → no `Power` effect, notice "Only in the device's own session", Ready (the programs were still closed) | `outside_the_devices_session_nothing_is_asked_of_logind` |
+| Tools' Sleep/Restart/Shut down → the same rule and confirmation | `the_tools_entries_go_the_same_way` |
+| system: `Power(act)` → logind's `SuspendThenHibernate` (where `CanSuspendThenHibernate` says yes) or `Suspend`, `Reboot`, `PowerOff`, not interactive, on a thread of its own; an error → `PowerFailed` | system `each_act_is_its_logind_method`; the calls themselves on the device (there is no fake logind bus): polkit allows them to the active local session's user by systemd's defaults (`allow_active`, `-multiple-sessions` too), which thor-system's rules leave alone |
+
 ## Device view (setup/)
 
 | Transition | Test |
@@ -2245,12 +2267,14 @@ the unit. Test: `Modules` (`test_clean_keeps_the_card_slots_kernels` among them)
 | front, tab, listening, dock move | `reconcile_pad` | pad | pad tests |
 | windows down, program, battery, refresh, editor | `power()` for the bottom screen | bottom | screen tests |
 | idle stage | sync: dim and Outputs; status watch | levels, system | idle test |
-| tabs | sync watches; `left_tab` closes the dock menu, releases levels, resets the time page, closes the Power tab's menu | dock, levels, status | per tab; `leaving_the_tab_resets_it_to_its_main_page` |
+| tabs | sync watches; `left_tab` closes the dock menu, releases levels, resets the time page, closes the Power tab's menu, drops a Restart or Shut down waiting for its second tap | dock, levels, status | per tab; `leaving_the_tab_resets_it_to_its_main_page` |
 | profile (keymap) chosen/deleted/made own | queued `Event::Profile(kind, ProfileEvent)` → prefs, the kind's setting | settings | keymap tests |
 | device view, files, keymaps naming | queued `EditOnKeyboard` / editors | bottom | per area |
 | Library read | problems notice, the Library reload (with it the runners paused together), runner keymaps, dock pins, FetchFirst | bottom, session, keymap, settings, dock | tests `new_library_problems_are_said_once`, `a_library_read_updates_the_runners_paused_together`, `a_library_read_while_fetching_asks_for_library_views_view_first_again`; the Library `listings_outlive_…`, `a_library_read_keeps_what_is_typed`; settings `a_runner_gets_its_keymap_once`; dock `pins_of_entries_gone_…` |
 | Power tab quit | queued `Event::Entry` | session | `a_rows_menu_quits_…` |
 | any event | settle `follow_lists` | every scroll | `a_list_changed_by_any_event_…` |
+| Power tab Restart / Shut down | queued `Event::Entry(id, Quit)` per running entry, then settle `follow_power` | session | `programs_close_before_the_power_goes_off` |
+| Tools' Sleep, Restart, Shut down | `Session::launch` returns `Instead::Power` → `State::on_power` | power | `the_tools_entries_go_the_same_way` |
 | battery warning | `Sys::battery_warning` returns it, `State::notify` takes it | notifications | status battery tests |
 | critical notification | `State::notify`: `idle.own_input`, `Bottom::light` | idle, bottom | notification tests |
 | bottom screen lit | settle step 15 reads `bottom_lit()` after idle and power | notifications | `a_notification_waits_for_the_bottom_screen_…` |
@@ -2258,7 +2282,7 @@ the unit. Test: `Modules` (`test_clean_keeps_the_card_slots_kernels` among them)
 Effects answered by events: Launch → Units / LaunchFailed; Adopt → Units; EndRun / EndProcesses → Units,
 Windows, Tray; Close → Windows; Tray Activate → Windows; FindIcon → Icon; CalibrateSticks →
 Sticks; CalibrateRefresh → RefreshCalibrated; CalibrateGyro → GyroCalibrated; Account → AccountChanged and
-Account; AskAwake → KeptAwake; Sleep → Busy or Resumed; Screenshot → Screenshot; PadRoute(Listen) →
+Account; AskAwake → KeptAwake; Sleep → Busy or Resumed; Power → PowerFailed, Resumed (Sleep), or the session's end; Screenshot → Screenshot; PadRoute(Listen) →
 Listened; Watch → readings. Freeze, RunnerCommand, Enqueue, saves, NotificationClosed and ActionInvoked
 are not answered.
 
@@ -2335,7 +2359,7 @@ the route is Ui, the Library's pad events only while the pad is on the Library, 
 Listened only while listening, notifications sent (any urgency, timeout and action), closed by their
 program, tapped and dismissed (mostly ones held), and results only after their requests (a unit or
 LaunchFailed after Launch, a unit ending after EndRun or by itself, windows closing after Close or by
-themselves, the calibrations', account's and screenshot's answers, Busy or Resumed after Sleep), the
+themselves, the calibrations', account's and screenshot's answers, Busy or Resumed after Sleep, a refusal or a wake after Power), the
 controllers connecting, going and their rows stepped, the account read early in most runs (late in some, holding programs meanwhile; no helper and failed reads
 among those drawn later), apps' file chooser requests (asked by a window's process or none, from a
 folder or none; open, save or save several) and their closing, and the library read again by a rescan or

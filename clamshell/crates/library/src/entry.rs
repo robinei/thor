@@ -97,6 +97,20 @@ pub enum Tool {
     Rescan,
     /// Tries again for the entries whose covers and details weren't found, then rescans.
     Refetch,
+    /// Sleep, Restart or Shut down, as the Power tab's buttons do them (clamshell-state's `power`).
+    Power(PowerAct),
+}
+
+/// Sleep, Restart and Shut down: the Power tab's buttons, and the Tools' entries that do the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PowerAct {
+    Sleep,
+    Restart,
+    ShutDown,
+}
+
+impl PowerAct {
+    pub const ALL: [PowerAct; 3] = [PowerAct::Sleep, PowerAct::Restart, PowerAct::ShutDown];
 }
 
 impl Launch {
