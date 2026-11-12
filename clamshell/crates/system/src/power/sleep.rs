@@ -1,9 +1,9 @@
-//! Sleep, and logind's other power actions. Suspending is done by logind, triggered by the power button
-//! and the lid per logind.conf, by the Sleep action ([`suspend`]), which first checks that the machine
-//! isn't busy ([`busy`]), and by the Power tab's Sleep, which doesn't ([`power`], also Restart and Shut
-//! down). While the
-//! lid is closed the power key doesn't wake the device (see [`crate::power::lid`]). Waking is noticed
-//! from the clocks ([`crate::time::wake`]).
+//! Sleep, and logind's other power actions. Suspending is done by logind, triggered by the lid per
+//! logind.conf, by the Sleep action ([`suspend`]), which first checks that the machine isn't busy
+//! ([`busy`]), and by the Power tab's Sleep and the power key, which don't ([`power`], also Restart and
+//! Shut down; the key is ClamShell's while it runs, see [`crate::power::key`]). While the lid is closed
+//! the power key doesn't wake the device (see [`crate::power::lid`]). Waking is noticed from the clocks
+//! ([`crate::time::wake`]).
 //!
 //! Before sleep, the pad thread closes the gyro's stream. Otherwise the Thor's sensor hub keeps sampling
 //! on the ADSP while asleep, as PB-OS's pbos-motiond found. [`spawn_hold`] keeps a logind delay lock. At

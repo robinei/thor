@@ -447,6 +447,51 @@ confirmed by a second on either. Both show `act_label` (views/power.rs).
 | Tools' Sleep/Restart/Shut down → the same rule and confirmation | `the_tools_entries_go_the_same_way` |
 | system: `Power(act)` → logind's `SuspendThenHibernate` (where `CanSuspendThenHibernate` says yes) or `Suspend`, `Reboot`, `PowerOff`, not interactive, on a thread of its own; an error → `PowerFailed` | system `each_act_is_its_logind_method`; the calls themselves on the device (there is no fake logind bus): polkit allows them to the active local session's user by systemd's defaults (`allow_active`, `-multiple-sessions` too), which thor-system's rules leave alone |
 
+### The power key (power_key.rs; system power/key.rs, input/watch.rs)
+
+State: `down` (when the press now down came down, and whether the screens were dark then), `acted_at`
+(the last release acted on), `resumed_at` (the last wake). Dark is the idle stage Off or later, or the
+Screens off button's `turned_off`. With the screens on (Awake or Dimmed), a press sleeps through the
+Power tab's Sleep (`State::on_power`); with them dark it only wakes them, never sleeps. It is acted on
+at the release, by the screens at the press: the press is input, so they may be lit again by then.
+
+    idle --Pressed--> down (now, dark) [input: dark screens lit through idle]
+    down --Pressed within 2 s (the key on another device)--> down, the first press's dark kept
+    down --Released, within 3 s of Resumed, or held 1 s or longer--> idle
+    down --Released within 2 s of a release acted on--> idle
+    down (lit) --Released--> idle (acted_at = now) [Power(Sleep), or outside the device's session the notice]
+    down (dark) --Released--> idle (acted_at = now)
+    idle --Released (its press not seen)--> idle
+    down --Pressed 2 s or more after it (its release missed)--> down (now, dark)
+
+The system's side: in the device's own session, while the input watch reads the profile's power key
+device (`Controls::power_key`, a device with `KEY_POWER` whose name has it: `pmic_pwrkey` on the Thor),
+it holds logind's `handle-power-key` block lock, so logind leaves the key alone; it ends with ClamShell,
+and logind handles the key again per logind.conf (`HandlePowerKey=sleep`). A failure to take it is
+logged and tried again every 30 s; meanwhile logind has the key, and presses aren't sent. The lock takes
+logind's long press too (logind-button.c checks the same lock for it), so the watch does what
+`HandlePowerKeyLongPress=poweroff` would: held for logind's long press time, 5 s, and found still down
+on the device, it asks logind to `PowerOff` (a refusal is `PowerFailed(ShutDown)`, said in a notice);
+that hold's release is a hold to the state, which does nothing. A wake is noticed from the clocks by
+whichever of the clock thread and the input watch asks first (`time::wake::noticed`); the watch asks
+before sending presses, so the press that woke the device comes after its `Resumed`. The lid is
+logind's still (`handle-lid-switch` isn't taken), and its turning the key's wakeup off is unchanged.
+
+| Transition | Test |
+|---|---|
+| lit (Awake or Dimmed): Pressed → nothing; Released → `Power(Sleep)`, once | `with_the_screens_on_a_press_sleeps_at_its_release` |
+| Off by idle: Pressed → `Outputs{top: true, bottom: true}`, Awake; Released → nothing; the next press sleeps | `with_the_screens_off_by_idle_a_press_only_wakes_them` |
+| turned off by the Screens off button: a press lights both and doesn't sleep | `with_the_screens_turned_off_a_press_only_wakes_them` |
+| within 3 s of Resumed a release does nothing; at 3 s it sleeps | `within_three_seconds_of_a_wake_a_press_does_nothing` |
+| two releases within 2 s, in turn or both down then both up: one `Power(Sleep)` | `two_releases_within_two_seconds_count_once` |
+| dark: the second device's press after the first lit the screens keeps dark; neither release sleeps | `the_second_devices_press_keeps_the_first_ones_dark_screens` |
+| held 1 s or 5 s (the long press): no sleep, and not counted as acted on | `a_hold_is_not_a_press` |
+| a release without its press; a press whose release was missed replaced by the next | `a_release_without_its_press_does_nothing` |
+| outside the device's session: no `Power`, the notice | `outside_the_devices_session_nothing_sleeps` |
+| system: the lock is `Inhibit("handle-power-key", "ClamShell", …, "block")`; held while the key's device is read, let go when not; a failure tried again after 30 s, a held lock not taken again | system `the_lock_is_logind_s_block_lock_on_the_power_key`, `the_lock_is_held_while_the_key_is_read_and_taken_again_after_a_failure`; the call itself on the device: `systemd-inhibit --list` shows ClamShell's `handle-power-key` lock (polkit's `inhibit-handle-power-key` is `allow_active`) |
+| system: a press and its release with how long it was held; a repeat or a release without its press nothing; the long press once, at 5 s, not after a release or the key found up | system `presses_and_the_long_press`; powering off, and logind leaving short and long presses alone, on the device |
+| system: a wake noticed once, by the first thread to ask | system `a_sleep_is_noticed_once`, `noticed_starts_with_no_wake` |
+
 ## Device view (setup/)
 
 | Transition | Test |
@@ -2399,6 +2444,8 @@ After every event (checked by `random.rs`, `random_event_sequences_keep_the_inva
     60 s, and only it.
 14. **Controllers:** each listed once; the count last sent in `Players` is the state's, and each
     controller's player is the one last sent for it, or player 1 if none was (the pad thread's default).
+15. **The power key:** a release that sleeps (`Power(Sleep)`) follows a press on lit screens, held under
+    1 s, 3 s or more after the last `Resumed`.
 
 The generator draws events valid for the current state: taps, holds and presses on the targets shown
 (the Library's only while the Library is in front, the Device view's while it is open, the tab's), Focus only while
@@ -2406,7 +2453,7 @@ the route is Ui, the Library's pad events only while the pad is on the Library, 
 Listened only while listening, notifications sent (any urgency, timeout and action), closed by their
 program, tapped and dismissed (mostly ones held), and results only after their requests (a unit or
 LaunchFailed after Launch, a unit ending after EndRun or by itself, windows closing after Close or by
-themselves, the calibrations', account's and screenshot's answers, Busy or Resumed after Sleep, a refusal or a wake after Power), the
+themselves, the calibrations', account's and screenshot's answers, Busy or Resumed after Sleep, a refusal or a wake after Power), the power key down and up (a press, a hold, a long press's 6 s), the
 controllers connecting, going and their rows stepped, the account read early in most runs (late in some, holding programs meanwhile; no helper and failed reads
 among those drawn later), apps' file chooser requests (asked by a window's process or none, from a
 folder or none; open, save or save several) and their closing, and the library read again by a rescan or

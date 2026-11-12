@@ -8,6 +8,9 @@
 //!   small button devices such as gpio-keys or a headset's buttons, never on a full keyboard, whose keys
 //!   are the desktop's business. The lid is read too, for the power key's wakeup
 //!   ([`crate::power::lid`]).
+//! - In the device's own session, the power key, on the device the profile names. While it is read, it
+//!   is taken from logind, and its presses go to the state; held for a long press, it powers off
+//!   ([`crate::power::key`]).
 //!
 //! Devices that come and go are picked up as /dev/input changes, through inotify, or without it within
 //! [`RESCAN_EVERY`]. Grabbed devices such as the controller show nothing here. Their input reaches the
@@ -21,6 +24,7 @@ use std::time::{Duration, Instant};
 use clamshell_state::Event;
 use clamshell_state::HardwareKey;
 use clamshell_state::idle::IdleEvent;
+use clamshell_state::power::PowerAct;
 use evdev::raw_stream::RawDevice;
 use evdev::{AbsoluteAxisCode, AttributeSetRef, EventType, KeyCode, PropType, SwitchCode, SynchronizationCode};
 use std::os::fd::OwnedFd;
@@ -30,6 +34,7 @@ use rustix::fs::inotify;
 
 use crate::os::evdev::{Press, Range, Raw};
 use crate::os::worker;
+use crate::power::key::{self, Key, Lock};
 use crate::power::lid;
 use crate::{Closed, Sink};
 
@@ -48,12 +53,15 @@ struct Watched {
     hardware_keys: bool,
     /// Whether it has the lid's switch.
     lid: bool,
+    /// Its power key, if it is the profile's power key device and read for it.
+    power: Option<Key>,
     /// Each absolute axis' range and the value it last counted at.
     axes: HashMap<u16, (Range, i32)>,
 }
 
 impl Watched {
-    fn open(path: PathBuf, device: RawDevice) -> Option<Watched> {
+    /// `power_key`: the name part of the profile's power key device, where its key is to be read.
+    fn open(path: PathBuf, device: RawDevice, power_key: Option<&str>) -> Option<Watched> {
         // Accelerometers report all the time, which isn't input.
         if device.properties().contains(PropType::ACCELEROMETER) {
             return None;
@@ -76,7 +84,10 @@ impl Watched {
             })
             .unwrap_or_default();
         let lid = device.supported_switches().is_some_and(|set| set.contains(SwitchCode::SW_LID));
-        Some(Watched { path, device, hardware_keys, lid, axes })
+        let power = (device.supported_keys().is_some_and(|keys| keys.contains(KeyCode::KEY_POWER))
+            && power_key.is_some_and(|name| device.name().is_some_and(|n| n.contains(name))))
+        .then(Key::default);
+        Some(Watched { path, device, hardware_keys, lid, power, axes })
     }
 
     /// Whether `raw` is input. Remembers the value an axis last counted at.
@@ -158,14 +169,25 @@ fn watch(take_keys: bool, power_key: Option<&'static str>, sink: &impl Sink) -> 
     let mut raws = Vec::new();
     let notify = devices_watch();
     let mut look = true;
+    // Only in the device's session is the power key taken from logind.
+    let power_key = power_key.filter(|_| take_keys);
+    let mut lock = Lock::default();
+    let mut presses = Vec::new();
     loop {
         if look || (notify.is_none() && scanned.is_none_or(|t| t.elapsed() >= RESCAN_EVERY)) {
             scanned = Some(Instant::now());
             for (path, device) in evdev::raw_stream::enumerate() {
                 if !devices.iter().any(|d| d.path == path)
-                    && let Some(w) = Watched::open(path, device)
+                    && let Some(w) = Watched::open(path, device, power_key)
                 {
-                    log::debug!("input watch: {}{}", w.device.name().unwrap_or("?"), if w.hardware_keys { " (hardware keys)" } else { "" });
+                    let what = if w.power.is_some() {
+                        " (the power key)"
+                    } else if w.hardware_keys {
+                        " (hardware keys)"
+                    } else {
+                        ""
+                    };
+                    log::debug!("input watch: {}{what}", w.device.name().unwrap_or("?"));
                     if take_keys && w.lid {
                         lid(lid_switch(&w));
                     }
@@ -182,7 +204,13 @@ fn watch(take_keys: bool, power_key: Option<&'static str>, sink: &impl Sink) -> 
                 sink.send(Event::Idle(IdleEvent::Watching(now)))?;
             }
         }
-        look = wait(&devices, notify.as_ref());
+        // The power key is logind's unless its device is read.
+        let held = lock.follow(devices.iter().any(|d| d.power.is_some()), Instant::now(), key::take);
+        // Woken for a long press, while the key is ClamShell's, or to take the lock again.
+        let long_presses = devices.iter().filter(|_| held).filter_map(|d| d.power.as_ref()?.long_press_at());
+        let due = long_presses.chain(lock.retry_at()).min();
+        look = wait(&devices, notify.as_ref(), due);
+        let now = Instant::now();
         let mut input = false;
         let mut keys = Vec::new();
         devices.retain_mut(|d| {
@@ -201,6 +229,13 @@ fn watch(take_keys: bool, power_key: Option<&'static str>, sink: &impl Sink) -> 
                 if take_keys && d.hardware_keys {
                     keys.extend(device_key(raw));
                 }
+                if let Some(power) = &mut d.power
+                    && let Some((KeyCode::KEY_POWER, press)) = raw.as_key()
+                    && let Some(event) = power.pressed(press, now)
+                    && held
+                {
+                    presses.push(event);
+                }
                 if take_keys && d.lid && raw.kind == EventType::SWITCH && raw.code == SwitchCode::SW_LID.0 {
                     lid(raw.value != 0);
                 }
@@ -208,17 +243,70 @@ fn watch(take_keys: bool, power_key: Option<&'static str>, sink: &impl Sink) -> 
                 if take_keys && d.lid && raw.kind == EventType::SYNCHRONIZATION && raw.code == SynchronizationCode::SYN_DROPPED.0 {
                     lid(lid_switch(d));
                 }
+                // The power key's release may be among the dropped events.
+                if raw.kind == EventType::SYNCHRONIZATION
+                    && raw.code == SynchronizationCode::SYN_DROPPED.0
+                    && d.power.is_some()
+                    && !power_down(d)
+                    && let Some(power) = &mut d.power
+                {
+                    power.up();
+                }
             }
             true
         });
         for key in keys {
             sink.send(Event::HardwareKey(key))?;
         }
+        // A wake by the power key is reported before the key, so that its press is known as the one that
+        // woke the device.
+        if !presses.is_empty() && crate::time::wake::noticed() {
+            log::info!("woke from sleep");
+            sink.send(Event::Resumed)?;
+        }
+        for event in presses.drain(..) {
+            sink.send(Event::PowerKey(event))?;
+        }
+        if lock.held() {
+            long_press(&mut devices, now, sink)?;
+        }
         if input && reported.is_none_or(|t| t.elapsed() >= ACTIVITY_EVERY) {
             reported = Some(Instant::now());
             sink.send(Event::Idle(IdleEvent::DeviceInput))?;
         }
     }
+}
+
+/// Whether the power key on `w` is down. If it can't be read, it counts as up.
+fn power_down(w: &Watched) -> bool {
+    w.device
+        .get_key_state()
+        .inspect_err(|e| log::warn!("input watch: {}: the power key: {e}", w.path.display()))
+        .is_ok_and(|keys| keys.contains(KeyCode::KEY_POWER))
+}
+
+/// Powers off if the power key has been held for a long press at `now`, as logind would. The key is read
+/// first, so that a release lost with dropped events doesn't power off. A refusal is said by the state.
+fn long_press(devices: &mut [Watched], now: Instant, sink: &impl Sink) -> Result<(), Closed> {
+    for d in devices.iter_mut() {
+        let Some(power) = &mut d.power else { continue };
+        if !power.long_press(now) {
+            continue;
+        }
+        if !power_down(d) {
+            log::warn!("input watch: {}: the power key is up, its release missed; no power off", d.path.display());
+            if let Some(power) = &mut d.power {
+                power.up();
+            }
+            continue;
+        }
+        if let Err(e) = key::power_off() {
+            log::warn!("power key: powering off: {e}");
+            sink.send(Event::PowerFailed(PowerAct::ShutDown, e.to_string()))?;
+        }
+        return Ok(());
+    }
+    Ok(())
 }
 
 /// Whether the lid's switch on `w` is closed. If it can't be read, it counts as open.
@@ -229,14 +317,16 @@ fn lid_switch(w: &Watched) -> bool {
         .is_ok_and(|on| on.contains(SwitchCode::SW_LID))
 }
 
-/// Waits until a device has events or /dev/input changed (`notify`). Without `notify` it waits at most
-/// [`RESCAN_EVERY`]. Returns whether to look for devices again.
-fn wait(devices: &[Watched], notify: Option<&OwnedFd>) -> bool {
+/// Waits until a device has events or /dev/input changed (`notify`), or until `due`. Without `notify` it
+/// waits at most [`RESCAN_EVERY`]. Returns whether to look for devices again.
+fn wait(devices: &[Watched], notify: Option<&OwnedFd>, due: Option<Instant>) -> bool {
     let mut fds: Vec<PollFd> = devices.iter().map(|d| PollFd::new(&d.device, PollFlags::IN)).collect();
+    let until = due.map(|t| t.saturating_duration_since(Instant::now()));
     let Some(notify) = notify else {
-        let timeout = crate::os::sys::timespec(RESCAN_EVERY);
+        let wait = until.map_or(RESCAN_EVERY, |t| t.min(RESCAN_EVERY));
+        let timeout = crate::os::sys::timespec(wait);
         if fds.is_empty() {
-            std::thread::sleep(RESCAN_EVERY);
+            std::thread::sleep(wait);
         } else {
             if let Err(e) = rustix::event::poll(&mut fds, Some(&timeout)) {
                 log::debug!("input watch: polling: {e}");
@@ -245,7 +335,8 @@ fn wait(devices: &[Watched], notify: Option<&OwnedFd>) -> bool {
         return false;
     };
     fds.push(PollFd::new(notify, PollFlags::IN));
-    if let Err(e) = rustix::event::poll(&mut fds, None) {
+    let timeout = until.map(crate::os::sys::timespec);
+    if let Err(e) = rustix::event::poll(&mut fds, timeout.as_ref()) {
         log::debug!("input watch: polling: {e}");
     }
     let changed = fds.last().is_some_and(|f| f.revents().contains(PollFlags::IN));

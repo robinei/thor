@@ -141,6 +141,10 @@ struct World {
     start_rate: u16,
     /// An event drawn to follow the one drawn now, such as a touch's press after HideFocus.
     next: Option<Event>,
+    /// The power key is down, and whether the screens were dark as it came down (invariant 15).
+    key_dark: Option<bool>,
+    /// When the system last woke, on the generator's clock (invariant 15).
+    woke_at: Option<u64>,
 }
 
 impl World {
@@ -751,7 +755,13 @@ fn draw_once(rng: &mut Rng, s: &State, w: &mut World, clock: &mut u64) -> Option
             5 => Reading::Clipboard(rng.one_in(2).then(|| "pasted".into())),
             _ => Reading::Installed(crate::status::Installed { mesa: Some("26.2.6".into()), turnip_devel: rng.one_in(2).then(|| "27.0-devel".into()) }),
         }),
-        // The device's keys and buttons.
+        // The device's keys and buttons; the power key down, or up after a press, a hold or a long press.
+        83..=86 if rng.one_in(5) => Event::PowerKey(if w.key_dark.is_some() {
+            let held = [200, 999, 1000, 6000].map(std::time::Duration::from_millis);
+            crate::power_key::PowerKeyEvent::Released { held: *rng.pick(&held)? }
+        } else {
+            crate::power_key::PowerKeyEvent::Pressed
+        }),
         83..=86 => {
             let keys = [
                 HardwareKey::VolumeUp,
@@ -1510,6 +1520,19 @@ fn run(seed: u64, events: usize) -> Result<(), String> {
         if history.len() > 20 {
             history.remove(0);
         }
+        // Invariant 15's facts, from before the event.
+        let key = match &event {
+            Event::PowerKey(crate::power_key::PowerKeyEvent::Pressed) => {
+                world.key_dark = Some(s.idle().stage() >= Stage::Off || s.idle().turned_off());
+                None
+            }
+            Event::PowerKey(crate::power_key::PowerKeyEvent::Released { held }) => Some((world.key_dark.take(), *held)),
+            Event::Resumed => {
+                world.woke_at = Some(clock);
+                None
+            }
+            _ => None,
+        };
         effects.clear();
         sent.freezer_restarted = matches!(event, Event::Restarted(crate::Thread::Freezer));
         s.apply(event, &mut effects);
@@ -1530,6 +1553,14 @@ fn run(seed: u64, events: usize) -> Result<(), String> {
                     history.join("\n")
                 ));
             }
+        }
+        // 15. A power key release sleeps only after a press on lit screens, held under a second, not soon
+        // after a wake.
+        if let Some((dark, held)) = key
+            && effects.contains(&Effect::Power(crate::power::PowerAct::Sleep))
+            && (dark != Some(false) || held >= crate::power_key::HOLD || world.woke_at.is_some_and(|t| clock < t + crate::power_key::AFTER_RESUME))
+        {
+            return Err(format!("seed {seed}, event {i}: the power key slept (dark {dark:?}, held {held:?})\nlast events:\n{}", history.join("\n")));
         }
         if let Err(e) = check(&mut s, &mut sent, &world, &effects, &before, i >= 1) {
             return Err(format!("seed {seed}, event {i}: {e}\neffects: {effects:?}\nlast events:\n{}", history.join("\n")));

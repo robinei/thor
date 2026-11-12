@@ -20,6 +20,7 @@
 //! - [`device_view`]: the Device view: stick, gyro and refresh calibration, and remote login's answer;
 //! - [`setup`]: Setup, the first start's steps, and the account;
 //! - [`idle`]: the screens dimmed and off, and sleep, with no input ([`Idle`]);
+//! - [`power_key`]: what a press of the power key does;
 //! - [`status`]: the system readings ([`Sys`]), covering status, metrics, the battery and the time;
 //! - [`notifications`]: the desktop notifications shown over the bottom screen ([`Notifications`]);
 //! - [`presentation`]: what the compositor said of the screens and Xwayland, and the window presentation
@@ -78,6 +79,7 @@ pub(crate) mod out;
 pub use out::LogLevel;
 pub mod portal;
 pub mod power;
+pub mod power_key;
 pub mod presentation;
 pub mod profiles;
 pub mod radios;
@@ -213,6 +215,8 @@ pub struct State {
     notifications: Notifications,
     /// The Power tab's Sleep, Restart and Shut down (see [`power`]).
     power: power::Power,
+    /// The power key's press (see [`power_key`]).
+    power_key: power_key::PowerKey,
     /// What went wrong and was worked around, until taken (see [`State::take_log`]).
     log: Vec<(out::LogLevel, String)>,
     /// Apps' file choosers waiting (see [`portal`]).
@@ -525,6 +529,7 @@ impl State {
             Event::TextInput(active) => self.text_input(active),
             Event::Pointing(pointing) => self.bottom.point(pointing, out),
             Event::Resumed => self.resumed(),
+            Event::PowerKey(event) => self.on_power_key(event, out),
             Event::Idle(event) => self.idle.heard(event, now),
             // A key pressed is input, counted here as the pad's on the screens is.
             Event::HardwareKey(key) => {

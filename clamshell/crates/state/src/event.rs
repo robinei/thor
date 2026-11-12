@@ -110,6 +110,8 @@ pub enum Event {
     Pointing(Pointing),
     /// The system woke from sleep.
     Resumed,
+    /// The power key, read by the input watch while ClamShell holds it from logind.
+    PowerKey(crate::power_key::PowerKeyEvent),
     /// What the input sources report about input, for idle.
     Idle(IdleEvent),
     /// A hardware key, such as the device's buttons or the pad's Home with RB, or the same key sent by

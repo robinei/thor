@@ -99,9 +99,10 @@ impl State {
 
     /// Back from sleep: idle counts from now, the bottom screen comes back as for a use of it if it had
     /// gone off or dimmed by itself (one off by hand, or dark for a game, stays so), and the settings in
-    /// force are applied again.
+    /// force are applied again. The power key's press that woke it does nothing (see [`crate::power_key`]).
     pub(crate) fn resumed(&mut self) {
         self.idle.resumed(self.clock.mono());
+        self.power_key.resumed(self.clock.mono());
         self.bottom.used(&self.clock);
         self.sent.resend(Resend::Resumed);
     }

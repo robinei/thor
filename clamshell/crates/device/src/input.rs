@@ -13,8 +13,8 @@ pub struct Controls {
     pub back_key: Option<u16>,
     pub auxiliary: Option<AuxiliaryKey>,
     pub letter_code_drivers: &'static [&'static str],
-    /// The power key's input device, by a part of its name, where its wakeup follows the lid (its parent's
-    /// `power/wakeup`, the PMIC's on the Thor).
+    /// The power key's input device, by a part of its name. Its presses are ClamShell's, and its wakeup
+    /// follows the lid (its parent's `power/wakeup`, the PMIC's on the Thor).
     pub power_key: Option<&'static str>,
     /// The kernel driver of the device's built-in controller, which has the auxiliary key and the sensor
     /// hub's gyro with it, whichever player it is given to.
