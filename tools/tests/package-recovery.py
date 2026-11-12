@@ -540,8 +540,9 @@ class SystemInstall(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('vercmp'), 'no vercmp here')
     def test_units_are_enabled_coming_from_versions_before_them(self):
-        for before, enabled in [('r402.abc1234-1', ['thor-old-modules', 'thor-drivers']), ('r403.abc1234-1', ['thor-drivers']),
-                                ('r410.abc1234-1', ['thor-drivers']), ('r411.abc1234-1', [])]:
+        for before, enabled in [('r402.abc1234-1', ['thor-old-modules', 'thor-drivers', 'thor-account']),
+                                ('r403.abc1234-1', ['thor-drivers', 'thor-account']), ('r410.abc1234-1', ['thor-drivers', 'thor-account']),
+                                ('r411.abc1234-1', ['thor-account']), ('r1951.abc1234-1', ['thor-account']), ('r1952.abc1234-1', [])]:
             with self.subTest(before=before):
                 m = Machine()
                 self.addCleanup(m.close)
@@ -554,7 +555,7 @@ class SystemInstall(unittest.TestCase):
 
 
     def test_a_first_install_enables_the_services_the_device_needs(self):
-        for package, enabled in [('thor-system', ['thor-selftest', 'thor-firstboot', 'thor-old-modules', 'thor-drivers', 'systemd-timesyncd']),
+        for package, enabled in [('thor-system', ['thor-selftest', 'thor-firstboot', 'thor-old-modules', 'thor-drivers', 'thor-account', 'systemd-timesyncd']),
                                  ('thor-session', ['--global', 'thor-udiskie', 'NetworkManager', 'bluetooth'])]:
             with self.subTest(package=package):
                 m = Machine()
@@ -635,7 +636,8 @@ printf tail > "$last/zzz.config"
 
 
 class Account(unittest.TestCase):
-    """thor-account against a stub shadow entry: what counts as a password, and the paths it guards."""
+    """thor-account against a stub shadow entry: what counts as a password, the paths it guards, and the
+    status it records in /run/thor-account (at boot, and after each change)."""
 
     def machine(self, hash):
         m = Machine()
@@ -646,14 +648,21 @@ class Account(unittest.TestCase):
         m.command('getent', f'printf "thor:%s:20000:0:99999:7:::\\n" "$(cat {m.root}/hash)"')
         m.command('chpasswd', f'IFS= read -r line; echo "$line" >> {m.root}/chpasswd; printf "%s" "${{line#thor:}}" > {m.root}/password; printf \'$6$set\' > {m.root}/hash')
         m.command('runuser', f'[ "$(tr -d "\\0")" = "$(cat {m.root}/password)" ]')
-        m.command('systemctl', f'echo "$*" >> {m.root}/systemctl; case $* in *is-enabled*) exit 1 ;; esac')
+        # (sshd's enabling kept in a file; the reads not logged.)
+        m.command('systemctl', f'case $* in *is-enabled*) [ -e {m.root}/sshd-enabled ]; exit ;; esac; echo "$*" >> {m.root}/systemctl; '
+                               f'case $* in "enable --now -q sshd") touch {m.root}/sshd-enabled ;; "disable --now -q sshd") rm -f {m.root}/sshd-enabled ;; esac')
+        (m.root / 'run').mkdir()
         return m
 
-    def account(self, m, *args, stdin=''):
+    def account(self, m, *args, stdin='', pkexec=True):
         source = (REPO / 'packages/thor-system/root/usr/lib/thor/thor-account').read_text()
-        script = m.file('script', source)
-        return subprocess.run(['bash', script, *args], input=stdin, env={**m.env, 'PKEXEC_UID': '1000'},
-                              capture_output=True, text=True, timeout=15)
+        script = m.file('script', source.replace('/run/thor-account', f'{m.root}/run/thor-account'))
+        env = {**m.env, 'PKEXEC_UID': '1000'} if pkexec else {k: v for k, v in m.env.items() if k != 'PKEXEC_UID'}
+        return subprocess.run(['bash', script, *args], input=stdin, env=env, capture_output=True, text=True, timeout=15)
+
+    def recorded(self, m):
+        path = m.root / 'run/thor-account'
+        return path.read_text() if path.exists() else None
 
     def log(self, m, name):
         path = m.root / name
@@ -704,6 +713,55 @@ class Account(unittest.TestCase):
                 result = self.account(m, 'ssh', 'on')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.log(m, 'systemctl'), 'enable --now -q sshd\n')
+
+
+    def test_record_at_boot_writes_the_status_readable_by_all(self):
+        m = self.machine('$6$salt$hash')
+        result = self.account(m, 'record', pkexec=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.recorded(m), 'password set\nssh off\n')
+        self.assertEqual((m.root / 'run/thor-account').stat().st_mode & 0o777, 0o644)
+        self.assertEqual(sorted(p.name for p in (m.root / 'run').iterdir()), ['thor-account'], 'no file left beside it')
+
+    def test_each_change_records_the_status_again_by_renaming_over_it(self):
+        m = self.machine('!')
+        self.account(m, 'record', pkexec=False)
+        self.assertEqual(self.recorded(m), 'password none\nssh off\n')
+        os.link(m.root / 'run/thor-account', m.root / 'before')
+        result = self.account(m, 'password', stdin='new-password\n')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.recorded(m), 'password set\nssh off\n')
+        self.assertEqual((m.root / 'before').read_text(), 'password none\nssh off\n', 'replaced, not written in place')
+        self.assertEqual(self.account(m, 'ssh', 'on').returncode, 0)
+        self.assertEqual(self.recorded(m), 'password set\nssh on\n')
+        self.assertEqual(self.account(m, 'ssh', 'off').returncode, 0)
+        self.assertEqual(self.recorded(m), 'password set\nssh off\n')
+        # A change refused records too (whatever it left).
+        (m.root / 'run/thor-account').unlink()
+        result = self.account(m, 'password', stdin='wrong-password\nnewer-password\n')
+        self.assertEqual((result.returncode, result.stderr), (1, 'wrong password\n'))
+        self.assertEqual(self.recorded(m), 'password set\nssh off\n')
+        self.assertEqual(sorted(p.name for p in (m.root / 'run').iterdir()), ['thor-account'])
+
+    def test_a_status_that_cant_be_recorded_removes_the_file_and_says_so(self):
+        m = self.machine('$6$salt$hash')
+        self.account(m, 'record', pkexec=False)
+        m.command('mv', 'exit 1')
+        result = self.account(m, 'record', pkexec=False)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("couldn't write", result.stderr)
+        self.assertEqual(list((m.root / 'run').iterdir()), [], 'neither the old file nor the new one left')
+        # After a change, the change's own result stands.
+        result = self.account(m, 'ssh', 'on')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.recorded(m), None)
+
+    def test_record_through_pkexec_needs_a_caller_and_status_without_one_fails(self):
+        m = self.machine('$6$salt$hash')
+        result = self.account(m, 'status', pkexec=False)
+        self.assertEqual((result.returncode, result.stderr), (1, 'failed\n'))
+        self.assertEqual(self.account(m, 'record').returncode, 0)
+        self.assertEqual(self.recorded(m), 'password set\nssh off\n')
 
 
 class PanelCalibrationReaders(unittest.TestCase):

@@ -5,11 +5,18 @@
 # ssh, until a password is set here.
 #
 #   thor-account status       "password set|none" and "ssh on|off", a line each
+#   thor-account record       the status written to /run/thor-account (root's, readable by all), for the
+#                             session's user, thor: run at boot by thor-account.service, as root without
+#                             pkexec. ClamShell reads the file, so that reading the account needs no
+#                             polkit (which refuses pkexec while the console's login is being replaced).
 #   thor-account password     stdin: the new password (only while none is set), or the current one and
 #                             the new one, a line each. The first password is set without asking for one:
 #                             ClamShell's Setup sets it before anything else of the user's runs
 #                             (docs/security.md).
 #   thor-account ssh on|off   sshd enabled and started, or disabled and stopped (on: only with a password)
+#
+# After password and ssh the status is recorded again, whether they changed it or failed. A change made
+# otherwise (passwd, systemctl) shows in the file at the next boot or `thor-account record`.
 #
 # Errors: exit 1 and a line on stderr: "wrong password", "too short" (under 8 characters), "set a password
 # first", "failed".
@@ -20,9 +27,15 @@
 set -u
 fail() { echo "$1" >&2; exit 1; }
 
-uid=${PKEXEC_UID:-}
-[ -n "$uid" ] && [ "$uid" != 0 ] || fail "failed"
-user=$(id -nu "$uid" 2> /dev/null) || fail "failed"
+status_file=/run/thor-account
+
+if [ "${1:-}" = record ] && [ -z "${PKEXEC_UID:-}" ]; then
+    user=thor
+else
+    uid=${PKEXEC_UID:-}
+    [ -n "$uid" ] && [ "$uid" != 0 ] || fail "failed"
+    user=$(id -nu "$uid" 2> /dev/null) || fail "failed"
+fi
 
 # Set: a hash, not empty and not locked ("!" or "*" first).
 has_password() {
@@ -31,12 +44,30 @@ has_password() {
     case $hash in '' | '!'* | '*'*) return 1 ;; esac
 }
 
+status() {
+    if has_password; then echo "password set"; else echo "password none"; fi
+    if systemctl -q is-enabled sshd 2> /dev/null; then echo "ssh on"; else echo "ssh off"; fi
+}
+
+# The status written whole beside the file and renamed over it, so a reader sees the old or the new.
+# When that fails the file is removed, so that it isn't read stale: ClamShell then reads through pkexec
+# (and logs that the file is missing).
+record() {
+    local tmp
+    if tmp=$(mktemp "$status_file.XXXXXX") && status > "$tmp" && chmod 644 "$tmp" && mv -f "$tmp" "$status_file"; then
+        return 0
+    fi
+    [ -n "${tmp:-}" ] && rm -f "$tmp"
+    rm -f "$status_file"
+    echo "thor-account: couldn't write $status_file" >&2
+    return 1
+}
+
 case ${1:-} in
-    status)
-        if has_password; then echo "password set"; else echo "password none"; fi
-        if systemctl -q is-enabled sshd 2> /dev/null; then echo "ssh on"; else echo "ssh off"; fi
-        ;;
+    status) status ;;
+    record) record || exit 1 ;;
     password)
+        trap record EXIT
         if has_password; then
             IFS= read -r current || fail "failed"
             IFS= read -r new || fail "failed"
@@ -51,6 +82,7 @@ case ${1:-} in
         printf '%s:%s\n' "$user" "$new" | chpasswd 2> /dev/null || fail "failed"
         ;;
     ssh)
+        trap record EXIT
         case ${2:-} in
             on)
                 has_password || fail "set a password first"
@@ -61,7 +93,7 @@ case ${1:-} in
         esac
         ;;
     *)
-        echo "usage: thor-account status | password | ssh on|off" >&2
+        echo "usage: thor-account status | record | password | ssh on|off" >&2
         exit 2
         ;;
 esac

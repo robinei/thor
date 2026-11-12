@@ -1,0 +1,11 @@
+[Unit]
+Description=The account's status for ClamShell (/run/thor-account), written before the session starts
+# (thor-account writes it again after each change it makes; ClamShell reads it without polkit.)
+Before=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/thor/thor-account record
+
+[Install]
+WantedBy=multi-user.target
