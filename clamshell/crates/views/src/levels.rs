@@ -205,9 +205,9 @@ pub(super) fn draw_brightness(f: &mut Frame) {
     // Both screens off now, as after that time; any input brings them back.
     let row = col.take(z.row_h);
     f.button(Id::ScreensOff, row, Look::ROW, |f| {
-        // Its text lines up with the rows' above.
+        // Its text lines up with the rows' above, in the blue of an action.
         let inner = row.inset(z.text * 0.4);
-        f.c.text_fit(Rect::new(inner.x, row.y, inner.w, row.h), z.text, Tone::Normal, "Screens off", Keep::Start);
+        f.c.text_fit(Rect::new(inner.x, row.y, inner.w, row.h), z.text, Tone::Fn, "Screens off now", Keep::Start);
     });
     col.skip(z.pad * 0.5);
 
