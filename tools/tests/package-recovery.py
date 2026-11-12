@@ -1108,6 +1108,38 @@ esac''')
                 self.assertEqual((m.root / 'home/.local/share/Steam/package/beta').read_text(), 'publicbeta\n')
                 self.assertEqual((m.root / 'home/runs').read_text(), 'ran\n')
 
+    def test_the_x86_guest_is_set_up_through_pkexec_until_it_is(self):
+        """With fex-guest installed and the client set up: the guest's helper through pkexec, until its
+        check passes; a failure is setup's, said."""
+        m = self.machine()
+        client = m.root / 'home/.local/share/Steam/steamrtarm64/steam'
+        client.parent.mkdir(parents=True)
+        client.write_text('#!/bin/sh\n')
+        client.chmod(0o755)
+        m.file('usr/share/guestos/fex-mesa/graphics_provider.json', '{}')
+        log = m.root / 'calls'
+        m.file('usr/lib/thor/fex-guest-setup', f'''#!/bin/sh
+case $1 in --check) test -e {m.root}/guest-ready ;; *) echo "guest $(id -u)" >> {log}; test ! -e {m.root}/offline && touch {m.root}/guest-ready ;; esac
+''').chmod(0o755)
+        m.command('pkexec', f'echo "pkexec $*" >> {log}; exec "$@"')
+        source = (REPO / 'packages/thor-session/root/usr/bin/steam-setup').read_text()
+        source = re.sub('/usr/lib/thor|/usr/share/guestos', lambda match: f'{m.root}{match.group()}', source)
+        script = m.file('steam-setup', source)
+        run = lambda *args: subprocess.run(['bash', script, *args], env={**m.env, 'HOME': str(m.root / 'home')},
+                                           capture_output=True, text=True, timeout=30)
+        m.file('offline')
+        self.assertEqual(run('--check').returncode, 1)
+        result = run()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("the x86 guest isn't set up", result.stdout)
+        (m.root / 'offline').unlink()
+        result = run()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(run('--check').returncode, 0)
+        result = run()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(log.read_text().splitlines(), [f'pkexec {m.root}/usr/lib/thor/fex-guest-setup', f'guest {os.getuid()}'] * 2)
+
     def test_a_manifest_without_the_binaries_says_so(self):
         m = self.machine(manifest='"other"\n{\n}\n')
         result = self.setup(m)
@@ -1118,10 +1150,14 @@ esac''')
 class SteamStart(unittest.TestCase):
     """/usr/bin/steam: a terminal only while setup is needed, and Steam started outside it."""
 
-    def machine(self, set_up, setup_ok=True, icon=True):
+    def machine(self, set_up, setup_ok=True, icon=True, guest=True, guest_ok=True):
+        """GUEST: the x86 guest set up from the start; GUEST_OK: setup sets it up."""
         m = Machine()
         self.addCleanup(m.close)
         home = m.root / 'home'
+        ready = m.root / 'guest-ready'
+        if guest:
+            ready.write_text('')
         if icon:
             m.file('home/.local/share/icons/hicolor/256x256/apps/steam.png')
         client = home / '.local/share/Steam/steamrtarm64/steam'
@@ -1134,7 +1170,14 @@ class SteamStart(unittest.TestCase):
         # foot runs its command (after --title TITLE) and returns its status, as foot does.
         m.command('foot', f'echo "foot $2" >> {log}; shift 2; "$@"; status=$?; echo "foot closed" >> {log}; exit $status')
         install = f"printf '#!/bin/sh\\n{body}\\n' > {client}; chmod +x {client}" if setup_ok else 'echo "no network"; exit 1'
-        m.command('steam-setup', f'case $1 in --links) ;; --icons) echo "icons" >> {log} ;; *) echo "setup" >> {log}; {install} ;; esac')
+        if guest_ok:
+            install = f'touch {ready}; {install}'
+        m.command('steam-setup', f'''case $1 in
+    --check) [ -x {client} ] && [ -e {ready} ] ;;
+    --links) ;;
+    --icons) echo "icons" >> {log} ;;
+    *) echo "setup" >> {log}; {install} ;;
+esac''')
         return m
 
     def start(self, m):
@@ -1160,6 +1203,19 @@ class SteamStart(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(calls, ['foot Steam setup', 'setup', 'foot closed'])
         self.assertIn("steam: setup didn't finish", result.stderr)
+
+    def test_a_guest_not_set_up_is_set_up_in_the_terminal_before_steam_starts(self):
+        result, calls = self.start(self.machine(set_up=True, guest=False))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls, ['foot Steam setup', 'setup', 'foot closed',
+                                 'client -noverifyfiles -nobootstrapupdate -skipinitialbootstrap -norepairfiles -gamepadui -silent'])
+        self.assertEqual(result.stderr, '')
+
+    def test_a_failed_guest_setup_still_starts_steam_and_says_so(self):
+        result, calls = self.start(self.machine(set_up=True, guest=False, guest_ok=False))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls[-1], 'client -noverifyfiles -nobootstrapupdate -skipinitialbootstrap -norepairfiles -gamepadui -silent')
+        self.assertIn("steam: the x86 guest for FEX isn't set up", result.stderr)
 
     def test_a_missing_icon_is_fetched_behind_steam(self):
         result, calls = self.start(self.machine(set_up=True, icon=False))
