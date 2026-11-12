@@ -247,6 +247,15 @@ impl LibraryView {
         self.selected_entry().map(|g| &g.id)
     }
 
+    /// Where the pad's focus is in the Library: on the selected entry, or with none, as in a tab with nothing
+    /// in it, on the current tab, from which left and right switch tabs as from an entry. None while there is
+    /// no tab, as before the library is read.
+    pub fn focus(&self) -> Option<crate::Id> {
+        use crate::id::{Id, LibraryViewId};
+        let tab = || self.collection().map(|_| Id::LibraryView(LibraryViewId::Collection(self.current as u16)));
+        self.selected().map(|g| Id::LibraryView(LibraryViewId::Entry(g.clone()))).or_else(tab)
+    }
+
     pub fn collection(&self) -> Option<&Collection> {
         self.library.collections.get(self.current)
     }

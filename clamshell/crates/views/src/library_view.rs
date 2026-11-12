@@ -119,9 +119,11 @@ pub(super) fn draw(f: &mut Frame, screen: Rect) -> usize {
     let picking = s.library_view().pick().is_some();
     // The pad starts on the selection. B goes back from the details' actions to it, clears what was typed,
     // or goes out of the open group; picking, it cancels (the header's B), and Left goes out instead.
-    // With nothing selected, as in a tab with nothing in it, it starts on the tab.
+    // With nothing selected, as in a tab with nothing in it, it starts on the tab (see `LibraryView::focus`).
     let selection = s.library_view().selected().map(|id| Id::LibraryView(LibraryViewId::Entry(id.clone())));
-    f.start(selection.clone().unwrap_or(Id::LibraryView(LibraryViewId::Collection(s.library_view().current() as u16))));
+    if let Some(start) = s.library_view().focus() {
+        f.start(start);
+    }
     if !picking {
         if s.library_view().in_actions(s.pointer()) {
             if let Some(id) = selection {

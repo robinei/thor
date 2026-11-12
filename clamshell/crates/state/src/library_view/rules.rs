@@ -100,7 +100,7 @@ impl LibraryView {
         match event {
             LibraryViewEvent::ListStep(step) => {
                 self.step(step);
-                pointer.focus_library_view(self.selected());
+                pointer.focus_library_view(self.focus());
                 pointer.show();
             }
             LibraryViewEvent::CollectionStep(step) => {

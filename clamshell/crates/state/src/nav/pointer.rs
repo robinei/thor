@@ -2,8 +2,6 @@
 //! navigating with the pad, and the target a finger, the mouse or the pad's A is pressing, which is drawn
 //! lit. For a press it also holds which list item the press came down on (see [`crate::nav::items`]).
 
-use std::sync::Arc;
-
 use crate::id::{Id, LibraryViewId};
 use crate::kit::list::ItemKey;
 
@@ -31,22 +29,22 @@ impl Pointer {
         self.focus = Some(id);
     }
 
-    /// The focus goes to the Library's selected entry, or nowhere without one.
-    pub(crate) fn focus_library_view(&mut self, selected: Option<&Arc<str>>) {
-        self.focus = selected.cloned().map(|g| Id::LibraryView(LibraryViewId::Entry(g)));
+    /// The focus goes to where it is in the Library (see `LibraryView::focus`).
+    pub(crate) fn focus_library_view(&mut self, focus: Option<Id>) {
+        self.focus = focus;
     }
 
     /// The library came, after the start: a focus left nowhere by the Library while empty goes to its selection.
-    pub(crate) fn library_view_read(&mut self, selected: Option<&Arc<str>>) {
+    pub(crate) fn library_view_read(&mut self, focus: Option<Id>) {
         if self.focus.is_none() {
-            self.focus_library_view(selected);
+            self.focus_library_view(focus);
         }
     }
 
-    /// The Library's selection moved. A focus in the Library's list follows it.
-    pub(crate) fn library_view_moved(&mut self, selected: Option<&Arc<str>>) {
+    /// The Library's selection or tab changed. A focus in the Library's list or on its tabs follows it.
+    pub(crate) fn library_view_moved(&mut self, focus: Option<Id>) {
         if matches!(self.focus, Some(Id::LibraryView(LibraryViewId::Entry(_) | LibraryViewId::Collection(_)))) {
-            self.focus_library_view(selected);
+            self.focus_library_view(focus);
         }
     }
 

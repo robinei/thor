@@ -473,7 +473,7 @@ fn a_problem_is_shown_where_it_concerns() {
 }
 
 /// A tab with nothing in it, as Games is before any games are copied in, selects nothing, and the focus
-/// that was on an entry of the tab before is on none (the pad starts again from the tabs). Read again
+/// that was on an entry of the tab before goes to the tab, from which left and right switch tabs. Read again
 /// with games in it, the tab stays the current one and its first game is selected, where the pad starts.
 #[test]
 fn an_empty_tab_selects_nothing_until_its_files_come() {
@@ -490,8 +490,10 @@ fn an_empty_tab_selects_nothing_until_its_files_come() {
     assert_eq!(s.library_view().selected().map(|g| &**g), Some("ff6"));
     s.applied(PointerEvent::Focus(entry("ff6")).into());
     s.applied(LibraryViewEvent::CollectionStep(1).into());
-    assert_eq!((s.library_view().selected(), s.pointer().focus()), (None, None), "back in Games");
+    let tab = Id::LibraryView(LibraryViewId::Collection(0));
+    assert_eq!((s.library_view().selected(), s.pointer().focus()), (None, Some(&tab)), "back in Games");
     s.applied(Event::Library(Box::new(library(vec![0, 2]))));
     assert_eq!(s.library_view().collection().map(|c| c.name.as_str()), Some("Games"));
     assert_eq!(s.library_view().selected().map(|g| &**g), Some("zelda-lttp"));
+    assert_eq!(s.pointer().focus(), Some(&entry("zelda-lttp")), "the focus on the tab goes to its first game");
 }

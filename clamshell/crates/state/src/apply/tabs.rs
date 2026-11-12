@@ -48,7 +48,7 @@ impl State {
             return;
         }
         self.settled_library_view = (current, open, selected.cloned());
-        self.pointer.library_view_moved(self.library_view.selected());
+        self.pointer.library_view_moved(self.library_view.focus());
     }
 
     fn left_tab(&mut self, left: Tab) {

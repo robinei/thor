@@ -82,7 +82,7 @@ impl State {
         let first = !self.library_view.read();
         self.library_view.reload(library);
         if first {
-            self.pointer.library_view_read(self.library_view.selected());
+            self.pointer.library_view_read(self.library_view.focus());
         }
         self.adopt_runner_keymaps(out);
         if self.dock.drop_gone(self.library_view.library(), &self.session) {

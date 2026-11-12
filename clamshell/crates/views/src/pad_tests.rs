@@ -608,3 +608,44 @@ fn on_help_the_pad_scrolls_and_b_closes() {
     );
     assert_eq!(back(&s, &d), Some(PointerEvent::Activate(Id::CloseHelp).into()));
 }
+
+/// Left and right switch the Library's tab in one press each, from a tab with entries and from one with
+/// nothing in it alike, as tabs with nothing in them are on a fresh library (Favourites, Films): the
+/// focus on an empty tab is on the tab, from which they switch tabs too, not a stop of its own.
+#[test]
+#[allow(clippy::expect_used)]
+fn left_and_right_switch_tabs_in_one_press_each() {
+    let mut library = clamshell_library::demo::library();
+    let empty = |name: &str| clamshell_library::Collection { hint: "Nothing here yet".into(), ..clamshell_library::Collection::new(name, Vec::new()) };
+    library.collections.insert(1, empty("Films"));
+    library.collections.insert(2, empty("Music"));
+    let account = clamshell_state::setup::account::Account::NoHelper;
+    let state = State::new(Init { library: Some(library), account, ..Init::default() });
+    let mut core = clamshell_ui::Core::new(state, crate::VIEWS, || {}).expect("a core");
+    for screen in Screen::BOTH {
+        core.resize(screen, (1280, 720), 1);
+    }
+    let names = |core: &clamshell_ui::Core| -> Vec<String> { core.state().library_view().library().collections.iter().map(|c| c.name.clone()).collect() };
+    let n = names(&core).len();
+    let empty_at = |core: &clamshell_ui::Core| core.state().library_view().collection().is_some_and(|c| c.entries.is_empty());
+    for (dir, step) in [(PadInput::Right, 1), (PadInput::Left, -1)] {
+        // From the first tab, which has entries, then from an empty one.
+        for start in [0, 1] {
+            // The tab tapped, the pad's focus on where the Library has it (the tap hid the ring).
+            core.handle(PointerEvent::Activate(Id::LibraryView(LibraryViewId::Collection(start as u16))).into());
+            core.handle(PointerEvent::Focus(core.state().library_view().focus().expect("a tab")).into());
+            assert_eq!(empty_at(&core), start == 1, "{:?}", names(&core));
+            let mut at = start as i64;
+            for press in 0..2 * n {
+                core.handle(Event::Pad(dir));
+                at = (at + step).rem_euclid(n as i64);
+                let current = core.state().library_view().current();
+                assert_eq!(current as i64, at, "{dir:?} from tab {start}, press {press}: {:?}", names(&core));
+                // The focus is on the tab's selection, or on the tab itself when it has none.
+                let selected = core.state().library_view().selected().cloned().map(|g| Id::LibraryView(LibraryViewId::Entry(g)));
+                let on = selected.unwrap_or(Id::LibraryView(LibraryViewId::Collection(current as u16)));
+                assert_eq!(core.state().pointer().focus(), Some(&on), "{dir:?} from tab {start}, press {press}");
+            }
+        }
+    }
+}
