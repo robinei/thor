@@ -126,7 +126,7 @@ fn activation_selects_the_window_on_its_screen() {
     s.applied(Event::HardwareKey(HardwareKey::BottomView));
     assert_eq!(s.applied(WindowEvent::Activate(7).into()), vec![Effect::PadRoute(crate::PadRoute::Game)]);
     assert_eq!(s.session().top_window().map(|w| w.id), Some(7));
-    assert_eq!(s.applied(WindowEvent::Activate(8).into()), vec![Effect::Watch(crate::Watch::Metrics, false), Effect::PadActivity(true)]);
+    assert_eq!(s.applied(WindowEvent::Activate(8).into()), vec![Effect::PadActivity(true)]);
     assert_eq!(s.session().bottom_window().map(|w| w.id), Some(8));
     assert_eq!(s.session().keyboard_focus(), Some(8));
     assert_eq!(s.session().top_window().map(|w| w.id), Some(7));
@@ -228,7 +228,7 @@ fn lifecycle_title_applies_a_bottom_rule_once() {
     s.applied(WindowEvent::Opened(win_of(7, "zelda3", &unit)).into());
     let event = || WindowEvent::Title { window: 7, title: "second".into() }.into();
     let effects = s.applied(event());
-    assert_eq!(effects, vec![Effect::Watch(crate::Watch::Metrics, false), Effect::PadRoute(crate::PadRoute::Ui)]);
+    assert_eq!(effects, vec![Effect::PadRoute(crate::PadRoute::Ui)]);
     assert_eq!(s.session().bottom_window().map(|w| w.id), Some(7));
     assert!(crate::testkit::on_library(&s));
     assert_eq!(s.session().windows().first().map(|w| w.title.as_str()), Some("second"));
@@ -243,7 +243,7 @@ fn a_launchs_window_and_its_rule_are_placed_before_its_unit_is_listed() {
     let mut s = started(crate::Init { window_rules: rules, ..init() });
     let group = Group::entry(&clamshell_library::key_of("zelda-lttp"));
     let unit = LaunchUnit { key: clamshell_library::key_of("zelda-lttp"), secs: 1, n: 0 };
-    assert_eq!(s.applied(WindowEvent::Opened(win_of(7, "game", &unit)).into()), vec![Effect::Watch(crate::Watch::Metrics, false)]);
+    assert_eq!(s.applied(WindowEvent::Opened(win_of(7, "game", &unit)).into()), vec![]);
     assert_eq!(s.session().place(7), Some(WindowPlace::Bottom));
     assert_eq!(s.session().window(7).and_then(|w| w.group.clone()), Some(group.clone()));
     assert!(s.session().units().is_empty());
@@ -553,6 +553,7 @@ fn pad_activity_returns_keyboard_focus_to_top_without_moving_windows() {
 #[test]
 fn activating_a_program_reveals_its_bottom_window_without_moving_or_focusing_it() {
     let mut s = state();
+    tap(&mut s, crate::Id::Tab(crate::Tab::Sysinfo));
     let unit = launch(&mut s, "zelda-lttp");
     s.observed(vec![win_of(7, "game", &unit), win_of(8, "second", &unit)]);
     s.applied(WindowEvent::Activate(8).into());

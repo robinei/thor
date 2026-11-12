@@ -271,9 +271,8 @@ mod tests {
         crate::testkit::start(&mut s, "zelda-lttp");
         show_window(&mut s, "zelda-lttp", 7);
         assert_eq!(s.pad().route(), PadRoute::Game);
-        // (The tab it leaves watched the metrics.)
         let fx = tap(&mut s, Id::Tab(Tab::Keyboard));
-        assert_eq!(fx, vec![Effect::Watch(crate::Watch::Metrics, false)], "the keyboard open: still the game's");
+        assert_eq!(fx, vec![], "the keyboard open: still the game's");
         assert_eq!(s.pad().route(), PadRoute::Game);
         assert_eq!(s.applied(Event::PadSwitch), vec![Effect::PadRoute(PadRoute::Keys)], "switched: typing into the game");
         assert!(!s.pad().on_top());

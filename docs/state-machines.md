@@ -286,6 +286,7 @@ State: `items{id, pinned}`, `menu`, `tray` (submenu path), `moving`, `unsaved`.
 
 | Transition | Test |
 |---|---|
+| the bar's buttons in `Tab::ALL`'s order, the Dock's first; at the first start (nothing to resume) the Dock is open | `the_dock_is_first_in_the_bar_and_open_at_the_first_start` |
 | `ChooseTab(U)` or a tab tap, U new → tab U, `raised_from` cleared; `left_tab` closes the dock menu, releases levels, resets the time page | `the_touchpad_tab_always_points`, wifi `the_wifi_tab_watches_while_open` |
 | the same tab again → nothing saved | resume `choosing_the_tab_in_front_saves_nothing` |
 | `TextInput(true)`, no editor on the tab → Keyboard, `raised_from` = the tab | `a_text_field_brings_up_the_keyboard_and_back` and siblings |

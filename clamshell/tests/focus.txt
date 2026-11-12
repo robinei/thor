@@ -76,34 +76,41 @@ Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Colle
 == bottom.png (bottom; the pad on both screens)
 start "zelda-lttp"; back -
 -- bar
-Tab(Windows): ^"celeste" v- <PadMouse >-
-PadMouse: ^"celeste" v- <Tab(Time) >Tab(Windows)
-Tab(Time): ^"celeste" v- <Tab(Power) >PadMouse
-Tab(Settings): ^"celeste" v- <- >Tab(Dock)
-Tab(Dock): ^"celeste" v- <Tab(Settings) >Tab(Keyboard)
-Tab(Keyboard): ^"celeste" v- <Tab(Dock) >Tab(Touchpad)
-Tab(Touchpad): ^"celeste" v- <Tab(Keyboard) >Tab(Sysinfo)
-Tab(Sysinfo): ^"celeste" v- <Tab(Touchpad) >Control(Volume)
-Control(Volume): ^"celeste" v- <Tab(Sysinfo) >Control(Brightness)
-Control(Brightness): ^"celeste" v- <Control(Volume) >Tab(Bluetooth)
-Tab(Bluetooth): ^"celeste" v- <Control(Brightness) >Tab(Wifi)
-Tab(Wifi): ^"celeste" v- <Tab(Bluetooth) >Tab(Power)
-Tab(Power): ^"celeste" v- <Tab(Wifi) >Tab(Time)
+Tab(Windows): ^"celeste" vDock[3] <PadMouse >-
+PadMouse: ^"celeste" vDock[3] <Tab(Time) >Tab(Windows)
+Tab(Time): ^"celeste" vDock[3] <Tab(Power) >PadMouse
+Tab(Dock): ^"celeste" vDock[0] <- >Tab(Settings)
+Tab(Settings): ^"celeste" vDock[0] <Tab(Dock) >Tab(Keyboard)
+Tab(Keyboard): ^"celeste" vDock[0] <Tab(Settings) >Tab(Touchpad)
+Tab(Touchpad): ^"celeste" vDock[1] <Tab(Keyboard) >Tab(Sysinfo)
+Tab(Sysinfo): ^"celeste" vDock[1] <Tab(Touchpad) >Control(Volume)
+Control(Volume): ^"celeste" vDock[1] <Tab(Sysinfo) >Control(Brightness)
+Control(Brightness): ^"celeste" vDock[1] <Control(Volume) >Tab(Bluetooth)
+Tab(Bluetooth): ^"celeste" vDock[2] <Control(Brightness) >Tab(Wifi)
+Tab(Wifi): ^"celeste" vDock[2] <Tab(Bluetooth) >Tab(Power)
+Tab(Power): ^"celeste" vDock[2] <Tab(Wifi) >Tab(Time)
+-- screen
+Dock[0]: ^Tab(Settings) v- <Tab(Dock) >Dock[1]
+Dock[1]: ^Tab(Sysinfo) v- <Dock[0] >Dock[2]
+Dock[2]: ^Tab(Wifi) v- <Dock[1] >Dock[3]
+Dock[3]: ^PadMouse v- <Dock[2] >Tab(Windows)
 == windows-empty.png (bottom; the pad on both screens)
 start Tab(Windows); back -
--- bar as in bottom.png
+-- bar as in bottom.png except
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): v-
 == notice-long.png (bottom; the pad on both screens)
 start "zelda-lttp"; back -
 -- bar as in bottom.png
+-- screen as in bottom.png
 == settings-running.png (bottom; the pad on both screens)
 start Tile(Hud); back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vTile(Curve)
-Tab(Settings), Tab(Dock): vScope(Global)
+Tab(Dock), Tab(Settings): vScope(Global)
 Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vScope(Runner)
 Tab(Wifi), Tab(Power): vTile(Hud)
 -- screen
-Scope(Global): ^Tab(Settings) vTile(Power) <Tab(Settings) >Scope(Runner)
+Scope(Global): ^Tab(Dock) vTile(Power) <Tab(Dock) >Scope(Runner)
 Scope(Runner): ^Tab(Touchpad) vTile(FpsCap) <Scope(Global) >Tab(Touchpad)
 Tile(Power): ^Scope(Global) vTile(Resolution) <Scope(Global) >Tile(FpsCap)
 Tile(FpsCap): ^Scope(Runner) vTile(Scaling) <Tile(Power) >Tile(Refresh)
@@ -129,7 +136,7 @@ Tile(Rumble): ^Tile(Background) vTile(BigCores) <Tile(GpuMax) >Tab(Windows)
 start "ff6"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vTile(Curve)
-Tab(Settings), Tab(Dock): vScope(Global)
+Tab(Dock), Tab(Settings): vScope(Global)
 Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vScope(Runner)
 Tab(Wifi), Tab(Power): vTile(Hud)
 -- screen as in settings-running.png except
@@ -138,7 +145,7 @@ Tile(CpuMax): vTile(BigCores)
 start Tile(Resolution); back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vTile(Curve)
-Tab(Settings), Tab(Dock): vScope(Global)
+Tab(Dock), Tab(Settings): vScope(Global)
 Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vScope(Runner)
 Tab(Wifi), Tab(Power): vTile(Hud)
 -- screen as in settings-running.png
@@ -146,10 +153,10 @@ Tab(Wifi), Tab(Power): vTile(Hud)
 start "ff6"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vValues[0]
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vBack
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vBack
 Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vValues[0]
 -- screen
-Back: ^Tab(Settings) vValues[0] <Tab(Settings) >Tab(Dock)
+Back: ^Tab(Dock) vValues[0] <Tab(Dock) >Tab(Settings)
 Values[0]: ^Control(Brightness) vValues[1] <Back >Tab(Windows)
 Values[1]: ^Values[0] vValues[2] <Back >Tab(Windows)
 Values[2]: ^Values[1] vValues[3] <Back >Tab(Windows)
@@ -163,11 +170,11 @@ start Key[2,8]; back Activate Editor(Cancel)
 -- bar as in bottom.png except
 Tab(Windows), PadMouse: vEditor(Save)
 Tab(Time): vEditor(Cancel)
-Tab(Settings): vKey[0,0]
-Tab(Dock): vKey[0,1]
+Tab(Dock): vKey[0,0]
+Tab(Settings): vKey[0,1]
 Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vEditor(Cancel)
 -- keyboard
-Key[0,0]: ^Tab(Settings) vKey[1,0] <Tab(Settings) >Key[0,1]
+Key[0,0]: ^Tab(Dock) vKey[1,0] <Tab(Dock) >Key[0,1]
 Key[0,1]: ^Editor(Cancel) vKey[1,1] <Key[0,0] >Key[0,2]
 Key[0,2]: ^Editor(Cancel) vKey[1,2] <Key[0,1] >Key[0,3]
 Key[0,3]: ^Editor(Cancel) vKey[1,3] <Key[0,2] >Key[0,4]
@@ -177,7 +184,7 @@ Key[0,6]: ^Editor(Cancel) vKey[1,6] <Key[0,5] >Key[0,7]
 Key[0,7]: ^Editor(Cancel) vKey[1,7] <Key[0,6] >Key[0,8]
 Key[0,8]: ^Editor(Save) vKey[1,8] <Key[0,7] >Key[0,9]
 Key[0,9]: ^Editor(Save) vKey[1,9] <Key[0,8] >Tab(Windows)
-Key[1,0]: ^Key[0,0] vKey[2,0] <Tab(Settings) >Key[1,1]
+Key[1,0]: ^Key[0,0] vKey[2,0] <Tab(Dock) >Key[1,1]
 Key[1,1]: ^Key[0,1] vKey[2,1] <Key[1,0] >Key[1,2]
 Key[1,2]: ^Key[0,2] vKey[2,2] <Key[1,1] >Key[1,3]
 Key[1,3]: ^Key[0,3] vKey[2,3] <Key[1,2] >Key[1,4]
@@ -187,7 +194,7 @@ Key[1,6]: ^Key[0,6] vKey[2,6] <Key[1,5] >Key[1,7]
 Key[1,7]: ^Key[0,7] vKey[2,7] <Key[1,6] >Key[1,8]
 Key[1,8]: ^Key[0,8] vKey[2,8] <Key[1,7] >Key[1,9]
 Key[1,9]: ^Key[0,9] vKey[2,9] <Key[1,8] >Tab(Windows)
-Key[2,0]: ^Key[1,0] vKey[3,0] <Tab(Settings) >Key[2,1]
+Key[2,0]: ^Key[1,0] vKey[3,0] <Tab(Dock) >Key[2,1]
 Key[2,1]: ^Key[1,1] vKey[3,1] <Key[2,0] >Key[2,2]
 Key[2,2]: ^Key[1,2] vKey[3,2] <Key[2,1] >Key[2,3]
 Key[2,3]: ^Key[1,3] vKey[3,3] <Key[2,2] >Key[2,4]
@@ -197,7 +204,7 @@ Key[2,6]: ^Key[1,6] vKey[3,6] <Key[2,5] >Key[2,7]
 Key[2,7]: ^Key[1,7] vKey[3,7] <Key[2,6] >Key[2,8]
 Key[2,8]: ^Key[1,8] vKey[3,8] <Key[2,7] >Key[2,9]
 Key[2,9]: ^Key[1,9] vKey[3,9] <Key[2,8] >Tab(Windows)
-Key[3,0]: ^Key[2,0] vKey[4,0] <Tab(Settings) >Key[3,1]
+Key[3,0]: ^Key[2,0] vKey[4,0] <Tab(Dock) >Key[3,1]
 Key[3,1]: ^Key[2,1] vKey[4,1] <Key[3,0] >Key[3,2]
 Key[3,2]: ^Key[2,2] vKey[4,1] <Key[3,1] >Key[3,3]
 Key[3,3]: ^Key[2,3] vKey[4,2] <Key[3,2] >Key[3,4]
@@ -216,7 +223,7 @@ Key[4,5]: ^Key[3,5] vKey[5,4] <Key[4,4] >Key[4,6]
 Key[4,6]: ^Key[3,6] vKey[5,5] <Key[4,5] >Key[4,7]
 Key[4,7]: ^Key[3,8] vKey[5,6] <Key[4,6] >Key[4,8]
 Key[4,8]: ^Key[3,9] vKey[5,7] <Key[4,7] >Key[3,9]
-Key[5,0]: ^Key[4,0] v- <Tab(Settings) >Key[5,1]
+Key[5,0]: ^Key[4,0] v- <Tab(Dock) >Key[5,1]
 Key[5,1]: ^Key[4,1] v- <Key[5,0] >Key[5,2]
 Key[5,2]: ^Key[4,1] v- <Key[5,1] >Key[5,3]
 Key[5,3]: ^Key[4,3] v- <Key[5,2] >Key[5,4]
@@ -231,24 +238,24 @@ Editor(Save): ^PadMouse vKey[0,9] <Editor(Cancel) >Key[0,9]
 start "ff6"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vValues[0]
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vBack
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vBack
 Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vValues[0]
 -- screen as in settings-menu.png
 == settings-vulkan-missing.png (bottom; the pad on both screens)
 start "ff6"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vValues[0]
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vBack
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vBack
 Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vValues[0]
 -- screen
-Back: ^Tab(Settings) vValues[0] <Tab(Settings) >Tab(Dock)
+Back: ^Tab(Dock) vValues[0] <Tab(Dock) >Tab(Settings)
 Values[0]: ^Control(Brightness) vValues[1] <Back >Tab(Windows)
 Values[1]: ^Values[0] v- <Back >Tab(Windows)
 == settings-vulkan-installed.png (bottom; the pad on both screens)
 start "ff6"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vValues[0]
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vBack
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vBack
 Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vValues[0]
 -- screen as in settings-vulkan-missing.png
 == keymap-name.png (bottom; the pad on both screens)
@@ -256,8 +263,8 @@ start Key[3,1]; back Activate Editor(Cancel)
 -- bar as in bottom.png except
 Tab(Windows), PadMouse: vEditor(Save)
 Tab(Time): vEditor(Cancel)
-Tab(Settings): vKey[0,0]
-Tab(Dock): vKey[0,1]
+Tab(Dock): vKey[0,0]
+Tab(Settings): vKey[0,1]
 Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vEditor(Cancel)
 -- keyboard as in settings-env.png
 -- screen as in settings-env.png
@@ -272,23 +279,23 @@ Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness)
 start "zelda-lttp"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vKm(Back)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vLayers[0]
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vLayers[0]
 Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(Back)
 -- screen
 Km(Back): ^PadMouse vLayers[0].Edit <PadMouse >Tab(Windows)
-Layers[0]: ^Control(Volume) vLayers[1] <Tab(Settings) >Layers[0].Edit
+Layers[0]: ^Control(Volume) vLayers[1] <Tab(Dock) >Layers[0].Edit
 Layers[0].Edit: ^Km(Back) vLayers[1].Edit <Layers[0] >Tab(Windows)
-Layers[1]: ^Layers[0] vLayers[2] <Tab(Settings) >Layers[1].Edit
+Layers[1]: ^Layers[0] vLayers[2] <Tab(Dock) >Layers[1].Edit
 Layers[1].Edit: ^Layers[0].Edit vLayers[2] <Layers[1] >Tab(Windows)
-Layers[2]: ^Layers[1] v- <Tab(Settings) >Layers[1].Edit
+Layers[2]: ^Layers[1] v- <Tab(Dock) >Layers[1].Edit
 == keymap-layer-menu.png (bottom; the pad on both screens)
 start Km(LayerOnce); back Activate Km(Back)
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vKm(LayerOnce)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vKm(Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vKm(Back)
 Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(LayerOnce)
 -- screen
-Km(Back): ^Tab(Settings) vKm(LayerOnce) <Tab(Settings) >Tab(Dock)
+Km(Back): ^Tab(Dock) vKm(LayerOnce) <Tab(Dock) >Tab(Settings)
 Km(LayerOnce): ^Km(Back) vKm(RenameLayer) <Km(Back) >Tab(Touchpad)
 Km(RenameLayer): ^Km(LayerOnce) vKm(Clear) <Km(Back) >Tab(Touchpad)
 Km(Clear): ^Km(RenameLayer) vKm(DeleteLayer) <Km(Back) >Tab(Touchpad)
@@ -297,34 +304,34 @@ Km(DeleteLayer): ^Km(Clear) v- <Km(Back) >Tab(Touchpad)
 start "zelda-lttp"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vKm(ConfirmClear)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vKm(Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vKm(Back)
 Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(ConfirmClear)
 -- screen
-Km(Back): ^Tab(Settings) vKm(ConfirmClear) <Tab(Settings) >Tab(Dock)
+Km(Back): ^Tab(Dock) vKm(ConfirmClear) <Tab(Dock) >Tab(Settings)
 Km(ConfirmClear): ^Km(Back) vKm(Back) <Km(Back) >Tab(Touchpad)
 == keymap-layers.png (bottom; the pad on both screens)
 start "zelda-lttp"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vKm(Back)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vLayers[0]
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vLayers[0]
 Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(Back)
 -- screen
 Km(Back): ^PadMouse vLayers[0] <PadMouse >Tab(Windows)
-Layers[0]: ^Control(Brightness) vLayers[1] <Tab(Settings) >Km(Back)
-Layers[1]: ^Layers[0] v- <Tab(Settings) >Km(Back)
+Layers[0]: ^Control(Brightness) vLayers[1] <Tab(Dock) >Km(Back)
+Layers[1]: ^Layers[0] v- <Tab(Dock) >Km(Back)
 == keymap-edit-layer-key.png (bottom; the pad listening for inputs)
 == keymap-layer-list.png (bottom; the pad on both screens)
 start "zelda-lttp"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vKm(Back)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vLayers[0]
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vLayers[0]
 Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(Back)
 -- screen as in keymap-layer-picker.png
 == keymap-mouse.png (bottom; the pad on both screens)
 start "zelda-lttp"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vKm(Back)
-Tab(Settings), Tab(Dock), Tab(Keyboard): vKm(Target(To(Mouse(Left))))
+Tab(Dock), Tab(Settings), Tab(Keyboard): vKm(Target(To(Mouse(Left))))
 Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(Back)
 -- screen
 Km(Back): ^PadMouse vKm(Target(To(Mouse(Right)))) <PadMouse >Tab(Windows)
@@ -346,8 +353,8 @@ start Key[5,2]; back Activate Km(Back)
 -- bar as in bottom.png except
 Tab(Windows), PadMouse: vKm(Done)
 Tab(Time): vKm(Back)
-Tab(Settings): vKey[0,0]
-Tab(Dock): vKey[0,1]
+Tab(Dock): vKey[0,0]
+Tab(Settings): vKey[0,1]
 Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(Back)
 -- keyboard as in settings-env.png except
 Key[0,1], Key[0,2], Key[0,3], Key[0,4], Key[0,5], Key[0,6], Key[0,7]: ^Km(Back)
@@ -360,11 +367,11 @@ Km(Done): ^PadMouse vKey[0,9] <Km(Back) >Key[0,9]
 start Km(Back); back Activate Km(Back)
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vKm(New)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vKm(Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vKm(Back)
 Control(Brightness): vKeymaps[0]
 Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(New)
 -- screen
-Km(Back): ^Tab(Settings) vKeymaps[0] <Tab(Settings) >Tab(Dock)
+Km(Back): ^Tab(Dock) vKeymaps[0] <Tab(Dock) >Tab(Settings)
 Km(New): ^PadMouse vKeymaps[0] <PadMouse >Tab(Windows)
 Keymaps[0]: ^Km(Back) vKeymaps[1] <Km(Back) >Km(New)
 Keymaps[1]: ^Keymaps[0] vKeymaps[2] <Km(Back) >Keymaps[2].Edit
@@ -376,10 +383,10 @@ Keymaps[3].Edit: ^Keymaps[2].Edit v- <Keymaps[3] >Tab(Windows)
 start "ff6"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vKm(Edit)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vKm(Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vKm(Back)
 Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(Edit)
 -- screen
-Km(Back): ^Tab(Settings) vKm(Edit) <Tab(Settings) >Tab(Dock)
+Km(Back): ^Tab(Dock) vKm(Edit) <Tab(Dock) >Tab(Settings)
 Km(Edit): ^Km(Back) vKm(Rename) <Km(Back) >Tab(Touchpad)
 Km(Rename): ^Km(Edit) vKm(Duplicate) <Km(Back) >Tab(Touchpad)
 Km(Duplicate): ^Km(Rename) vKm(Delete) <Km(Back) >Tab(Touchpad)
@@ -387,19 +394,19 @@ Km(Delete): ^Km(Duplicate) v- <Km(Back) >Tab(Touchpad)
 == keymap-delete.png (bottom; the pad on both screens)
 start "ff6"; back -
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time), Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(Back)
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(Back)
 -- screen
-Km(Back): ^Tab(Settings) vKm(ConfirmDelete) <Tab(Settings) >Tab(Dock)
+Km(Back): ^Tab(Dock) vKm(ConfirmDelete) <Tab(Dock) >Tab(Settings)
 Km(ConfirmDelete): ^Km(Back) v- <Km(Back) >Tab(Touchpad)
 == curves.png (bottom; the pad on both screens)
 start "ff6"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vProfile(Curve, New)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vProfile(Curve, Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vProfile(Curve, Back)
 Control(Brightness): vCurves[0]
 Tab(Bluetooth), Tab(Wifi), Tab(Power): vProfile(Curve, New)
 -- screen
-Profile(Curve, Back): ^Tab(Settings) vCurves[0] <Tab(Settings) >Tab(Dock)
+Profile(Curve, Back): ^Tab(Dock) vCurves[0] <Tab(Dock) >Tab(Settings)
 Profile(Curve, New): ^PadMouse vCurves[0] <PadMouse >Tab(Windows)
 Curves[0]: ^Profile(Curve, Back) vCurves[1] <Profile(Curve, Back) >Profile(Curve, New)
 Curves[1]: ^Curves[0] vCurves[2] <Profile(Curve, Back) >Curves[2].Edit
@@ -413,11 +420,11 @@ Curves[4].Edit: ^Curves[3].Edit v- <Curves[4] >Tab(Windows)
 start "ff6"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vProfile(Curve, New)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vProfile(Curve, Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vProfile(Curve, Back)
 Control(Brightness): vCurves[0]
 Tab(Bluetooth), Tab(Wifi), Tab(Power): vProfile(Curve, New)
 -- screen
-Profile(Curve, Back): ^Tab(Settings) vCurves[0] <Tab(Settings) >Tab(Dock)
+Profile(Curve, Back): ^Tab(Dock) vCurves[0] <Tab(Dock) >Tab(Settings)
 Profile(Curve, New): ^PadMouse vCurves[0] <PadMouse >Tab(Windows)
 Curves[0]: ^Profile(Curve, Back) vCurves[1] <Profile(Curve, Back) >Profile(Curve, New)
 Curves[1]: ^Curves[0] vCurves[2] <Profile(Curve, Back) >Curves[2].Edit
@@ -431,9 +438,9 @@ Curves[5]: ^Curves[4] v- <Profile(Curve, Back) >Curves[4].Edit
 == curve-edit.png (bottom; the pad on both screens)
 start "ff6"; back -
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time), Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vProfile(Curve, Back)
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vProfile(Curve, Back)
 -- screen
-Profile(Curve, Back): ^Tab(Settings) vControl(Curve(Black)) <Tab(Settings) >Tab(Dock)
+Profile(Curve, Back): ^Tab(Dock) vControl(Curve(Black)) <Tab(Dock) >Tab(Settings)
 Control(Curve(Black)): ^Profile(Curve, Back) vControl(Curve(Contrast)) <Profile(Curve, Back) >Tab(Windows)
 Control(Curve(Contrast)): ^Control(Curve(Black)) vControl(Curve(White)) <Profile(Curve, Back) >Tab(Windows)
 Control(Curve(White)): ^Control(Curve(Contrast)) vControl(Curve(Start)) <Profile(Curve, Back) >Tab(Windows)
@@ -444,27 +451,27 @@ Control(Setting(HdrPeak)): ^Control(Curve(Saturation)) v- <Profile(Curve, Back) 
 == curve-edit-slider.png (bottom; the pad on both screens)
 start "ff6"; back -
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time), Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vProfile(Curve, Back)
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vProfile(Curve, Back)
 -- screen as in curve-edit.png
 == curve-edit-hdr.png (bottom; the pad on the second screen)
 start Tab(Settings); back Activate Profile(Curve, Back)
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time), Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^- vProfile(Curve, Back)
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^- vProfile(Curve, Back)
 -- screen as in curve-edit.png
 == curve-edit-peak.png (bottom; the pad on the second screen)
 start Tab(Settings); back Activate Profile(Curve, Back)
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time), Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^- vProfile(Curve, Back)
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^- vProfile(Curve, Back)
 -- screen as in curve-edit.png
 == lights.png (bottom; the pad on both screens)
 start "ff6"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vProfile(Lights, New)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vProfile(Lights, Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vProfile(Lights, Back)
 Control(Brightness): vLights[0]
 Tab(Bluetooth), Tab(Wifi), Tab(Power): vProfile(Lights, New)
 -- screen
-Profile(Lights, Back): ^Tab(Settings) vLights[0] <Tab(Settings) >Tab(Dock)
+Profile(Lights, Back): ^Tab(Dock) vLights[0] <Tab(Dock) >Tab(Settings)
 Profile(Lights, New): ^PadMouse vLights[0] <PadMouse >Tab(Windows)
 Lights[0]: ^Profile(Lights, Back) vLights[1] <Profile(Lights, Back) >Profile(Lights, New)
 Lights[1]: ^Lights[0] vLights[2] <Profile(Lights, Back) >Lights[2].Edit
@@ -476,10 +483,10 @@ Lights[3].Edit: ^Lights[2].Edit v- <Lights[3] >Tab(Windows)
 start "ff6"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vLights(Stick(Right))
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi): vProfile(Lights, Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi): vProfile(Lights, Back)
 Tab(Power): vLights(Stick(Right))
 -- screen
-Profile(Lights, Back): ^Tab(Settings) vLights(Stick(Left)) <Tab(Settings) >Tab(Dock)
+Profile(Lights, Back): ^Tab(Dock) vLights(Stick(Left)) <Tab(Dock) >Tab(Settings)
 Lights(Stick(Left)): ^Profile(Lights, Back) vLights(Linked) <Tab(Keyboard) >Lights(Linked)
 Lights(Stick(Right)): ^Tab(Power) vLights(Linked) <Lights(Linked) >Tab(Time)
 Lights(Linked): ^Lights(Stick(Left)) vControl(Light(Hue)) <Lights(Stick(Left)) >Lights(Stick(Right))
@@ -491,28 +498,28 @@ Lights(Battery): ^Control(Light(Brightness)) v- <Lights(Stick(Left)) >Lights(Sti
 start Lights(Stick(Right)); back Activate Profile(Lights, Back)
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vLights(Stick(Right))
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi): vProfile(Lights, Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi): vProfile(Lights, Back)
 Tab(Power): vLights(Stick(Right))
 -- screen as in lights-edit.png
 == curve-edit-histogram.png (bottom; the pad on the second screen)
 start Tab(Settings); back Activate Profile(Curve, Back)
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time), Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^- vProfile(Curve, Back)
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^- vProfile(Curve, Back)
 -- screen as in curve-edit.png
 == curve-edit-scrgb.png (bottom; the pad on the second screen)
 start Tab(Settings); back Activate Profile(Curve, Back)
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time), Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^- vProfile(Curve, Back)
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^- vProfile(Curve, Back)
 -- screen as in curve-edit.png
 == keymaps-chosen.png (bottom; the pad on both screens)
 start "ff6"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vKm(New)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vKm(Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vKm(Back)
 Control(Brightness): vKeymaps[0]
 Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(New)
 -- screen
-Km(Back): ^Tab(Settings) vKeymaps[0] <Tab(Settings) >Tab(Dock)
+Km(Back): ^Tab(Dock) vKeymaps[0] <Tab(Dock) >Tab(Settings)
 Km(New): ^PadMouse vKeymaps[0] <PadMouse >Tab(Windows)
 Keymaps[0]: ^Km(Back) vKeymaps[1] <Km(Back) >Km(New)
 Keymaps[1]: ^Keymaps[0] vKeymaps[2] <Km(Back) >Keymaps[2].Edit
@@ -526,11 +533,11 @@ Keymaps[4]: ^Keymaps[3] v- <Km(Back) >Keymaps[3].Edit
 start Km(Back); back Activate Km(Back)
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vKm(New)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vKm(Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vKm(Back)
 Control(Brightness): vKeymaps[0]
 Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(New)
 -- screen
-Km(Back): ^Tab(Settings) vKeymaps[0] <Tab(Settings) >Tab(Dock)
+Km(Back): ^Tab(Dock) vKeymaps[0] <Tab(Dock) >Tab(Settings)
 Km(New): ^PadMouse vKeymaps[0].Edit <PadMouse >Tab(Windows)
 Keymaps[0]: ^Km(Back) vKeymaps[1] <Km(Back) >Keymaps[0].Edit
 Keymaps[0].Edit: ^Km(New) vKeymaps[1] <Keymaps[0] >Tab(Windows)
@@ -544,10 +551,10 @@ Keymaps[4]: ^Keymaps[3] v- <Km(Back) >Keymaps[3].Edit
 start "ff6"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vKm(Edit)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vKm(Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vKm(Back)
 Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(Edit)
 -- screen
-Km(Back): ^Tab(Settings) vKm(Edit) <Tab(Settings) >Tab(Dock)
+Km(Back): ^Tab(Dock) vKm(Edit) <Tab(Dock) >Tab(Settings)
 Km(Edit): ^Km(Back) vKm(LoadFrom) <Km(Back) >Tab(Touchpad)
 Km(LoadFrom): ^Km(Edit) vKm(SaveAs) <Km(Back) >Tab(Touchpad)
 Km(SaveAs): ^Km(LoadFrom) vKm(Reset) <Km(Back) >Tab(Touchpad)
@@ -556,7 +563,7 @@ Km(Reset): ^Km(SaveAs) v- <Km(Back) >Tab(Touchpad)
 start "ff6"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vKm(New)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vKm(Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vKm(Back)
 Control(Brightness): vKeymaps[0]
 Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(New)
 -- screen as in keymap-own.png
@@ -564,10 +571,10 @@ Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(New)
 start "ff6"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vKeymaps[0]
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vKm(Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vKm(Back)
 Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vKeymaps[0]
 -- screen
-Km(Back): ^Tab(Settings) vKeymaps[0] <Tab(Settings) >Tab(Dock)
+Km(Back): ^Tab(Dock) vKeymaps[0] <Tab(Dock) >Tab(Settings)
 Keymaps[0]: ^Control(Brightness) vKeymaps[1] <Km(Back) >Tab(Windows)
 Keymaps[1]: ^Keymaps[0] vKeymaps[2] <Km(Back) >Tab(Windows)
 Keymaps[2]: ^Keymaps[1] v- <Km(Back) >Tab(Windows)
@@ -575,58 +582,44 @@ Keymaps[2]: ^Keymaps[1] v- <Km(Back) >Tab(Windows)
 start "ff6"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vKeymaps[0]
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vKm(Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vKm(Back)
 Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vKeymaps[0]
 -- screen as in keymap-load.png
 == keymap-replace.png (bottom; the pad on both screens)
 start "ff6"; back -
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time), Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(Back)
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vKm(Back)
 -- screen
-Km(Back): ^Tab(Settings) vKm(ConfirmSave) <Tab(Settings) >Tab(Dock)
+Km(Back): ^Tab(Dock) vKm(ConfirmSave) <Tab(Dock) >Tab(Settings)
 Km(ConfirmSave): ^Km(Back) v- <Km(Back) >Tab(Touchpad)
 == keymap-edit-own.png (bottom; the pad listening for inputs)
 == launcher.png (bottom; the pad on both screens)
 start Tab(Dock); back -
--- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time): vDock[3]
-Tab(Settings), Tab(Dock), Tab(Keyboard): vDock[0]
-Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vDock[1]
-Tab(Bluetooth), Tab(Wifi), Tab(Power): vDock[2]
--- screen
-Dock[0]: ^Tab(Dock) v- <Tab(Settings) >Dock[1]
-Dock[1]: ^Tab(Sysinfo) v- <Dock[0] >Dock[2]
-Dock[2]: ^Tab(Wifi) v- <Dock[1] >Dock[3]
-Dock[3]: ^PadMouse v- <Dock[2] >Tab(Windows)
+-- bar as in bottom.png
+-- screen as in bottom.png
 == launcher-running.png (bottom; the pad on the second screen)
 start Tab(Dock); back -
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time): ^- vDock[3]
-Tab(Settings), Tab(Dock), Tab(Keyboard): ^- vDock[0]
-Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): ^- vDock[1]
-Tab(Bluetooth), Tab(Wifi), Tab(Power): ^- vDock[2]
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^-
 -- screen
-Dock[0]: ^Tab(Dock) vDock[4] <Tab(Settings) >Dock[1]
+Dock[0]: ^Tab(Settings) vDock[4] <Tab(Dock) >Dock[1]
 Dock[1]: ^Tab(Sysinfo) vDock[4] <Dock[0] >Dock[2]
 Dock[2]: ^Tab(Wifi) vDock[4] <Dock[1] >Dock[3]
 Dock[3]: ^PadMouse vDock[4] <Dock[2] >Tab(Windows)
-Dock[4]: ^Dock[0] v- <Tab(Settings) >Dock[1]
+Dock[4]: ^Dock[0] v- <Tab(Dock) >Dock[1]
 == bar-window-below.png (bottom; the pad on the second screen)
 start Tab(Dock); back -
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time): ^- vDock[3]
-Tab(Settings), Tab(Dock), Tab(Keyboard): ^- vDock[0]
-Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): ^- vDock[1]
-Tab(Bluetooth), Tab(Wifi), Tab(Power): ^- vDock[2]
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^-
 -- screen as in launcher-running.png
 == dock-menu.png (bottom; the pad on the second screen)
 start Tab(Dock); back Activate Dock(Back)
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): ^- vDock(Pin)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): ^- vDock(Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): ^- vDock(Back)
 Tab(Bluetooth), Tab(Wifi), Tab(Power): ^- vDock(Pin)
 -- screen
-Dock(Back): ^Tab(Settings) vDock(Pin) <Tab(Settings) >Tab(Dock)
+Dock(Back): ^Tab(Dock) vDock(Pin) <Tab(Dock) >Tab(Settings)
 Dock(Pin): ^Dock(Back) vDock(Autostart) <Dock(Back) >Tab(Touchpad)
 Dock(Autostart): ^Dock(Pin) vDock(Move) <Dock(Back) >Tab(Touchpad)
 Dock(Move): ^Dock(Autostart) v- <Dock(Back) >Tab(Touchpad)
@@ -634,56 +627,56 @@ Dock(Move): ^Dock(Autostart) v- <Dock(Back) >Tab(Touchpad)
 start Tab(Wifi); back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vWifi(Power)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vWifi[0]
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vWifi[0]
 Tab(Wifi), Tab(Power): vWifi(Power)
 -- screen
 Wifi(Power): ^PadMouse vWifi[0] <PadMouse >Tab(Windows)
-Wifi[0]: ^Control(Brightness) vWifi[1] <Tab(Settings) >Wifi(Power)
-Wifi[1]: ^Wifi[0] vWifi[2] <Tab(Settings) >Wifi(Power)
-Wifi[2]: ^Wifi[1] vWifi[3] <Tab(Settings) >Wifi(Power)
-Wifi[3]: ^Wifi[2] v- <Tab(Settings) >Wifi(Power)
+Wifi[0]: ^Control(Brightness) vWifi[1] <Tab(Dock) >Wifi(Power)
+Wifi[1]: ^Wifi[0] vWifi[2] <Tab(Dock) >Wifi(Power)
+Wifi[2]: ^Wifi[1] vWifi[3] <Tab(Dock) >Wifi(Power)
+Wifi[3]: ^Wifi[2] v- <Tab(Dock) >Wifi(Power)
 == wifi-crowded.png (bottom; the pad on both screens)
 start Tab(Wifi); back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vWifi(Power)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vWifi[0]
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vWifi[0]
 Tab(Wifi), Tab(Power): vWifi(Power)
 -- screen
 Wifi(Power): ^PadMouse vWifi[0] <PadMouse >Tab(Windows)
-Wifi[0]: ^Control(Brightness) vWifi[1] <Tab(Settings) >Wifi(Power)
-Wifi[1]: ^Wifi[0] vWifi[2] <Tab(Settings) >Wifi(Power)
-Wifi[2]: ^Wifi[1] vWifi[3] <Tab(Settings) >Wifi(Power)
-Wifi[3]: ^Wifi[2] vWifi[4] <Tab(Settings) >Wifi(Power)
-Wifi[4]: ^Wifi[3] vWifi[5] <Tab(Settings) >Wifi(Power)
-Wifi[5]: ^Wifi[4] vWifi[6] <Tab(Settings) >Wifi(Power)
-Wifi[6]: ^Wifi[5] vWifi[7] <Tab(Settings) >Wifi(Power)
-Wifi[7]: ^Wifi[6] vWifi[8] <Tab(Settings) >Wifi(Power)
+Wifi[0]: ^Control(Brightness) vWifi[1] <Tab(Dock) >Wifi(Power)
+Wifi[1]: ^Wifi[0] vWifi[2] <Tab(Dock) >Wifi(Power)
+Wifi[2]: ^Wifi[1] vWifi[3] <Tab(Dock) >Wifi(Power)
+Wifi[3]: ^Wifi[2] vWifi[4] <Tab(Dock) >Wifi(Power)
+Wifi[4]: ^Wifi[3] vWifi[5] <Tab(Dock) >Wifi(Power)
+Wifi[5]: ^Wifi[4] vWifi[6] <Tab(Dock) >Wifi(Power)
+Wifi[6]: ^Wifi[5] vWifi[7] <Tab(Dock) >Wifi(Power)
+Wifi[7]: ^Wifi[6] vWifi[8] <Tab(Dock) >Wifi(Power)
 == wifi-scrolled.png (bottom; the pad on both screens)
 start Tab(Wifi); back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vWifi(Power)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vWifi[3]
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vWifi[3]
 Tab(Wifi), Tab(Power): vWifi(Power)
 -- screen
 Wifi(Power): ^PadMouse vWifi[3] <Wifi[3] >Tab(Windows)
-Wifi[3]: ^Wifi[2] vWifi[4] <Tab(Settings) >Wifi(Power)
-Wifi[4]: ^Wifi[3] vWifi[5] <Tab(Settings) >Wifi(Power)
-Wifi[5]: ^Wifi[4] vWifi[6] <Tab(Settings) >Wifi(Power)
-Wifi[6]: ^Wifi[5] vWifi[7] <Tab(Settings) >Wifi(Power)
-Wifi[7]: ^Wifi[6] vWifi[8] <Tab(Settings) >Wifi(Power)
-Wifi[8]: ^Wifi[7] vWifi[9] <Tab(Settings) >Wifi(Power)
-Wifi[9]: ^Wifi[8] vWifi[10] <Tab(Settings) >Wifi(Power)
-Wifi[10]: ^Wifi[9] vWifi[11] <Tab(Settings) >Wifi(Power)
-Wifi[11]: ^Wifi[10] vWifi[12] <Tab(Settings) >Wifi(Power)
+Wifi[3]: ^Wifi[2] vWifi[4] <Tab(Dock) >Wifi(Power)
+Wifi[4]: ^Wifi[3] vWifi[5] <Tab(Dock) >Wifi(Power)
+Wifi[5]: ^Wifi[4] vWifi[6] <Tab(Dock) >Wifi(Power)
+Wifi[6]: ^Wifi[5] vWifi[7] <Tab(Dock) >Wifi(Power)
+Wifi[7]: ^Wifi[6] vWifi[8] <Tab(Dock) >Wifi(Power)
+Wifi[8]: ^Wifi[7] vWifi[9] <Tab(Dock) >Wifi(Power)
+Wifi[9]: ^Wifi[8] vWifi[10] <Tab(Dock) >Wifi(Power)
+Wifi[10]: ^Wifi[9] vWifi[11] <Tab(Dock) >Wifi(Power)
+Wifi[11]: ^Wifi[10] vWifi[12] <Tab(Dock) >Wifi(Power)
 == power.png (bottom; the pad on both screens)
 start Tab(Power); back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vTile(Sleep)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vTile(ChargeLimit)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vTile(ChargeLimit)
 -- screen
 Tile(Sleep): ^PadMouse vPower(Spender(0)) <Tile(ChargeLimit) >Tab(Windows)
 Tile(ChargeLimit): ^Tab(Wifi) vPower(Spender(0)) <Tab(Bluetooth) >Tile(Sleep)
-Power(Act(Sleep)): ^Power(Spender(2)) v- <Tab(Settings) >Power(Act(Restart))
+Power(Act(Sleep)): ^Power(Spender(2)) v- <Tab(Dock) >Power(Act(Restart))
 Power(Act(Restart)): ^Power(Spender(2)) v- <Power(Act(Sleep)) >Power(Act(ShutDown))
 Power(Act(ShutDown)): ^Power(Spender(2)) v- <Power(Act(Restart)) >Tile(Sleep)
 Power(Spender(0)): ^Tile(ChargeLimit) vPower(Spender(1)) <Power(Act(Sleep)) >Power(Act(ShutDown))
@@ -693,23 +686,23 @@ Power(Spender(2)): ^Power(Spender(1)) vPower(Act(Restart)) <Power(Act(Sleep)) >P
 start Tab(Power); back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vTile(Sleep)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vTile(ChargeLimit)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vTile(ChargeLimit)
 -- screen as in power.png
 == power-menu.png (bottom; the pad on both screens)
 start "zelda-lttp"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vPower(Quit)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vPower(Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vPower(Back)
 Tab(Bluetooth), Tab(Wifi), Tab(Power): vPower(Quit)
 -- screen
-Power(Back): ^Tab(Settings) vPower(Quit) <Tab(Settings) >Tab(Dock)
+Power(Back): ^Tab(Dock) vPower(Quit) <Tab(Dock) >Tab(Settings)
 Power(Quit): ^Power(Back) vPower(ForceKill) <Power(Back) >Tab(Touchpad)
 Power(ForceKill): ^Power(Quit) v- <Power(Back) >Tab(Touchpad)
 == power-confirm.png (bottom; the pad on both screens)
 start Power(Act(Restart)); back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vTile(Sleep)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vTile(ChargeLimit)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vTile(ChargeLimit)
 -- screen as in power.png
 == top-filter.png (top; the pad on both screens)
 start Key[2,7]; back -
@@ -719,19 +712,19 @@ Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Colle
 == time.png (bottom; the pad on both screens)
 start Tab(Time); back -
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time), Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vTime(Zone)
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vTime(Zone)
 -- screen
-Time(Zone): ^Control(Brightness) vTime(Ntp) <Tab(Settings) >Tab(Windows)
-Time(Ntp): ^Time(Zone) vTime(TwelveHour) <Tab(Settings) >Tab(Windows)
-Time(TwelveHour): ^Time(Ntp) v- <Tab(Settings) >Tab(Windows)
+Time(Zone): ^Control(Brightness) vTime(Ntp) <Tab(Dock) >Tab(Windows)
+Time(Ntp): ^Time(Zone) vTime(TwelveHour) <Tab(Dock) >Tab(Windows)
+Time(TwelveHour): ^Time(Ntp) v- <Tab(Dock) >Tab(Windows)
 == time-zones.png (bottom; the pad on both screens)
 start "zelda-lttp"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vTime[0]
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vTime(Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vTime(Back)
 Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vTime[0]
 -- screen
-Time(Back): ^Tab(Settings) vTime[0] <Tab(Settings) >Tab(Dock)
+Time(Back): ^Tab(Dock) vTime[0] <Tab(Dock) >Tab(Settings)
 Time[0]: ^Control(Brightness) vTime[1] <Time(Back) >Tab(Windows)
 Time[1]: ^Time[0] vTime[2] <Time(Back) >Tab(Windows)
 Time[2]: ^Time[1] vTime[3] <Time(Back) >Tab(Windows)
@@ -745,7 +738,7 @@ Time[8]: ^Time[7] vTime[9] <Time(Back) >Tab(Windows)
 start Time[7]; back Activate Time(Back)
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vTime[0]
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vTime(Back)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vTime(Back)
 Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vTime[0]
 -- screen as in time-zones.png
 == device-unavailable.png (top; the pad on both screens)
@@ -797,8 +790,8 @@ start Key[2,4]; back Activate Editor(Cancel)
 -- bar as in bottom.png except
 Tab(Windows), PadMouse: ^Device(Close) vEditor(Save)
 Tab(Time): ^Device(Close) vEditor(Cancel)
-Tab(Settings): ^Device(Close) vKey[0,0]
-Tab(Dock): ^Device(Close) vKey[0,1]
+Tab(Dock): ^Device(Close) vKey[0,0]
+Tab(Settings): ^Device(Close) vKey[0,1]
 Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^Device(Close) vEditor(Cancel)
 -- keyboard as in settings-env.png
 -- screen as in settings-env.png
@@ -947,7 +940,7 @@ Edit(Field(5)): ^Edit(Field(4)) vEdit(Field(6)) <Edit(Field(2)) >Edit(Choice(5))
 Edit(Field(6)): ^Edit(Field(5)) vEdit(Field(7)) <Edit(Save) >Edit(Choice(6))
 Edit(Field(7)): ^Edit(Field(6)) vEdit(Field(8)) <Edit(Save) >Edit(Choice(7))
 Edit(Field(8)): ^Edit(Field(7)) vEdit(Cancel) <Edit(Save) >Edit(Choice(8))
-Edit(Save): ^Edit(Field(8)) vTab(Dock) <Edit(Tab(0)) >Edit(Cancel)
+Edit(Save): ^Edit(Field(8)) vTab(Settings) <Edit(Tab(0)) >Edit(Cancel)
 Edit(Cancel): ^Edit(Field(8)) vTab(Touchpad) <Edit(Save) >Edit(Field(8))
 Edit(Choice(0)): ^Edit(Runners) vEdit(Choice(1)) <Edit(Field(0)) >Edit(Runners)
 Edit(Choice(1)): ^Edit(Choice(0)) vEdit(Choice(2)) <Edit(Field(1)) >Edit(Runners)
@@ -984,7 +977,7 @@ start Editor(Insert(0)); back Activate Editor(Cancel)
 -- bar as in bottom.png except
 Tab(Windows), PadMouse: ^Edit(Cancel) vEditor(Save)
 Tab(Time): ^Edit(Cancel) vEditor(Cancel)
-Tab(Settings), Tab(Dock): ^Edit(Save) vEditor(Insert(0))
+Tab(Dock), Tab(Settings): ^Edit(Save) vEditor(Insert(0))
 Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^Edit(Cancel) vEditor(Cancel)
 -- keyboard as in settings-env.png except
 Key[0,0], Key[0,1]: ^Editor(Insert(0))
@@ -995,7 +988,7 @@ Key[0,8], Key[0,9]: ^Editor(Insert(4))
 -- screen
 Editor(Cancel): ^Tab(Time) vEditor(Insert(3)) <Editor(Insert(3)) >Editor(Save)
 Editor(Save): ^PadMouse vEditor(Insert(4)) <Editor(Cancel) >Tab(Windows)
-Editor(Insert(0)): ^Tab(Dock) vKey[0,1] <Key[0,0] >Editor(Insert(1))
+Editor(Insert(0)): ^Tab(Settings) vKey[0,1] <Key[0,0] >Editor(Insert(1))
 Editor(Insert(1)): ^Editor(Cancel) vKey[0,3] <Editor(Insert(0)) >Editor(Insert(2))
 Editor(Insert(2)): ^Editor(Cancel) vKey[0,4] <Editor(Insert(1)) >Editor(Insert(3))
 Editor(Insert(3)): ^Editor(Cancel) vKey[0,6] <Editor(Insert(2)) >Editor(Insert(4))
@@ -1024,7 +1017,7 @@ Edit(Field(5)): ^Edit(Field(4)) vEdit(Field(6)) <Edit(Field(4)) >Edit(Pick(4))
 Edit(Field(6)): ^Edit(Field(5)) vEdit(Field(7)) <Edit(Save) >Edit(Pick(6))
 Edit(Pick(6)): ^Edit(Pick(4)) vEdit(Field(7)) <Edit(Field(6)) >Edit(Tab(5))
 Edit(Field(7)): ^Edit(Field(6)) vEdit(Cancel) <Edit(Field(6)) >Edit(Pick(6))
-Edit(Save): ^Edit(Field(7)) vTab(Dock) <Edit(Tab(0)) >Edit(Cancel)
+Edit(Save): ^Edit(Field(7)) vTab(Settings) <Edit(Tab(0)) >Edit(Cancel)
 Edit(Cancel): ^Edit(Field(7)) vTab(Touchpad) <Edit(Save) >Edit(Field(7))
 == library-pick.png (top; the pad on both screens)
 start "browse:Files/Home/emulator.sh"; back Activate CancelPick
@@ -1045,8 +1038,8 @@ start Key[2,4]; back Activate Editor(Cancel)
 -- bar as in bottom.png except
 Tab(Windows), PadMouse: ^Edit(Picture) vEditor(Save)
 Tab(Time): ^Edit(Picture) vEditor(Cancel)
-Tab(Settings): ^Edit(Picture) vKey[0,0]
-Tab(Dock): ^Edit(Picture) vKey[0,1]
+Tab(Dock): ^Edit(Picture) vKey[0,0]
+Tab(Settings): ^Edit(Picture) vKey[0,1]
 Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^Edit(Picture) vEditor(Cancel)
 -- keyboard as in settings-env.png
 -- screen as in settings-env.png
@@ -1111,13 +1104,13 @@ start Time(TwelveHour); back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse: vTime(Step(Minute, true))
 Tab(Time): vTime(Step(Hour, true))
-Tab(Settings), Tab(Dock), Tab(Keyboard): vTime(Step(Day, true))
+Tab(Dock), Tab(Settings), Tab(Keyboard): vTime(Step(Day, true))
 Tab(Touchpad), Tab(Sysinfo): vTime(Step(Month, true))
 Control(Volume), Control(Brightness), Tab(Bluetooth): vTime(Step(Year, true))
 Tab(Wifi), Tab(Power): vTime(Step(Hour, true))
 -- screen
-Time(Step(Day, true)): ^Tab(Dock) vTime(Step(Day, false)) <Tab(Settings) >Time(Step(Month, true))
-Time(Step(Day, false)): ^Time(Step(Day, true)) vTime(Zone) <Tab(Settings) >Time(Step(Month, false))
+Time(Step(Day, true)): ^Tab(Settings) vTime(Step(Day, false)) <Tab(Dock) >Time(Step(Month, true))
+Time(Step(Day, false)): ^Time(Step(Day, true)) vTime(Zone) <Tab(Dock) >Time(Step(Month, false))
 Time(Step(Month, true)): ^Tab(Touchpad) vTime(Step(Month, false)) <Time(Step(Day, true)) >Time(Step(Year, true))
 Time(Step(Month, false)): ^Time(Step(Month, true)) vTime(Zone) <Time(Step(Day, false)) >Time(Step(Year, false))
 Time(Step(Year, true)): ^Control(Brightness) vTime(Step(Year, false)) <Time(Step(Month, true)) >Control(Brightness)
@@ -1133,76 +1126,72 @@ Time(TwelveHour): ^Time(Ntp) v- <Time(Step(Day, false)) >Time(Step(Hour, false))
 start Tab(Bluetooth); back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vBluetooth(Power)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vBluetooth[0]
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vBluetooth[0]
 Tab(Wifi), Tab(Power): vBluetooth(Power)
 -- screen
 Bluetooth(Power): ^PadMouse vBluetooth[0] <PadMouse >Tab(Windows)
-Bluetooth[0]: ^Control(Brightness) vBluetooth[1] <Tab(Settings) >Bluetooth(Power)
-Bluetooth[1]: ^Bluetooth[0] vBluetooth[2] <Tab(Settings) >Bluetooth(Power)
-Bluetooth[2]: ^Bluetooth[1] vBluetooth[3] <Tab(Settings) >Bluetooth(Power)
-Bluetooth[3]: ^Bluetooth[2] v- <Tab(Settings) >Bluetooth(Power)
+Bluetooth[0]: ^Control(Brightness) vBluetooth[1] <Tab(Dock) >Bluetooth(Power)
+Bluetooth[1]: ^Bluetooth[0] vBluetooth[2] <Tab(Dock) >Bluetooth(Power)
+Bluetooth[2]: ^Bluetooth[1] vBluetooth[3] <Tab(Dock) >Bluetooth(Power)
+Bluetooth[3]: ^Bluetooth[2] v- <Tab(Dock) >Bluetooth(Power)
 == bluetooth-pairing-type.png (bottom; the pad on both screens)
 start Tab(Bluetooth); back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vBluetooth(Power)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vBluetooth[0]
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vBluetooth[0]
 Tab(Wifi), Tab(Power): vBluetooth(Power)
 -- screen as in bluetooth.png
 == bluetooth-pairing-compare.png (bottom; the pad on both screens)
 start Tab(Bluetooth); back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vBluetooth(Power)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vBluetooth[0]
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vBluetooth[0]
 Tab(Wifi), Tab(Power): vBluetooth(Power)
 -- screen as in bluetooth.png
 == volume.png (bottom; the pad on both screens)
 start "zelda-lttp"; back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vLevel(Volume)
-Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo): vAudio(MuteOutput)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo): vAudio(MuteOutput)
 Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vLevel(Volume)
 -- screen
-Audio(MuteOutput): ^Tab(Keyboard) vAudio(Output(0)) <Tab(Settings) >Level(Volume)
+Audio(MuteOutput): ^Tab(Keyboard) vAudio(Output(0)) <Tab(Dock) >Level(Volume)
 Level(Volume): ^Tab(Bluetooth) vAudio(Output(0)) <[Step Volume -1] >[Step Volume 1]
 Audio(Output(0)): ^Level(Volume) vAudio(Output(1)) <Audio(MuteOutput) >Level(Volume)
 Audio(Output(1)): ^Audio(Output(0)) vStreams[0].Level <Streams[0].Mute >Streams[0].Level
-Streams[0].Mute: ^Audio(Output(1)) vStreams[1].Mute <Tab(Settings) >Streams[0].Level
+Streams[0].Mute: ^Audio(Output(1)) vStreams[1].Mute <Tab(Dock) >Streams[0].Level
 Streams[0].Level: ^Audio(Output(1)) vStreams[1].Level <[Step Stream(0) -1] >[Step Stream(0) 1]
-Streams[1].Mute: ^Streams[0].Mute vStreams[2].Mute <Tab(Settings) >Streams[1].Level
+Streams[1].Mute: ^Streams[0].Mute vStreams[2].Mute <Tab(Dock) >Streams[1].Level
 Streams[1].Level: ^Streams[0].Level vStreams[2].Level <[Step Stream(1) -1] >[Step Stream(1) 1]
-Streams[2].Mute: ^Streams[1].Mute v- <Tab(Settings) >Streams[2].Level
+Streams[2].Mute: ^Streams[1].Mute v- <Tab(Dock) >Streams[2].Level
 Streams[2].Level: ^Streams[1].Level v- <[Step Stream(2) -1] >[Step Stream(2) 1]
 == brightness.png (bottom; the pad on both screens)
 start "zelda-lttp"; back -
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time), Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vLevel(Brightness)
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vLevel(Brightness)
 -- screen
 Level(Brightness): ^Tab(Wifi) vControl(Setting(DimAfter)) <[Step Brightness -1] >[Step Brightness 1]
-Control(Setting(DimAfter)): ^Level(Brightness) vControl(Setting(ScreenOff)) <Tab(Settings) >Level(Brightness)
-Control(Setting(ScreenOff)): ^Control(Setting(DimAfter)) vScreensOff <Tab(Settings) >Level(Brightness)
-ScreensOff: ^Control(Setting(ScreenOff)) vBacklights[0].Level <Tab(Settings) >Backlights[0].Level
+Control(Setting(DimAfter)): ^Level(Brightness) vControl(Setting(ScreenOff)) <Tab(Dock) >Level(Brightness)
+Control(Setting(ScreenOff)): ^Control(Setting(DimAfter)) vScreensOff <Tab(Dock) >Level(Brightness)
+ScreensOff: ^Control(Setting(ScreenOff)) vBacklights[0].Level <Tab(Dock) >Backlights[0].Level
 Backlights[0].Level: ^ScreensOff vBacklights[1].Level <[Step Backlight(0) -1] >[Step Backlight(0) 1]
 Backlights[1].Level: ^Backlights[0].Level v- <[Step Backlight(1) -1] >[Step Backlight(1) 1]
 == brightness-dim.png (bottom; the pad on both screens)
 start "zelda-lttp"; back -
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time), Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vLevel(Brightness)
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vLevel(Brightness)
 -- screen as in brightness.png
 == slider.png (bottom; the pad on both screens)
 start Tab(Dock); back -
--- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time): vDock[3]
-Tab(Settings), Tab(Dock), Tab(Keyboard): vDock[0]
-Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness): vDock[1]
-Tab(Bluetooth), Tab(Wifi), Tab(Power): vDock[2]
--- screen as in launcher.png
+-- bar as in bottom.png
+-- screen as in bottom.png
 == keyboard.png (bottom; the pad on both screens)
 start Tab(Keyboard); back -
 -- bar as in bottom.png except
 Tab(Windows): vKey[0,9]
 PadMouse, Tab(Time): vKey[0,8]
-Tab(Settings): vKey[0,0]
-Tab(Dock), Tab(Keyboard): vKey[0,1]
+Tab(Dock): vKey[0,0]
+Tab(Settings), Tab(Keyboard): vKey[0,1]
 Tab(Touchpad): vKey[0,2]
 Tab(Sysinfo): vKey[0,3]
 Control(Volume), Control(Brightness): vKey[0,4]
@@ -1210,7 +1199,7 @@ Tab(Bluetooth): vKey[0,5]
 Tab(Wifi): vKey[0,6]
 Tab(Power): vKey[0,7]
 -- keyboard as in settings-env.png except
-Key[0,1]: ^Tab(Dock)
+Key[0,1]: ^Tab(Settings)
 Key[0,2]: ^Tab(Touchpad)
 Key[0,3]: ^Tab(Sysinfo)
 Key[0,4]: ^Control(Volume)
@@ -1226,8 +1215,8 @@ start Key[5,0]; back -
 -- bar as in bottom.png except
 Tab(Windows): vKey[0,9]
 PadMouse, Tab(Time): vKey[0,8]
-Tab(Settings): vKey[0,0]
-Tab(Dock), Tab(Keyboard): vKey[0,1]
+Tab(Dock): vKey[0,0]
+Tab(Settings), Tab(Keyboard): vKey[0,1]
 Tab(Touchpad): vKey[0,2]
 Tab(Sysinfo): vKey[0,3]
 Control(Volume), Control(Brightness): vKey[0,4]
@@ -1235,7 +1224,7 @@ Tab(Bluetooth): vKey[0,5]
 Tab(Wifi): vKey[0,6]
 Tab(Power): vKey[0,7]
 -- keyboard as in settings-env.png except
-Key[0,1]: ^Tab(Dock)
+Key[0,1]: ^Tab(Settings)
 Key[0,2]: ^Tab(Touchpad)
 Key[0,3]: ^Tab(Sysinfo)
 Key[0,4]: ^Control(Volume)
@@ -1251,8 +1240,8 @@ start Key[4,0]; back -
 -- bar as in bottom.png except
 Tab(Windows): vKey[0,9]
 PadMouse, Tab(Time): vKey[0,8]
-Tab(Settings): vKey[0,0]
-Tab(Dock), Tab(Keyboard): vKey[0,1]
+Tab(Dock): vKey[0,0]
+Tab(Settings), Tab(Keyboard): vKey[0,1]
 Tab(Touchpad): vKey[0,2]
 Tab(Sysinfo): vKey[0,3]
 Control(Volume), Control(Brightness): vKey[0,4]
@@ -1260,7 +1249,7 @@ Tab(Bluetooth): vKey[0,5]
 Tab(Wifi): vKey[0,6]
 Tab(Power): vKey[0,7]
 -- keyboard as in settings-env.png except
-Key[0,1]: ^Tab(Dock)
+Key[0,1]: ^Tab(Settings)
 Key[0,2]: ^Tab(Touchpad)
 Key[0,3]: ^Tab(Sysinfo)
 Key[0,4]: ^Control(Volume)
@@ -1276,8 +1265,8 @@ start Key[0,2]; back -
 -- bar as in bottom.png except
 Tab(Windows): vKey[0,9]
 PadMouse, Tab(Time): vKey[0,8]
-Tab(Settings): vKey[0,0]
-Tab(Dock), Tab(Keyboard): vKey[0,1]
+Tab(Dock): vKey[0,0]
+Tab(Settings), Tab(Keyboard): vKey[0,1]
 Tab(Touchpad): vKey[0,2]
 Tab(Sysinfo): vKey[0,3]
 Control(Volume), Control(Brightness): vKey[0,4]
@@ -1285,7 +1274,7 @@ Tab(Bluetooth): vKey[0,5]
 Tab(Wifi): vKey[0,6]
 Tab(Power): vKey[0,7]
 -- keyboard as in settings-env.png except
-Key[0,1]: ^Tab(Dock)
+Key[0,1]: ^Tab(Settings)
 Key[0,2]: ^Tab(Touchpad)
 Key[0,3]: ^Tab(Sysinfo)
 Key[0,4]: ^Control(Volume)
@@ -1299,22 +1288,22 @@ Key[4,8]: >Key[5,7]
 == touchpad.png (bottom; the pad on the second screen)
 start PadMouse; back -
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time), Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^-
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^- v-
 == sysinfo.png (bottom; the pad on the second screen)
 start Tab(Sysinfo); back -
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time), Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^-
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^- v-
 == sysinfo-full.png (bottom; the pad on the second screen)
 start Tab(Sysinfo); back -
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time), Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^-
+Tab(Windows), PadMouse, Tab(Time), Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): ^- v-
 == keyboard-back.png (bottom; the pad on the second screen)
 start Tab(Keyboard); back -
 -- bar as in bottom.png except
 Tab(Windows): ^- vKey[0,9]
 PadMouse, Tab(Time): ^- vKey[0,8]
-Tab(Settings): ^- vKey[0,0]
-Tab(Dock), Tab(Keyboard): ^- vKey[0,1]
+Tab(Dock): ^- vKey[0,0]
+Tab(Settings), Tab(Keyboard): ^- vKey[0,1]
 Tab(Touchpad): ^- vKey[0,2]
 Tab(Sysinfo): ^- vKey[0,3]
 Control(Volume), Control(Brightness): ^- vKey[0,4]
@@ -1322,7 +1311,7 @@ Tab(Bluetooth): ^- vKey[0,5]
 Tab(Wifi): ^- vKey[0,6]
 Tab(Power): ^- vKey[0,7]
 -- keyboard as in settings-env.png except
-Key[0,1]: ^Tab(Dock)
+Key[0,1]: ^Tab(Settings)
 Key[0,2]: ^Tab(Touchpad)
 Key[0,3]: ^Tab(Sysinfo)
 Key[0,4]: ^Control(Volume)
@@ -1338,8 +1327,8 @@ start Key[4,0]; back -
 -- bar as in bottom.png except
 Tab(Windows): ^- vKey[0,9]
 PadMouse, Tab(Time): ^- vKey[0,8]
-Tab(Settings): ^- vKey[0,0]
-Tab(Dock), Tab(Keyboard): ^- vKey[0,1]
+Tab(Dock): ^- vKey[0,0]
+Tab(Settings), Tab(Keyboard): ^- vKey[0,1]
 Tab(Touchpad): ^- vKey[0,2]
 Tab(Sysinfo): ^- vKey[0,3]
 Control(Volume), Control(Brightness): ^- vKey[0,4]
@@ -1347,7 +1336,7 @@ Tab(Bluetooth): ^- vKey[0,5]
 Tab(Wifi): ^- vKey[0,6]
 Tab(Power): ^- vKey[0,7]
 -- keyboard as in settings-env.png except
-Key[0,1]: ^Tab(Dock)
+Key[0,1]: ^Tab(Settings)
 Key[0,2]: ^Tab(Touchpad)
 Key[0,3]: ^Tab(Sysinfo)
 Key[0,4]: ^Control(Volume)

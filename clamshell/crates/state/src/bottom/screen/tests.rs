@@ -62,7 +62,7 @@ fn a_programs_only_window_is_remembered_by_its_app_id_alone() {
 fn a_window_moved_down_is_shown_there_and_remembered() {
     let mut s = emulator();
     // Nothing down: the windows' tab opens all the same, saying how to move one there.
-    assert_eq!(key(&mut s, HardwareKey::BottomView), vec![Effect::Watch(crate::Watch::Metrics, false)]);
+    assert_eq!(key(&mut s, HardwareKey::BottomView), vec![]);
     assert!(!s.bottom().shows_windows(s.session()));
     let fx = key(&mut s, HardwareKey::WindowDown);
     assert_eq!(s.session().bottom_window().map(|w| w.id), Some(2));
@@ -130,6 +130,7 @@ fn moving_another_window_down_swaps_the_single_bottom_slot() {
 #[test]
 fn the_windows_tab_shows_the_window_below_and_marks_one_hidden_by_another_tab() {
     let mut s = emulator();
+    tap(&mut s, crate::Id::Tab(Tab::Sysinfo));
     key(&mut s, HardwareKey::WindowDown);
     assert_eq!(s.bottom().tab(), Tab::Windows);
     assert_eq!(s.bottom().hidden_down(s.session()), None, "shown");
@@ -332,6 +333,7 @@ fn the_bottom_screen_dims_untouched_and_lights_when_used() {
 #[test]
 fn the_bottom_screen_turns_off_and_on() {
     let mut s = emulator();
+    tap(&mut s, crate::Id::Tab(Tab::Sysinfo));
     let off = vec![Effect::Compositor(Compositor::Outputs { top: true, bottom: false }), Effect::Watch(crate::Watch::Metrics, false)];
     assert_eq!(key(&mut s, HardwareKey::BottomPower), off, "nothing seen: not watched");
     assert!(s.bottom_off());
@@ -437,7 +439,7 @@ fn the_windows_tab_with_nothing_below_shows_no_window() {
     assert_eq!(s.bottom().tab(), Tab::Windows, "opened even with nothing below: it says how to move one");
     assert!(!s.bottom().shows_windows(s.session()));
     key(&mut s, HardwareKey::BottomView);
-    assert_eq!(s.bottom().tab(), Tab::Sysinfo);
+    assert_eq!(s.bottom().tab(), Tab::Dock);
 }
 
 /// The second screen touched before the clock's first reading counts as used from that reading: it isn't

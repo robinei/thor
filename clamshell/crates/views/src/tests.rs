@@ -498,6 +498,7 @@ fn the_power_tile_says_the_battery_without_a_power_reading() {
     let text = |status: Status| {
         let mut state = State::new(Init { library: Some(clamshell_library::demo::library()), ..Init::default() });
         state.apply(Event::tick(1_700_000_000), &mut Vec::new());
+        state.apply(clamshell_state::PointerEvent::Activate(Id::Tab(clamshell_state::Tab::Sysinfo)).into(), &mut Vec::new());
         state.apply(Event::Reading(Reading::Status(status)), &mut Vec::new());
         let mut cache = DrawCache::load();
         let mut rec = Recording::default();

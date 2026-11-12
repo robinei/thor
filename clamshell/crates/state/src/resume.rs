@@ -73,7 +73,7 @@ mod tests {
             panic!("{fx:?}");
         };
         let place = |c: &str, id: &str| (c.to_owned(), vec![id.to_owned()]);
-        assert_eq!((resume.collection.as_str(), resume.tab.as_str()), ("More", "sysinfo"));
+        assert_eq!((resume.collection.as_str(), resume.tab.as_str()), ("More", "dock"));
         assert_eq!(
             resume.places,
             vec![
@@ -156,7 +156,7 @@ mod tests {
     fn choosing_the_tab_in_front_saves_nothing() {
         let mut s = state();
         s.applied(Event::tick(100));
-        tap(&mut s, Id::Tab(Tab::Sysinfo));
+        tap(&mut s, Id::Tab(Tab::Dock));
         assert!(s.applied(Event::tick(110)).is_empty());
     }
 }

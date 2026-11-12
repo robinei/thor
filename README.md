@@ -66,10 +66,10 @@ and the rules the code follows are in `docs/architecture.md`. What it has:
   xdg-desktop-portal), the Device view (Wi-Fi, the time zone, the password and remote login, the
   controllers and their players, calibrating the sticks, the gyro and the refresh rate, editing the
   library), and Setup at the first start (the password, Wi-Fi, the time zone).
-- The second screen has a bar of tabs: the settings for the program in front, the dock (pinned and
-  running programs), the on-screen keyboard, the touchpad, system information, volume, brightness,
-  Bluetooth, Wi-Fi, power (the battery, Sleep, Restart and Shut down), the time, and the windows moved
-  down to it.
+- The second screen has a bar of tabs: the dock (pinned and running programs, the tab at the first
+  start), the settings for the program in front, the on-screen keyboard, the touchpad, system
+  information, volume, brightness, Bluetooth, Wi-Fi, power (the battery, Sleep, Restart and Shut down),
+  the time, and the windows moved down to it.
 - Settings at three levels (all, a runner, one entry): the power profile, CPU and GPU caps, the big
   cores, the fan, an FPS cap, the refresh rate, a HUD; x86 emulation's preset (FEX inside Proton) and
   the Vulkan driver (the system's Mesa or the newest Turnip, `turnip-devel`); the game's picture (its resolution, scaling with

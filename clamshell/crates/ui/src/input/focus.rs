@@ -371,7 +371,7 @@ mod tests {
             Screens {
                 top: vec![list(t(0.0, 0.0, entry(s, 0))), list(t(0.0, 20.0, entry(s, 1)))],
                 bottom: vec![
-                    t(0.0, 0.0, Id::Tab(Tab::Settings)),
+                    t(0.0, 0.0, Id::Tab(Tab::Dock)),
                     t(50.0, 0.0, Id::Tab(Tab::Sysinfo)),
                     t(0.0, 50.0, Id::Settings(SettingsId::Tile(Setting::Power))),
                 ],
@@ -426,7 +426,7 @@ mod tests {
         d.0.bottom.insert(0, touch);
         let g = entry(&s, 0);
         focus(&mut s, g);
-        assert_eq!(switch_screen(&s, &d, &mut Screens::default()), Some(PointerEvent::Focus(Id::Tab(Tab::Settings)).into()));
+        assert_eq!(switch_screen(&s, &d, &mut Screens::default()), Some(PointerEvent::Focus(Id::Tab(Tab::Dock)).into()));
     }
 
     /// With nothing remembered or declared to start at, the focus comes to the second screen's first
@@ -438,7 +438,7 @@ mod tests {
         d.1.bottom.start = None;
         let g = entry(&s, 0);
         focus(&mut s, g);
-        assert_eq!(focus_bottom(&s, &d, &Screens::default()), Some(PointerEvent::Focus(Id::Tab(Tab::Settings)).into()));
+        assert_eq!(focus_bottom(&s, &d, &Screens::default()), Some(PointerEvent::Focus(Id::Tab(Tab::Dock)).into()));
         d.0.bottom.clear();
         assert_eq!(focus_bottom(&s, &d, &Screens::default()), None);
     }

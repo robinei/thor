@@ -383,15 +383,13 @@ mod tests {
             vec![
                 // The bottom screen, untouched as long, goes off with them.
                 Effect::Compositor(Compositor::Outputs { top: false, bottom: false }),
-                Effect::Watch(crate::Watch::Status, false),
-                Effect::Watch(crate::Watch::Metrics, false)
+                Effect::Watch(crate::Watch::Status, false)
             ]
         );
         assert!(!s.applied(Event::tick(1900)).contains(&Effect::Sleep), "not the device's session");
         // On input the screens come back at their brightness, and the press that woke them does nothing.
         let fx = s.applied(Event::Idle(IdleEvent::DeviceInput));
         assert!(fx.contains(&Effect::Compositor(Compositor::Outputs { top: true, bottom: true })) && brightness(&fx) == Some(60), "{fx:?}");
-        assert!(fx.contains(&Effect::Watch(crate::Watch::Metrics, true)), "watched again: {fx:?}");
         assert!(fx.contains(&Effect::Watch(crate::Watch::Status, true)), "the bar's status too: {fx:?}");
         // In the device's session it sleeps.
         let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });

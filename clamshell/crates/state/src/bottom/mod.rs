@@ -21,12 +21,12 @@ use notice::{Notice, NoticeKind, NoticeSlot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Tab {
-    Settings,
-    /// The apps at hand and what is running, with the game first.
+    /// The apps at hand and what is running, with the game first. It is the tab at the first start.
+    #[default]
     Dock,
+    Settings,
     Keyboard,
     Touchpad,
-    #[default]
     Sysinfo,
     Volume,
     Brightness,
@@ -41,8 +41,8 @@ pub enum Tab {
 
 // In the bar's order.
 names!(Tab {
-    Settings: "settings";
     Dock: "dock";
+    Settings: "settings";
     Keyboard: "keyboard";
     Touchpad: "touchpad";
     Sysinfo: "sysinfo";
@@ -289,9 +289,18 @@ mod tests {
     use crate::*;
 
     #[test]
+    fn the_dock_is_first_in_the_bar_and_open_at_the_first_start() {
+        let spread: Vec<Tab> = Tab::ALL.into_iter().filter(|t| t.definition().button == crate::bottom::BarPlace::Spread).collect();
+        assert_eq!(spread.first(), Some(&Tab::Dock));
+        assert_eq!(spread.get(1), Some(&Tab::Settings));
+        let s = State::new(Init { resume: None, ..init() });
+        assert_eq!(s.bottom().tab(), Tab::Dock);
+    }
+
+    #[test]
     fn the_touchpad_tab_always_points() {
         let mut s = state();
-        assert_eq!(tap(&mut s, Id::Tab(Tab::Touchpad)), vec![Effect::Watch(Watch::Metrics, false)], "nothing to watch");
+        assert_eq!(tap(&mut s, Id::Tab(Tab::Touchpad)), vec![], "nothing to watch");
         assert!(s.bottom().pointing());
         s.applied(crate::bottom::touch::Pointing::Idle.into());
         assert!(s.bottom().pointing(), "idle or not");

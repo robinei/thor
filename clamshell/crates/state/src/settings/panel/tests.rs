@@ -304,7 +304,7 @@ fn a_game_can_start_the_pad_mouse_and_darken_the_second_screen() {
 fn the_dark_second_screen_watches_nothing_and_a_window_there_keeps_it_lit() {
     let mut s = state();
     taps(&mut s, Setting::BottomScreen, 1);
-    assert_eq!(s.bottom().tab(), crate::Tab::Sysinfo, "its metrics watched");
+    tap(&mut s, Id::Tab(Tab::Sysinfo));
     let mut fx = s.applied(Event::Entry("zelda-lttp".into(), crate::EntryAct::Play));
     let zelda = s.session().launching().iter().find(|l| &*l.entry == "zelda-lttp").map(|l| l.unit.clone()).unwrap();
     fx.extend(crate::testkit::start(&mut s, "zelda-lttp"));
