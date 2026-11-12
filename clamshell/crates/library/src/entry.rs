@@ -298,6 +298,17 @@ impl Entry {
         !self.items.is_empty() || self.browsed.as_ref().is_some_and(|b| b.folder)
     }
 
+    /// Whether it has settings of its own, beside its runner's: it isn't one of ClamShell's own screens or
+    /// tools, which start no program for settings to apply to, a browsed file (whose name can change at
+    /// any time) or a group, and its runner, if any, gives its items their own. Without a runner either,
+    /// as ClamShell's screens and tools and a folder of no runner's are, the settings panel offers only All.
+    pub fn own_settings(&self) -> bool {
+        !matches!(self.launch, Launch::Tool(_) | Launch::Builtin(_))
+            && self.browsed.is_none()
+            && !self.is_group()
+            && self.runner.as_ref().is_none_or(|r| r.item_settings)
+    }
+
     /// Whether it is a game, rather than an app, a game launcher, a film, a file or a group. Games are
     /// paused when hidden by default, as consoles do.
     pub fn is_game(&self) -> bool {

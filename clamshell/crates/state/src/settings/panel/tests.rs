@@ -113,6 +113,30 @@ fn a_runner_can_leave_its_items_without_settings_of_their_own() {
     assert_eq!(s.panel().editing().map(|p| p.id.clone()), Some(runner_key("snes")), "the item's tab: its runner's");
 }
 
+/// An entry that starts no program has no settings of its own: the panel edits All for it.
+#[test]
+fn an_entry_that_starts_no_program_has_no_levels() {
+    let mut library = clamshell_library::demo::library();
+    let tool = |id: &str, tool| Entry { launch: clamshell_library::Launch::Tool(tool), app: true, ..Entry::new(id, id) };
+    library.entries_mut().push(tool("tool:rescan", clamshell_library::Tool::Rescan));
+    library.entries_mut().push(tool("tool:restart", clamshell_library::Tool::Power(clamshell_library::PowerAct::Restart)));
+    library.entries_mut().push(Entry { items: vec![0], ..Entry::new("place:games", "Games") });
+    let s = State::new(Init { library: Some(library), ..init() });
+    let panel = |id: &str| Panel::new(Some(id.into()), s.session(), s.library_view(), s.prefs(), s.kinds(), s.device_view().controllers().count());
+    for id in ["builtin:help", "builtin:device", "builtin:library", "tool:rescan", "tool:restart", "place:games"] {
+        let p = panel(id);
+        assert!(p.context().is_some(), "{id}: still the panel's subject");
+        assert_eq!(p.levels(), &[None, None], "{id}: no levels");
+        assert_eq!((p.editing().map(|p| p.id.clone()), p.level_shown()), (None, SettingsLevel::Global), "{id}: All edited");
+    }
+    let p = panel("zelda-lttp");
+    assert_eq!(
+        p.levels().iter().flatten().map(|(level, l)| (*level, l.title)).collect::<Vec<_>>(),
+        [(SettingsLevel::Runner, "A Link to the Past")],
+        "a game still has its own"
+    );
+}
+
 #[test]
 fn a_runner_gets_its_keymap_once() {
     let mut library = clamshell_library::demo::library();

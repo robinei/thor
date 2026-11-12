@@ -143,7 +143,8 @@ Three levels, each overriding the one before: All, the runner, the item. The set
 each the item has: `All | SNES | A Link to the Past`, `All | Desktop | Spotify`, `All | Steam | Hades`; only
 `All | Text` for a file from the Files tab (its own settings would be tied to a file that can be renamed or
 deleted at any time), for a folder, and for an item of a runner with `"item_settings": false`. A file that
-is a library entry opens as that entry, with its tabs.
+is a library entry opens as that entry, with its tabs. ClamShell's own screens (Help, Device) and tools
+(Sleep, Rescan library, ...) start no program, so they have only `All`, as has a folder of no runner's.
 
 Folders are not a level. What folder settings were for (a system's games alike) is the runner's; a
 folder is where things show, not how they run.

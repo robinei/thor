@@ -214,15 +214,15 @@ impl<'a> Panel<'a> {
         let entry_of = |id: &str| session.settings_entry(library_view.library(), id);
         let context = subject.and_then(|id| entry_of(&id).map(|g| Program { id, title: &g.title }));
         let entry = context.as_ref().and_then(|item| entry_of(&item.id));
+        // Which levels an entry has is the entry's to say (see [`crate::Entry::own_settings`]).
         let levels = match (&context, entry) {
-            (Some(item), Some(g)) => match &g.runner {
-                Some(r) => {
-                    let runner = Some((SettingsLevel::Runner, Program { id: r.key.clone(), title: &r.name }));
-                    let own = (r.item_settings && g.browsed.is_none() && !g.is_group()).then(|| (SettingsLevel::Content, item.clone()));
-                    [runner, own]
+            (Some(item), Some(g)) => {
+                let own = g.own_settings().then(|| item.clone());
+                match &g.runner {
+                    Some(r) => [Some((SettingsLevel::Runner, Program { id: r.key.clone(), title: &r.name })), own.map(|p| (SettingsLevel::Content, p))],
+                    None => [own.map(|p| (SettingsLevel::Runner, p)), None],
                 }
-                None => [Some((SettingsLevel::Runner, item.clone())), None],
-            },
+            }
             _ => [None, None],
         };
         let level = prefs.level;
@@ -248,7 +248,8 @@ impl<'a> Panel<'a> {
     /// The levels below All that the panel offers for the item in context, with their titles. Normally
     /// these are its runner's and its own (`All | SNES | Zelda`, `All | Desktop | Spotify`). There is only
     /// its runner's for a browsed file, a folder, or a runner's item without item settings (`All |
-    /// Text`). There is only its own for an item without a runner, such as ClamShell's tools.
+    /// Text`), and only its own for an item without a runner. There are none for ClamShell's own screens
+    /// and tools, which start no program, and a folder without a runner: the panel edits All for them.
     pub fn levels(&self) -> &[Option<(SettingsLevel, Program<'a>)>; 2] {
         &self.levels
     }
