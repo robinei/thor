@@ -202,6 +202,13 @@ pub(super) fn draw_brightness(f: &mut Frame) {
     let dims = if s.dims_before_off() { Tone::Normal } else { Tone::Dim };
     let mut held = setting_row(f, &mut col, &z, Setting::DimAfter, dims);
     held = held.or(setting_row(f, &mut col, &z, Setting::ScreenOff, Tone::Normal));
+    // Both screens off now, as after that time; any input brings them back.
+    let row = col.take(z.row_h);
+    f.button(Id::ScreensOff, row, Look::ROW, |f| {
+        // Its text lines up with the rows' above.
+        let inner = row.inset(z.text * 0.4);
+        f.c.text_fit(Rect::new(inner.x, row.y, inner.w, row.h), z.text, Tone::Normal, "Screens off", Keep::Start);
+    });
     col.skip(z.pad * 0.5);
 
     // Each screen's share of the level.

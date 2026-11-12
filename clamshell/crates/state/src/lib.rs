@@ -329,9 +329,10 @@ impl State {
         self.bottom.dimmed_at(&self.session, crate::idle::dim_after(&self.prefs.settings().global), self.clock.mono())
     }
 
-    /// Whether the bottom screen is off now, by hand or by itself (see [`Bottom::off_at`]).
+    /// Whether the bottom screen is off now, by hand or by itself (see [`Bottom::off_at`]), or with the
+    /// main screen by the Screens off button however recently it was touched (see [`crate::idle`]).
     pub fn bottom_off(&self) -> bool {
-        self.bottom.off_at(self.power(), self.clock.mono())
+        self.bottom.off_at(self.power(), self.clock.mono()) || self.idle.turned_off()
     }
 
     pub fn session(&self) -> &Session {

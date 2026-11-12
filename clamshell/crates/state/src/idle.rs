@@ -10,6 +10,13 @@
 //! well, so an app that asks it to keep the screen on, such as a video player, holds idle off. If neither
 //! the devices nor the compositor can be heard, nothing goes idle.
 //!
+//! The brightness tab's Screens off button ([`Idle::screens_off`]) turns both screens off at once, as if
+//! the time had run out. Input on the devices or to ClamShell brings them back; the compositor's reports
+//! don't, so an app keeping the screen on keeps the device awake with them off. Sleep comes as long after
+//! as it would after the screens went off by themselves.
+//!
+//! A press that wakes the screens does nothing else: not a tap, a long press, a level set or a slide.
+//!
 //! The device only sleeps where ClamShell may put it to sleep, which is in the device's own session and
 //! never on a desktop that runs ClamShell for testing. A program in front doesn't hold sleep off. One
 //! that should, such as a video player, asks the compositor to keep the screen on.
@@ -84,6 +91,10 @@ pub struct Idle {
     asked_for: Option<u64>,
     /// No sleep before this time, because the machine was busy when sleep was due.
     sleep_not_before: u64,
+    /// When the Screens off button turned the screens off, until input after that.
+    turned_off: Option<u64>,
+    /// The latest press came down while presses were taken as the wake-up, so what it does is too.
+    waking: bool,
 }
 
 /// What the idle times are, and whether sleeping is allowed now.
@@ -133,11 +144,11 @@ impl Idle {
         match event {
             IdleEvent::Watching(on) => {
                 self.watching = on;
-                self.last_input = now;
+                self.input(now);
             }
-            IdleEvent::DeviceInput => self.last_input = now,
+            IdleEvent::DeviceInput => self.input(now),
             // Asked before the screens dim; an answer after they did doesn't bring them back.
-            IdleEvent::KeptAwake if self.stage == Stage::Awake => self.last_input = now,
+            IdleEvent::KeptAwake if self.stage == Stage::Awake => self.input(now),
             IdleEvent::KeptAwake => {}
             IdleEvent::CompositorQuiet => self.compositor = Reported::QuietSince(now.saturating_sub(NOTIFY_AFTER)),
             IdleEvent::CompositorInput => self.compositor = Reported::Busy,
@@ -147,12 +158,32 @@ impl Idle {
 
     /// Input that reached ClamShell itself at `now`, such as a tap or the pad on its screens.
     pub(crate) fn own_input(&mut self, now: u64) {
+        self.input(now);
+    }
+
+    /// Input at `now`. It brings back screens the Screens off button turned off, unless it is the press that turned
+    /// them off still ending, or the input devices' report of it, within [`WAKE_GRACE`].
+    fn input(&mut self, now: u64) {
         self.last_input = now;
+        if self.turned_off.is_some_and(|at| now > at + WAKE_GRACE) {
+            self.turned_off = None;
+        }
+    }
+
+    /// The Screens off button: both screens go off at `now` as if the time without input had run out.
+    pub(crate) fn screens_off(&mut self, now: u64) {
+        self.turned_off = Some(now);
+    }
+
+    /// Whether the Screens off button turned the screens off and no input has come since.
+    pub(crate) fn turned_off(&self) -> bool {
+        self.turned_off.is_some()
     }
 
     /// Back from sleep, or the clock was first read, at `now`. Treated as if there had just been input.
     pub(crate) fn resumed(&mut self, now: u64) {
         self.last_input = now;
+        self.turned_off = None;
         if let Reported::QuietSince(_) = self.compositor {
             self.compositor = Reported::QuietSince(now);
         }
@@ -193,7 +224,14 @@ impl Idle {
     }
 
     /// The stage `policy` wants at `now`. The screens dim whatever the screen-off time, even with none.
+    /// Turned off with the Screens off button, they are off, and the device sleeps as long after as it would after they went
+    /// off by themselves, unless the compositor hears input or an app keeping the screen on.
     pub(crate) fn wanted(&self, now: u64, policy: Policy) -> Stage {
+        if let Some(at) = self.turned_off {
+            let after = policy.sleep.map(|sleep| sleep.saturating_sub(policy.screen_off.unwrap_or(0)));
+            let sleeps = policy.may_sleep && self.compositor != Reported::Busy && after.is_some_and(|after| now >= at + after) && now >= self.sleep_not_before;
+            return if sleeps { Stage::Asleep } else { Stage::Off };
+        }
         let Some(t) = self.idle_for(now) else {
             return Stage::Awake;
         };
@@ -218,10 +256,20 @@ impl Idle {
         was
     }
 
-    /// Whether a press ending at `now` is the wake-up rather than a press. It is when the screens are
-    /// off or just came back.
+    /// Whether a press ending at `now`, or what it sets, is the wake-up rather than a press. It is when
+    /// the screens are off or just came back, or the press came down then.
     pub(crate) fn swallows_press(&self, now: u64) -> bool {
+        self.waking || self.waking_at(now)
+    }
+
+    fn waking_at(&self, now: u64) -> bool {
         self.stage >= Stage::Off || self.woke_at.is_some_and(|t| now <= t + WAKE_GRACE)
+    }
+
+    /// A press came down at `now`. While the screens are off or just came back, it is the wake-up, and
+    /// so is everything it does until the next press.
+    pub(crate) fn pressed(&mut self, now: u64) {
+        self.waking = self.waking_at(now);
     }
 }
 
@@ -463,6 +511,110 @@ mod tests {
         assert_eq!(s.idle().stage(), Stage::Awake);
         // Set back again, idle still counts on.
         assert!(s.applied(Event::Tick { unix_secs: 500, mono_secs: 1900 }).contains(&Effect::Sleep));
+    }
+
+    /// The Screens off button as a finger or the pad's A presses it: down, activated, up.
+    fn press_screens_off(s: &mut State) -> Vec<Effect> {
+        use crate::{Id, PointerEvent};
+        let mut fx = s.applied(PointerEvent::Down(Id::ScreensOff, None).into());
+        fx.extend(s.applied(PointerEvent::Activate(Id::ScreensOff).into()));
+        fx.extend(s.applied(PointerEvent::Up(Id::ScreensOff).into()));
+        fx
+    }
+
+    /// The Screens off button turns both screens off at once, the bottom one too though it was just
+    /// touched. The press's own input, and the devices' report of it within a second, don't bring them
+    /// back; input after that does, both screens at once.
+    #[test]
+    fn the_screens_off_button_turns_both_screens_off_until_input() {
+        use crate::Event;
+        let mut s = crate::testkit::state();
+        s.applied(Event::tick(1000));
+        s.applied(Event::Idle(IdleEvent::Watching(true)));
+        s.applied(Event::BottomTouched);
+        let fx = press_screens_off(&mut s);
+        assert!(fx.contains(&Effect::Compositor(Compositor::Outputs { top: false, bottom: false })), "{fx:?}");
+        assert_eq!(s.idle().stage(), Stage::Off);
+        s.applied(Event::Idle(IdleEvent::DeviceInput));
+        s.applied(Event::tick(1001));
+        s.applied(Event::Idle(IdleEvent::DeviceInput));
+        assert_eq!(s.idle().stage(), Stage::Off, "the press itself, reported late");
+        s.applied(Event::tick(1030));
+        assert_eq!(s.idle().stage(), Stage::Off);
+        let fx = s.applied(Event::Idle(IdleEvent::DeviceInput));
+        assert!(fx.contains(&Effect::Compositor(Compositor::Outputs { top: true, bottom: true })), "{fx:?}");
+        assert_eq!(s.idle().stage(), Stage::Awake);
+        // A key, or a press on ClamShell's screens, does it too.
+        press_screens_off(&mut s);
+        s.applied(Event::tick(1040));
+        s.applied(Event::HardwareKey(crate::HardwareKey::VolumeUp));
+        assert_eq!(s.idle().stage(), Stage::Awake, "a key");
+    }
+
+    /// Turned off with the button, the device sleeps as long after as it would after the screens went off by
+    /// themselves (the defaults: off after 5 minutes, sleep after 15, so 10 minutes later). An app keeping
+    /// the screen on, which the compositor reports as input, keeps it awake with the screens off.
+    #[test]
+    fn after_the_screens_off_button_sleep_comes_as_after_the_screens_off_time() {
+        use crate::Event;
+        let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
+        s.applied(Event::tick(1000));
+        s.applied(Event::Idle(IdleEvent::Watching(true)));
+        s.applied(Event::Idle(IdleEvent::CompositorQuiet));
+        press_screens_off(&mut s);
+        assert!(!s.applied(Event::tick(1000 + 599)).contains(&Effect::Sleep));
+        assert!(s.applied(Event::tick(1000 + 600)).contains(&Effect::Sleep), "10 minutes after");
+        // A video playing: the compositor hears it, and the screens stay off without sleeping.
+        let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
+        s.applied(Event::tick(1000));
+        s.applied(Event::Idle(IdleEvent::Watching(true)));
+        press_screens_off(&mut s);
+        let fx = s.applied(Event::Idle(IdleEvent::CompositorInput));
+        assert!(!fx.iter().any(|e| matches!(e, Effect::Compositor(Compositor::Outputs { top: true, .. }))), "{fx:?}");
+        assert!(!s.applied(Event::tick(1000 + 5000)).contains(&Effect::Sleep));
+        assert_eq!(s.idle().stage(), Stage::Off);
+        // Once it stops, sleep comes, as it is long past due.
+        assert!(s.applied(Event::Idle(IdleEvent::CompositorQuiet)).contains(&Effect::Sleep));
+    }
+
+    /// The touch that wakes the screens does nothing else for as long as it is down: no tap, no level
+    /// set where it came down or as it moves, no slide. The next press, a second later, acts.
+    #[test]
+    fn the_press_that_wakes_the_screens_sets_nothing() {
+        use crate::status::Status;
+        use crate::{Control, Event, Id, Level, LevelEvent, PointerEvent, Reading, Slide};
+        let mut s = crate::testkit::state();
+        s.applied(Reading::Status(Status { brightness: Some(60), ..Status::default() }).into());
+        s.applied(LevelEvent::Set(Level::Brightness, 60).into());
+        s.applied(Event::tick(1000));
+        s.applied(Event::Idle(IdleEvent::Watching(true)));
+        s.applied(PointerEvent::Activate(Id::Tab(crate::Tab::Brightness)).into());
+        press_screens_off(&mut s);
+        s.applied(Event::tick(1010));
+        let level = Id::Level(Level::Brightness);
+        let fx = s.applied(PointerEvent::Down(level.clone(), None).into());
+        assert!(fx.contains(&Effect::Compositor(Compositor::Outputs { top: true, bottom: true })), "woken: {fx:?}");
+        s.applied(LevelEvent::Set(Level::Brightness, 10).into());
+        s.applied(Event::tick(1015));
+        s.applied(LevelEvent::Set(Level::Brightness, 20).into());
+        s.applied(PointerEvent::Activate(level.clone()).into());
+        s.applied(PointerEvent::Up(level.clone()).into());
+        assert_eq!(s.levels().level(Level::Brightness), Some(60), "set nothing, even after the grace");
+        // On a slider: it doesn't start.
+        let slider = Id::Control(Control::Setting(crate::settings::Setting::DimAfter));
+        press_screens_off(&mut s);
+        s.applied(Event::tick(1020));
+        s.applied(PointerEvent::Down(slider.clone(), None).into());
+        s.applied(Slide::Start { control: Control::Setting(crate::settings::Setting::DimAfter), x: 300.0, width: 600.0 }.into());
+        assert!(s.held_slider().is_none(), "no slide");
+        s.applied(Slide::To { x: 0.0 }.into());
+        s.applied(Slide::End.into());
+        assert_eq!(s.prefs().settings().global.get(crate::settings::Setting::DimAfter), DIM_AFTER as u16);
+        // The next press acts.
+        s.applied(Event::tick(1030));
+        s.applied(PointerEvent::Down(level.clone(), None).into());
+        s.applied(LevelEvent::Set(Level::Brightness, 10).into());
+        assert_eq!(s.levels().level(Level::Brightness), Some(10));
     }
 
     /// At State level: a tap on dark screens wakes them and does nothing else, as does one within a

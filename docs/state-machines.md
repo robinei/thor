@@ -363,7 +363,8 @@ and identity changes, with live ids distinct throughout (invariant 4).
 ## Idle and sleep (idle.rs)
 
 State: `stage: Awake < Dimmed < Off < Asleep`, compositor activity, `last_input`, `woke_at`,
-`sleep_not_before`. The stage is recomputed every settle from the time idle and the policy. Dimmed
+`sleep_not_before`, `turned_off` (when the Screens off button was pressed, until input), `waking` (the
+latest press came down while presses are swallowed). The stage is recomputed every settle from the time idle and the policy. Dimmed
 comes after the global `DimAfter` setting's time without input of any kind (15 s to 10 min, 1 min by
 default, or never), whatever the screen-off time (with "never" too; with screens off sooner than the
 dim they go off without dimming first); Off and Asleep after the settings' times.
@@ -379,6 +380,24 @@ would dim (`State::dims_before_off`), since then they go off without dimming. A 
 (`HardwareKey`) is input too. A global-only setting's slider has no Default stop: its stops are its
 values, written to All as it slides and saved when let go (`Save(Settings)`).
 
+The Screens off button (`Id::ScreensOff`, a row below those two; a tap or the pad's A) turns both screens
+off at once, as if the time had run out: the stage is Off whatever the times and the compositor say, and
+the bottom screen is off with it however recently it was touched (`State::bottom_off`). Input on the
+devices or to ClamShell (a press, a key, the pad on the screens) more than 1 s after the press brings
+both back; within that second it is the press itself, or the input thread's report of it. The
+compositor's reports don't, so an app keeping the screen on keeps the device awake with the screens off.
+Asleep comes `Sleep − ScreenOff` after the press, as long after as when the screens go off by
+themselves, unless the compositor is busy (input or an inhibitor).
+
+    awake --ScreensOff activated at t--> off (turned_off = t) [Outputs{top: false, bottom: false}]
+    off (turned_off) --device or own input after t + 1 s, Resumed--> awake [Outputs{top: true, bottom: true}]
+    off (turned_off) --CompositorInput, or input within t + 1 s--> off
+    off (turned_off) --t + Sleep − ScreenOff, the compositor not busy, may sleep--> asleep [Sleep]
+
+A press that comes down on dark screens or within 1 s of their waking (`PointerEvent::Down` sets
+`waking`) is the wake-up until the next press comes down: its tap, long press, level set
+(`LevelEvent::Set`) and slide start (`Slide::Start`) are swallowed, however long it stays down.
+
 | Transition | Test |
 |---|---|
 | put down after a bottom touch: both screens dim at the same moment; then pad input lights the top screen at once (brightness back) and leaves the bottom dimmed until touched | `put_down_after_a_bottom_touch_both_screens_dim_at_once` |
@@ -390,6 +409,10 @@ values, written to All as it slides and saved when let go (`Save(Settings)`).
 | BottomTouched is input, at the touch (the input thread reports at most every few seconds) | `a_bottom_touch_is_input` |
 | Resumed at State level (stage, and Apply resent) | tests `back_from_sleep_applies_the_settings_again_and_wakes_the_screens` |
 | a press on dark screens, or within 1 s of waking, is swallowed | idle `a_press_on_dark_screens_only_wakes_them`, `a_tap_on_dark_screens_wakes_them_and_does_nothing_else` |
+| a press that came down then sets no level and starts no slide until the next press comes down | idle `the_press_that_wakes_the_screens_sets_nothing`; views `the_screens_off_button_is_pressed_with_a_and_the_waking_touch_sets_nothing` (a touch through the UI) |
+| ScreensOff → Off and both screens off; input within 1 s of it kept off; device input, a key after that → Awake, both on | `the_screens_off_button_turns_both_screens_off_until_input` |
+| after ScreensOff, Asleep at `Sleep − ScreenOff`; CompositorInput keeps it Off without sleeping, until quiet | `after_the_screens_off_button_sleep_comes_as_after_the_screens_off_time` |
+| the pad reaches the button below the screens-off time and A presses it | views `the_screens_off_button_is_pressed_with_a_and_the_waking_touch_sets_nothing`; focus `brightness.png` |
 | Busy → sleep postponed 5 min | `a_busy_machine_sleeps_later` |
 | compositor input/quiet; watching off | `the_compositor_holds_idle_off_…`, `with_the_devices_no_longer_read_nothing_goes_idle` |
 | AskAwake 10 s before dimming (or the screens going off, if sooner or never dimming), once, with the shown app's command | `an_app_shown_that_keeps_the_screen_on_…`, `without_a_dim_first_the_runner_is_asked_before_the_screens_go_off` |

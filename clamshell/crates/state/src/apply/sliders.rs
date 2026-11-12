@@ -6,9 +6,11 @@ use crate::settings::Setting;
 use crate::{Control, LevelEvent, Slide, Slider, State};
 
 impl State {
-    /// A level event. A level row set is the one the finger landed on, and nothing once it is gone.
+    /// A level event. A level row set is the one the finger landed on, and nothing once it is gone, nor
+    /// by the press that woke the screens.
     pub(crate) fn on_level(&mut self, event: LevelEvent, out: &mut Out) {
         let event = match event {
+            LevelEvent::Set(..) if self.idle.swallows_press(self.clock.mono()) => return,
             LevelEvent::Set(level, value) => match self.lists().resolve_level(level) {
                 Some(level) => LevelEvent::Set(level, value),
                 None => return,
@@ -20,9 +22,11 @@ impl State {
 
     /// A slider held, slid or let go. Each kind is started from, and sets, its own area's value: a level, a
     /// keymap's or a curve's parameter, or a setting; and when it is let go after moving, its area saves.
-    /// One held when another starts, its end missed, is let go first, so that what it set is saved.
+    /// One held when another starts, its end missed, is let go first, so that what it set is saved. The
+    /// press that woke the screens starts none.
     pub(crate) fn on_slide(&mut self, slide: Slide, out: &mut Out) {
         match slide {
+            Slide::Start { .. } if self.idle.swallows_press(self.clock.mono()) => {}
             Slide::Start { control, x, width } => {
                 self.on_slide(Slide::End, out);
                 self.slider = match control {

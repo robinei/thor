@@ -1171,8 +1171,9 @@ Tab(Windows), PadMouse, Tab(Time), Tab(Settings), Tab(Dock), Tab(Keyboard), Tab(
 -- screen
 Level(Brightness): ^Tab(Wifi) vControl(Setting(DimAfter)) <[Step Brightness -1] >[Step Brightness 1]
 Control(Setting(DimAfter)): ^Level(Brightness) vControl(Setting(ScreenOff)) <Tab(Settings) >Level(Brightness)
-Control(Setting(ScreenOff)): ^Control(Setting(DimAfter)) vBacklights[0].Level <Tab(Settings) >Backlights[0].Level
-Backlights[0].Level: ^Control(Setting(ScreenOff)) vBacklights[1].Level <[Step Backlight(0) -1] >[Step Backlight(0) 1]
+Control(Setting(ScreenOff)): ^Control(Setting(DimAfter)) vScreensOff <Tab(Settings) >Level(Brightness)
+ScreensOff: ^Control(Setting(ScreenOff)) vBacklights[0].Level <Tab(Settings) >Backlights[0].Level
+Backlights[0].Level: ^ScreensOff vBacklights[1].Level <[Step Backlight(0) -1] >[Step Backlight(0) 1]
 Backlights[1].Level: ^Backlights[0].Level v- <[Step Backlight(1) -1] >[Step Backlight(1) 1]
 == brightness-dim.png (bottom; the pad on both screens)
 start "zelda-lttp"; back -

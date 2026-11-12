@@ -8,8 +8,8 @@ bluetooth-pairing-compare.png 2c1a88ea4052a66f
 bluetooth-pairing-type.png ed57c7bd9834b93b
 bluetooth.png 40c341b678c9a435
 bottom.png a0e3c43268171873
-brightness-dim.png d5121dbd9936aa73
-brightness.png 1b8f5efc33c7ee80
+brightness-dim.png e2e838c6146fc4bd
+brightness.png 73f276e42214717e
 curve-edit-hdr.png 5df937efbc70a920
 curve-edit-histogram.png 8f176574604fc888
 curve-edit-peak.png 43bf8e42219e5716

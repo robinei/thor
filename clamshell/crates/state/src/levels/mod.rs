@@ -674,7 +674,9 @@ mod tests {
         s.applied(Event::tick(1000));
         s.applied(Event::Idle(IdleEvent::Watching(true)));
         read(&mut s, Reading::Status(Status { brightness: Some(60), ..Status::default() }));
-        s.applied(Event::tick(1400));
+        // Dimmed, not yet off, when a set would be the wake-up and set nothing.
+        s.applied(Event::tick(1100));
+        assert_eq!(s.idle().stage(), crate::idle::Stage::Dimmed);
         let fx = s.applied(LevelEvent::Set(Level::Brightness, 90).into());
         assert!(fx.contains(&Effect::Brightness { level: 30, shares: vec![] }), "{fx:?}");
     }

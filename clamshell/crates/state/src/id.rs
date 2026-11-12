@@ -61,6 +61,9 @@ pub enum Id {
     /// Empty space on the second screen below the bar. A tap does nothing, and a moving finger points
     /// (see [`crate::bottom::touch`]).
     Blank,
+    /// The brightness tab's Screens off button: both screens go off now, as after the time without input
+    /// (see [`crate::idle`]).
+    ScreensOff,
     /// The time tab's targets (see [`crate::status::time`]).
     Time(TimeId),
     /// The Device view's targets (see [`crate::setup`]).

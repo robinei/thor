@@ -509,3 +509,46 @@ fn the_tabs_hidden_past_an_end_are_tapped_through_their_marker() {
     assert!(shown.iter().any(|(i, r)| *i == hidden && r[2] >= 60.0), "and shown as a tab: {shown:?}");
     assert!(marker(&shown, 0), "‹ is the tab hidden before: {shown:?}");
 }
+
+/// On the brightness tab the pad reaches the Screens off button below the idle times, and its A turns
+/// both screens off. A finger that then comes down on the brightness row wakes them and sets nothing.
+#[test]
+fn the_screens_off_button_is_pressed_with_a_and_the_waking_touch_sets_nothing() {
+    use clamshell_state::idle::{IdleEvent, Stage};
+    use clamshell_state::{Control, Level, LevelEvent};
+    use clamshell_ui::input::{End, Source};
+    let state = State::new(Init { library: Some(clamshell_library::demo::library()), ..Init::default() });
+    let mut core = clamshell_ui::Core::new(state, crate::VIEWS, || {}).expect("a core");
+    for screen in Screen::BOTH {
+        core.resize(screen, (1280, 720), 1);
+    }
+    core.handle(Event::tick(1_760_000_000));
+    core.handle(Event::Idle(IdleEvent::Watching(true)));
+    core.handle(LevelEvent::Set(Level::Brightness, 60).into());
+    core.handle(PointerEvent::Activate(Id::Tab(Tab::Brightness)).into());
+    let draw = |core: &mut clamshell_ui::Core| {
+        for layer in [clamshell_ui::Layer::Screen(Screen::Top), clamshell_ui::Layer::Screen(Screen::Bottom)] {
+            core.record(layer, false);
+        }
+        core.frames_done();
+        while core.next_effect().is_some() {}
+    };
+    draw(&mut core);
+    core.handle(PointerEvent::Focus(Id::Control(Control::Setting(Setting::ScreenOff))).into());
+    core.handle(Event::Pad(PadInput::Down));
+    assert_eq!(core.state().pointer().focus(), Some(&Id::ScreensOff), "below the screens-off time");
+    core.handle(Event::Pad(PadInput::A(true)));
+    core.handle(Event::Pad(PadInput::A(false)));
+    assert_eq!(core.state().idle().stage(), Stage::Off);
+    assert!(core.state().bottom_off(), "both screens");
+    draw(&mut core);
+    let level = frames(core.state()).drawn(Screen::Bottom).iter().find(|t| t.id == Id::Level(Level::Brightness)).map(|t| t.rect).expect("the brightness row");
+    let finger = Source::Touch(1);
+    let at = (f64::from(level[0] + level[2] * 0.1), f64::from(level[1] + level[3] / 2.0));
+    core.handle(Event::tick(1_760_000_030));
+    core.press(finger, Screen::Bottom, at, 30_000);
+    let now = core.at(30_100);
+    core.up(finger, End::Release, now);
+    assert_eq!(core.state().idle().stage(), Stage::Awake, "woken");
+    assert_eq!(core.state().levels().level(Level::Brightness), Some(60), "the touch set nothing");
+}

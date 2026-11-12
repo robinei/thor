@@ -53,6 +53,7 @@ impl State {
             PointerEvent::Activate(id) => self.activate(&id, Press::Tap, out),
             PointerEvent::LongPress(id) => self.activate(&id, Press::Long, out),
             PointerEvent::Down(id, item) => {
+                self.idle.pressed(self.clock.mono());
                 if let Id::Key(pos) = id {
                     self.keyboard.down(pos);
                 }
@@ -147,6 +148,7 @@ impl State {
                 };
                 self.choose_tab(tab);
             }
+            Id::ScreensOff => self.idle.screens_off(self.clock.mono()),
             Id::Control(_) | Id::Level(_) | Id::List(_) | Id::Blank => {}
             Id::Key(pos) => {
                 let stroke = self.keyboard.press(pos, long);
