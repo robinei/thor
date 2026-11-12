@@ -26,7 +26,7 @@
     { "id": "dreamcast", "name": "Dreamcast", "in": "games" },
     { "id": "arcade", "name": "Arcade", "in": "games" },
     { "id": "scummvm", "name": "ScummVM", "in": "games" },
-    { "id": "steam", "name": "Steam", "in": "games" }
+    { "id": "steam", "name": "Steam", "in": "games", "icon": "gamepad", "icon_of": "desktop:steam" }
   ],
   "runners": [
     { "type": "desktop", "id": "desktop", "name": "Desktop", "match": ["*.desktop"] },
