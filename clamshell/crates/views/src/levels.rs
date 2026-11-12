@@ -3,14 +3,15 @@
 //! The volume tab shows the output volume with its mute button, the outputs (a tap chooses which one
 //! plays), then each app that is playing, with its own level and mute button. The brightness tab shows
 //! the brightness level, the same as the bar's, then how long the screens go without input before they
-//! dim, then each screen's backlight as a share of it. The level and the shares are multiplied.
+//! dim and go off, the Screens off now button and whether the lid closed sleeps or only turns the
+//! screens off, then each screen's backlight as a share of it. The level and the shares are multiplied.
 //!
 //! A level row is set to where the finger is on its track and follows the finger as it moves. The pad's
 //! left and right step it.
 
 use clamshell_state::levels::Level;
-use clamshell_state::settings::Setting;
-use clamshell_state::{AudioId, Control, Id, ListId, RowPart};
+use clamshell_state::settings::{LidClosed, Setting};
+use clamshell_state::{AudioId, Control, Id, ListId, RowPart, SettingsId};
 
 use clamshell_ui::gfx::icons::Icon;
 use clamshell_ui::gfx::{Align, Column, Keep, Rect};
@@ -209,6 +210,11 @@ pub(super) fn draw_brightness(f: &mut Frame) {
         let inner = row.inset(z.text * 0.4);
         f.c.text_fit(Rect::new(inner.x, row.y, inner.w, row.h), z.text, Tone::Fn, "Screens off now", Keep::Start);
     });
+    // Whether the lid closed (or the device flat) and untouched for a minute sleeps, or only turns the
+    // screens off.
+    let lid_sleeps = s.prefs().settings().global.choice::<LidClosed>() == LidClosed::Sleep;
+    let id = Id::Settings(SettingsId::Switch(Setting::LidSleep));
+    widgets::switch_row(f, id, col.take(z.row_h), z.text, Setting::LidSleep.title(), lid_sleeps);
     col.skip(z.pad * 0.5);
 
     // Each screen's share of the level.

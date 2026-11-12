@@ -50,7 +50,7 @@ impl Tile {
             SettingsId::Tile(setting) => Some(Tile::Setting(setting)),
             SettingsId::Env => Some(Tile::Env),
             SettingsId::Reset => Some(Tile::Reset),
-            SettingsId::Back | SettingsId::Scope(_) => None,
+            SettingsId::Back | SettingsId::Scope(_) | SettingsId::Switch(_) => None,
         }
     }
 }

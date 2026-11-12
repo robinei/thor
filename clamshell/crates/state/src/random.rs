@@ -439,6 +439,7 @@ fn targets(rng: &mut Rng, s: &State) -> Vec<Id> {
         Tab::Brightness => {
             ids.extend([Setting::DimAfter, Setting::ScreenOff].map(|t| Id::Control(Control::Setting(t))));
             ids.push(Id::ScreensOff);
+            ids.push(Id::Settings(SettingsId::Switch(Setting::LidSleep)));
         }
         Tab::Touchpad | Tab::Sysinfo => {}
     }

@@ -34,6 +34,10 @@ impl State {
                     self.change(setting, Some(next), out);
                 }
             }
+            SettingsId::Switch(setting) => {
+                let next = setting.next(self.prefs.settings().global.get(setting));
+                self.change(setting, Some(next), out);
+            }
             SettingsId::Back => self.prefs.close_menu(),
             SettingsId::Env => {
                 let entry = self.panel().editing().map(|g| g.id.clone());

@@ -25,6 +25,12 @@
 //! here, since a game keeps the screen on for as long as it runs. So flat and untouched for that long, it
 //! sleeps too, and moving the top screen off flat wakes it, as opening the lid does.
 //!
+//! With the global [`Setting::LidSleep`] set to [`LidClosed::ScreensOff`], the same lid condition turns
+//! the screens off instead, as their own time running out does, so the device can be carried closed while
+//! it works. Opening the lid or any input brings them back, and the device sleeps only by its own sleep
+//! time, counted from the last input as ever, which the compositor's input and an app keeping the screen
+//! on hold off.
+//!
 //! The device only sleeps where ClamShell may put it to sleep, which is in the device's own session and
 //! never on a desktop that runs ClamShell for testing. A program in front doesn't hold sleep off. One
 //! that should, such as a video player, asks the compositor to keep the screen on.
@@ -33,7 +39,7 @@ use std::sync::Arc;
 
 use crate::effect::Effect;
 use crate::out::{LogLevel, Out};
-use crate::settings::{Setting, Values};
+use crate::settings::{LidClosed, Setting, Values};
 
 /// The compositor reports no input after this many seconds without any.
 pub const NOTIFY_AFTER: u64 = 10;
@@ -119,6 +125,8 @@ pub(crate) struct Policy {
     screen_off: Option<u64>,
     sleep: Option<u64>,
     may_sleep: bool,
+    /// The lid closed sleeps ([`Setting::LidSleep`]); otherwise it turns the screens off.
+    lid_sleeps: bool,
 }
 
 impl Policy {
@@ -126,7 +134,8 @@ impl Policy {
     /// never.
     pub(crate) fn of(global: &Values, may_sleep: bool) -> Policy {
         let secs = |s: Setting| Some(u64::from(global.get(s)) * 60).filter(|&t| t > 0);
-        Policy { dim: dim_after(global), screen_off: secs(Setting::ScreenOff), sleep: secs(Setting::Sleep), may_sleep }
+        let lid_sleeps = global.choice::<LidClosed>() == LidClosed::Sleep;
+        Policy { dim: dim_after(global), screen_off: secs(Setting::ScreenOff), sleep: secs(Setting::Sleep), may_sleep, lid_sleeps }
     }
 }
 
@@ -249,11 +258,23 @@ impl Idle {
 
     /// The stage `policy` wants at `now`. The screens dim whatever the screen-off time, even with none.
     /// Turned off with the Screens off button, they are off, and the device sleeps as long after as it would after they went
-    /// off by themselves, unless the compositor hears input or an app keeping the screen on.
+    /// off by themselves, unless the compositor hears input or an app keeping the screen on. With the lid
+    /// due, it sleeps, or where the lid only turns the screens off, they are off at least.
     pub(crate) fn wanted(&self, now: u64, policy: Policy) -> Stage {
-        if policy.may_sleep && self.lid_due(now).is_some() && now >= self.sleep_not_before {
+        if policy.lid_sleeps && policy.may_sleep && self.lid_due(now).is_some() && now >= self.sleep_not_before {
             return Stage::Asleep;
         }
+        let timed = self.timed(now, policy);
+        if self.lid_screens_off(now, policy) { timed.max(Stage::Off) } else { timed }
+    }
+
+    /// Whether the lid turns the screens off at `now`: it is due, where it doesn't sleep.
+    fn lid_screens_off(&self, now: u64, policy: Policy) -> bool {
+        !policy.lid_sleeps && self.lid_due(now).is_some()
+    }
+
+    /// The stage the times want at `now`, and the Screens off button (see [`Idle::wanted`]).
+    fn timed(&self, now: u64, policy: Policy) -> Stage {
         if let Some(at) = self.turned_off {
             let after = policy.sleep.map(|sleep| sleep.saturating_sub(policy.screen_off.unwrap_or(0)));
             let sleeps = policy.may_sleep && self.compositor != Reported::Busy && after.is_some_and(|after| now >= at + after) && now >= self.sleep_not_before;
@@ -331,6 +352,10 @@ impl Idle {
             if wanted == Stage::Asleep {
                 out.log(LogLevel::Info, self.sleep_reason(now, policy));
             }
+            if wanted == Stage::Off && self.stage < Stage::Off && self.timed(now, policy) < Stage::Off {
+                let quiet = self.lid_due(now).unwrap_or(0);
+                out.log(LogLevel::Info, format!("idle: screens off, the lid closed (or the device flat) and no input for {quiet} s"));
+            }
             self.set(wanted, now);
         }
     }
@@ -339,7 +364,7 @@ impl Idle {
     fn sleep_reason(&self, now: u64, policy: Policy) -> String {
         let mins = |t: Option<u64>| t.map_or_else(|| "never".to_owned(), |t| format!("{} min", t / 60));
         let times = format!("screens off after {}, sleep after {}", mins(policy.screen_off), mins(policy.sleep));
-        if let Some(quiet) = self.lid_due(now) {
+        if let Some(quiet) = self.lid_due(now).filter(|_| policy.lid_sleeps) {
             return format!("idle: sleep, the lid closed (or the device flat) and no input for {quiet} s");
         }
         match self.turned_off {
@@ -363,7 +388,7 @@ mod tests {
     const DIM_AFTER: u64 = 60;
 
     fn policy(off: u64, sleep: u64, may_sleep: bool) -> Policy {
-        Policy { dim: Some(DIM_AFTER), screen_off: (off > 0).then_some(off * 60), sleep: (sleep > 0).then_some(sleep * 60), may_sleep }
+        Policy { dim: Some(DIM_AFTER), screen_off: (off > 0).then_some(off * 60), sleep: (sleep > 0).then_some(sleep * 60), may_sleep, lid_sleeps: true }
     }
 
     #[test]
@@ -602,6 +627,89 @@ mod tests {
         let at = 1000 + LID_SLEEP_AFTER;
         assert!(!s.applied(Event::tick(at + SLEEP_RETRY - 1)).contains(&Effect::Sleep));
         assert!(s.applied(Event::tick(at + SLEEP_RETRY)).contains(&Effect::Sleep));
+    }
+
+    #[test]
+    fn with_lid_sleep_off_the_lid_turns_the_screens_off_and_sleep_keeps_its_time() {
+        let mut idle = Idle::default();
+        let p = Policy { lid_sleeps: false, ..policy(5, 15, true) };
+        idle.heard(IdleEvent::Watching(true), 0);
+        idle.heard(IdleEvent::Lid(true), 100);
+        assert_eq!(idle.wanted(100 + LID_SLEEP_AFTER - 1, p), Stage::Dimmed, "a minute and more since the last input");
+        assert_eq!(idle.wanted(100 + LID_SLEEP_AFTER, p), Stage::Off, "a minute after the closing: off, not asleep");
+        assert_eq!(idle.wanted(100 + LID_SLEEP_AFTER, Policy { may_sleep: false, ..p }), Stage::Off, "off where it may not sleep too");
+        // The sleep time counts from the last input, as with the lid open.
+        assert_eq!(idle.wanted(899, p), Stage::Off);
+        assert_eq!(idle.wanted(900, p), Stage::Asleep, "the sleep time");
+        assert_eq!(idle.wanted(900, Policy { sleep: None, ..p }), Stage::Off, "no sleep time: off for good");
+        assert_eq!(idle.wanted(900, Policy { may_sleep: false, ..p }), Stage::Off);
+        // The compositor's input or an app keeping the screen on: the screens off all the same, but no sleep.
+        idle.heard(IdleEvent::CompositorInput, 300);
+        assert_eq!(idle.wanted(300, p), Stage::Off, "a game keeps the screen on: the lid turns it off");
+        assert_eq!(idle.wanted(5000, p), Stage::Off, "it keeps the device awake");
+        idle.heard(IdleEvent::CompositorQuiet, 5000);
+        // Input brings them back, and a minute without any turns them off again.
+        idle.heard(IdleEvent::DeviceInput, 5000);
+        assert_eq!(idle.wanted(5000, p), Stage::Awake);
+        assert_eq!(idle.wanted(5000 + LID_SLEEP_AFTER - 1, p), Stage::Awake);
+        assert_eq!(idle.wanted(5000 + LID_SLEEP_AFTER, p), Stage::Off);
+        // Opened: back at once, and no lid off after.
+        idle.heard(IdleEvent::Lid(false), 5100);
+        assert_eq!(idle.wanted(5100, p), Stage::Awake);
+        assert_eq!(idle.wanted(5100 + LID_SLEEP_AFTER, p), Stage::Dimmed, "open: only the dim");
+    }
+
+    /// The lid with Sleep when lid closed off, through the state: the screens go off a minute after the
+    /// closing, logged with why, and the device doesn't sleep; opening the lid brings both back at once;
+    /// the sleep time still sleeps, logged as idle's own.
+    #[test]
+    fn with_lid_sleep_off_the_state_turns_the_screens_off_and_opening_brings_them_back() {
+        use crate::Event;
+        use crate::settings::{Choice, LidClosed};
+        let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
+        s.settings_mut().global.set(Setting::LidSleep, LidClosed::ScreensOff.value());
+        s.applied(Event::tick(1000));
+        s.applied(Event::Idle(IdleEvent::Watching(true)));
+        s.applied(Event::Idle(IdleEvent::Lid(true)));
+        s.take_log().count();
+        // Both screens off, as idle turns them off (`top` is both).
+        let fx = s.applied(Event::tick(1000 + LID_SLEEP_AFTER));
+        assert!(fx.iter().any(|e| matches!(e, Effect::Compositor(Compositor::Outputs { top: false, .. }))), "{fx:?}");
+        assert!(!fx.contains(&Effect::Sleep));
+        assert_eq!(s.idle().stage(), Stage::Off);
+        let log: Vec<String> = s.take_log().map(|(_, line)| line).collect();
+        assert_eq!(log, ["idle: screens off, the lid closed (or the device flat) and no input for 60 s"]);
+        let fx = s.applied(Event::Idle(IdleEvent::Lid(false)));
+        assert!(fx.contains(&Effect::Compositor(Compositor::Outputs { top: true, bottom: true })), "{fx:?}");
+        assert_eq!(s.idle().stage(), Stage::Awake);
+        // Closed again and left: off after a minute, asleep at the sleep time (15 min) from the last input.
+        s.applied(Event::tick(1100));
+        s.applied(Event::Idle(IdleEvent::DeviceInput));
+        s.applied(Event::Idle(IdleEvent::Lid(true)));
+        s.applied(Event::tick(1100 + LID_SLEEP_AFTER));
+        assert_eq!(s.idle().stage(), Stage::Off);
+        s.take_log().count();
+        assert!(!s.applied(Event::tick(1100 + 899)).contains(&Effect::Sleep));
+        assert!(s.applied(Event::tick(1100 + 900)).contains(&Effect::Sleep));
+        let log: Vec<String> = s.take_log().map(|(_, line)| line).collect();
+        assert!(log.len() == 1 && log.iter().all(|l| l.starts_with("idle: sleep, no input for 900 s")), "{log:?}");
+    }
+
+    /// The brightness tab's switch flips the global setting, by a tap or a long press, and saves it.
+    #[test]
+    fn the_lid_switch_flips_sleep_when_lid_closed_and_saves() {
+        use crate::settings::{LidClosed, Values};
+        use crate::testkit::{long, state, tap};
+        use crate::{Id, SettingsId};
+        let mut s = state();
+        let id = Id::Settings(SettingsId::Switch(Setting::LidSleep));
+        let lid = |s: &State| s.prefs().settings().global.choice::<LidClosed>();
+        assert_eq!(Values::default().choice::<LidClosed>(), LidClosed::Sleep, "on by default");
+        let fx = tap(&mut s, id.clone());
+        assert_eq!(lid(&s), LidClosed::ScreensOff);
+        assert!(fx.iter().any(|e| matches!(e, Effect::Save(crate::Save::Settings(_)))), "{fx:?}");
+        long(&mut s, id);
+        assert_eq!(lid(&s), LidClosed::Sleep, "a long press flips it too");
     }
 
     #[test]

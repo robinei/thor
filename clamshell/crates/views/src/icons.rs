@@ -49,6 +49,7 @@ pub(super) fn setting(s: Setting) -> Icon {
         Setting::X86 => Icon::Emulation,
         Setting::VulkanDriver => Icon::Gpu,
         Setting::Scrolling => Icon::Touchpad,
+        Setting::LidSleep => Icon::Moon,
     }
 }
 

@@ -101,6 +101,8 @@ pub enum Setting {
     VulkanDriver,
     /// Which way two fingers scroll on a touchpad (see [`Scrolling`]): the program in force's.
     Scrolling,
+    /// What closing the lid does (see [`LidClosed`]): sleep, or only turn the screens off. Global only.
+    LidSleep,
 }
 
 /// A setting whose values are named choices. It is an enum, and each variant is stored as its value (see
@@ -392,7 +394,17 @@ choices!(
     }
 );
 
-pub const COUNT: usize = 35;
+choices!(
+    /// [`Setting::LidSleep`]: what the lid closed and no input for a minute does (see [`crate::idle`]).
+    LidClosed for LidSleep, default Sleep {
+        /// The device sleeps.
+        Sleep = 0, "Sleep", Stock;
+        /// The screens go off and the device stays awake, until its own sleep time.
+        ScreensOff = 1, "Screens off", Costs;
+    }
+);
+
+pub const COUNT: usize = 36;
 
 /// What a value does, for the tile's colour. It is the stock value and does nothing, or it saves power
 /// or eases the load, costs power, or changes how the game looks or plays.
@@ -442,6 +454,7 @@ names!(Setting {
     X86: "x86";
     VulkanDriver: "vkdriver";
     Scrolling: "scrolling";
+    LidSleep: "lidsleep";
 });
 
 const _: () = assert!(Setting::ALL.len() == COUNT, "every setting in the list");
@@ -500,6 +513,7 @@ impl Setting {
             Setting::X86 => Some(&X86::TABLE),
             Setting::VulkanDriver => Some(&VulkanDriver::TABLE),
             Setting::Scrolling => Some(&Scrolling::TABLE),
+            Setting::LidSleep => Some(&LidClosed::TABLE),
             Setting::FpsCap | Setting::Refresh | Setting::Curve | Setting::Lights | Setting::HdrPeak | Setting::CpuMax | Setting::GpuMax | Setting::Sharpen => {
                 None
             }
@@ -559,7 +573,7 @@ impl Setting {
 
     /// Whether the setting applies only to all games, not per game.
     pub(crate) fn global_only(self) -> bool {
-        matches!(self, Setting::ChargeLimit | Setting::DimAfter | Setting::ScreenOff | Setting::Sleep)
+        matches!(self, Setting::ChargeLimit | Setting::DimAfter | Setting::ScreenOff | Setting::Sleep | Setting::LidSleep)
     }
 
     /// The setting's name, as its menu's title.
@@ -600,6 +614,7 @@ impl Setting {
             Setting::X86 => "x86 emulation",
             Setting::VulkanDriver => "Vulkan driver",
             Setting::Scrolling => "Touchpad scrolling",
+            Setting::LidSleep => "Sleep when lid closed",
         }
     }
 

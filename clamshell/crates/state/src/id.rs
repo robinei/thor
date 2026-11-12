@@ -158,6 +158,9 @@ pub enum SettingsId {
     /// A tile. A tap steps to the next value (a profile tile's to the next profile), and a long press opens
     /// its menu: its values and Reset (a profile tile's, its picker).
     Tile(Setting),
+    /// A global on/off setting's switch row, as the brightness tab's Sleep when lid closed. A tap or a
+    /// long press flips it.
+    Switch(Setting),
     /// Back from a tile's menu.
     Back,
     /// The environment variables tile.
