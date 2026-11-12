@@ -22,7 +22,7 @@ use clamshell_state::Event;
 use clamshell_state::HardwareKey;
 use clamshell_state::idle::IdleEvent;
 use evdev::raw_stream::RawDevice;
-use evdev::{AbsoluteAxisCode, EventType, KeyCode, PropType, SwitchCode, SynchronizationCode};
+use evdev::{AbsoluteAxisCode, AttributeSetRef, EventType, KeyCode, PropType, SwitchCode, SynchronizationCode};
 use std::os::fd::OwnedFd;
 
 use rustix::event::{PollFd, PollFlags};
@@ -62,9 +62,7 @@ impl Watched {
             log::debug!("input watch: {}: {e}", path.display());
             return None;
         }
-        let keys = device.supported_keys();
-        let has = |k: KeyCode| keys.is_some_and(|set| set.contains(k));
-        let hardware_keys = (has(KeyCode::KEY_VOLUMEUP) || has(KeyCode::KEY_BRIGHTNESSUP)) && !has(KeyCode::KEY_A);
+        let hardware_keys = device.supported_keys().is_some_and(has_hardware_keys);
         let state = device.get_abs_state().inspect_err(|e| log::debug!("input watch: {}: axes: {e}", path.display())).ok();
         let axes = device
             .supported_absolute_axes()
@@ -99,6 +97,15 @@ impl Watched {
             _ => false,
         }
     }
+}
+
+/// The keys [`device_key`] reads.
+const HARDWARE_KEYS: [KeyCode; 5] = [KeyCode::KEY_VOLUMEUP, KeyCode::KEY_VOLUMEDOWN, KeyCode::KEY_MUTE, KeyCode::KEY_BRIGHTNESSUP, KeyCode::KEY_BRIGHTNESSDOWN];
+
+/// Whether a device with `keys` is one whose hardware keys are taken: it has any of them and isn't a full
+/// keyboard. A device may have one key alone, such as the Thor's volume down on pmic_resin.
+fn has_hardware_keys(keys: &AttributeSetRef<KeyCode>) -> bool {
+    HARDWARE_KEYS.iter().any(|&k| keys.contains(k)) && !keys.contains(KeyCode::KEY_A)
 }
 
 /// A hardware key's meaning, if `raw` is one pressed or held. Holding it repeats.
@@ -253,6 +260,19 @@ fn wait(devices: &[Watched], notify: Option<&OwnedFd>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn devices_with_any_hardware_key_are_taken_and_keyboards_not() {
+        let keys = |codes: &[KeyCode]| codes.iter().copied().collect::<evdev::AttributeSet<KeyCode>>();
+        // The Thor: volume down alone on pmic_resin, volume up on gpio-keys.
+        assert!(has_hardware_keys(&keys(&[KeyCode::KEY_VOLUMEDOWN])), "pmic_resin");
+        assert!(has_hardware_keys(&keys(&[KeyCode::KEY_VOLUMEUP])), "gpio-keys");
+        for &key in &HARDWARE_KEYS {
+            assert!(has_hardware_keys(&keys(&[key])), "{key:?} alone");
+        }
+        assert!(!has_hardware_keys(&keys(&[KeyCode::KEY_VOLUMEUP, KeyCode::KEY_VOLUMEDOWN, KeyCode::KEY_A])), "a keyboard");
+        assert!(!has_hardware_keys(&keys(&[KeyCode::KEY_POWER])), "the power key alone");
+    }
 
     #[test]
     fn hardware_keys_and_their_presses() {

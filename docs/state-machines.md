@@ -916,7 +916,12 @@ let go still it sets the level where it came down (ui
 `setting_a_muted_streams_level_unmutes_it`. Dimming takes a third of the brightness, at least 1 but
 never more than it was: `dimming_never_raises_the_brightness`. The Mute key shows the volume's notice
 only when the mute changed (not while the volume is unknown):
-`the_mute_key_shows_the_level_only_when_it_changes_something`. The brightness is sync's
+`the_mute_key_shows_the_level_only_when_it_changes_something`. The volume, mute and brightness keys
+come from the input watch (system/input/watch.rs), in the device's own session only, from every device
+that has any of them and isn't a full keyboard; one key alone is enough (the Thor's volume down is
+pmic_resin's only key): system `devices_with_any_hardware_key_are_taken_and_keyboards_not`,
+`hardware_keys_and_their_presses`, and `keys_step_the_levels_and_show_them_for_a_moment` for both
+volume keys. Real key devices are checked on the device. The brightness is sync's
 (`Levels::wanted_brightness`): ClamShell's level; dimmed, a third of the known level; back from dimmed,
 the level known before; nothing while ClamShell neither set a level nor touched the backlights. The
 backlight's reading stands for the level only until ClamShell first sets the backlights, after which

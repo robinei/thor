@@ -91,6 +91,7 @@ mod tests {
         s.applied(Event::tick(100));
         s.applied(Reading::Status(Status { volume: Some(50), brightness: Some(40), ..Status::default() }).into());
         assert_eq!(sounds(&s.applied(Event::HardwareKey(HardwareKey::VolumeUp))), [Sound::Volume(55)]);
+        assert_eq!(sounds(&s.applied(Event::HardwareKey(HardwareKey::VolumeDown))), [Sound::Volume(50)]);
         assert_eq!(s.bottom().notice().map(|n| &n.what), Some(&NoticeKind::Level(Control::Volume)));
         assert!(matches!(s.applied(Event::HardwareKey(HardwareKey::BrightnessDown)).as_slice(), [Effect::Brightness { level: 35, .. }]));
         assert_eq!(sounds(&s.applied(Event::HardwareKey(HardwareKey::Mute))), [Sound::Mute(true)]);
