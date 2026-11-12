@@ -117,7 +117,8 @@ writes it back:
 
 - `places`: the tabs, in their order, and the folders in them, each with an `id` that sources and other
   places name it by, a `name`, and `in`, the id of the place a folder is in (a place without one is a
-  tab); an icon, and a folder's picture (shown large when it is selected). Recent, Favourites and Tools
+  tab); an icon, and a folder's picture (shown large when it is selected); a folder's `icon_of`, an entry
+  whose icon it takes (`desktop:steam`), `icon` serving while that entry has none. Recent, Favourites and Tools
   are places of a `type`. `"recent": false` keeps what is in a place out of Recent (apps).
 - `runners`: how things open, each with an id (its settings are kept by it), a name (shown), the file
   names it opens (`match`), its command (`launch`, `{path}` the file) and the BIOS files its emulator

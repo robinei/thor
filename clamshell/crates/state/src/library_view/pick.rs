@@ -408,7 +408,7 @@ mod tests {
     }
 
     /// A folder's picture is an image file chosen in the Files tab; a file that isn't an image isn't
-    /// taken. Its icon is one of the UI's, chosen in the details.
+    /// taken. Its icon is one of the UI's, chosen in the details, replacing one taken from an entry.
     #[test]
     fn a_folders_picture_and_icon_are_chosen() {
         let mut library = library();
@@ -418,7 +418,8 @@ mod tests {
             ..clamshell_library::Entry::new(&format!("browse:Files/Home/{name}"), name)
         };
         if let Some(config) = library.config.as_mut() {
-            Arc::make_mut(config).places.push(Place { id: "snes".into(), name: "SNES".into(), within: Some("games".into()), ..Place::default() });
+            let icon_of = Some("desktop:retroarch".into());
+            Arc::make_mut(config).places.push(Place { id: "snes".into(), name: "SNES".into(), within: Some("games".into()), icon_of, ..Place::default() });
         }
         library.entries_mut().extend([file("notes.txt"), file("snes.png")]);
         if let Some(home) = library.entries_mut().get_mut(1) {
@@ -443,6 +444,7 @@ mod tests {
         assert!(s.library_view().edit().unwrap().choosing_icon());
         let fx = edit(&mut s, EditId::IconChoice(1));
         let written = fx.iter().find_map(|e| if let crate::Effect::WriteLibrary(c) = e { Some(c.clone()) } else { None }).unwrap();
-        assert_eq!(written.places.iter().find(|p| p.id == "snes").and_then(|p| p.icon.as_deref()), Some("gamepad"));
+        let snes = written.places.iter().find(|p| p.id == "snes").unwrap();
+        assert_eq!((snes.icon.as_deref(), snes.icon_of.as_deref()), (Some("gamepad"), None));
     }
 }

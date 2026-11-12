@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- An app's icon for the snapshots: an image, unlike the UI's line glyphs. -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#2a4a6a"/>
+  <circle cx="32" cy="32" r="16" fill="#d0dce6"/>
+</svg>

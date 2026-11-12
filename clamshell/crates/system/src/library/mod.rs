@@ -173,6 +173,12 @@ pub fn load(sources: &Sources) -> Loaded {
     let Builder { games, collections, hows, away, .. } = b;
     let parsed = config_problem_none.then(|| Arc::new(config.clone()));
     let mut library = Library::new(collections, games);
+    // Folders that take an entry's icon, now that every entry is there.
+    let mut missing = Vec::new();
+    library.take_icons(&config.places, &mut missing);
+    for place in missing {
+        log::info!("library: place {place}: the entry its icon_of names isn't there or has no icon; its own icon is used");
+    }
     (library.problems, library.away, library.runner_keymaps, library.order) = (problems, away, runner_keymaps, order);
     (library.recent, library.favourites, library.config) = (recent, favourites, parsed);
     let wanted = known(&mut library, hows, sources);
@@ -258,6 +264,38 @@ mod tests {
         assert_eq!(titles(&folder("Steam").items), ["Text", "Celeste"], "Arma hidden");
         assert_eq!(titles(&folder("Text").items), ["Zork"]);
         assert_eq!(folder("Zork").runner.as_ref().map(|r| &*r.key), Some("runner:steam"), "Steam's games: Steam's");
+    }
+
+    /// The Steam folder takes the Steam app's icon, found from its desktop file's `Icon` in the icon
+    /// themes, as its place's `icon_of` says; without the app, it keeps its own `icon`. A tab can't take one.
+    #[test]
+    fn a_folder_takes_the_icon_of_the_app_named() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let steam = root.join("steam");
+        std::fs::create_dir_all(steam.join("steamapps")).unwrap();
+        std::fs::write(steam.join("steamapps/libraryfolders.vdf"), format!("\"libraryfolders\" {{ \"0\" {{ \"path\" \"{}\" }} }}", steam.display())).unwrap();
+        std::fs::write(steam.join("steamapps/appmanifest_10.acf"), "\"AppState\" { \"appid\" \"10\" \"name\" \"Arma\" \"StateFlags\" \"4\" }").unwrap();
+        let icon = root.join("data/icons/hicolor/256x256/apps/steam.png");
+        std::fs::create_dir_all(icon.parent().unwrap()).unwrap();
+        std::fs::write(&icon, "").unwrap();
+        std::fs::create_dir_all(root.join("data/applications")).unwrap();
+        let config = r#"{ "places": [{ "id": "games", "name": "Games", "icon": "gamepad" }, { "id": "apps", "name": "Apps", "icon_of": "desktop:steam" },
+            { "id": "steam", "name": "Steam", "in": "games", "icon": "gamepad", "icon_of": "desktop:steam" }],
+          "runners": [{ "type": "desktop", "name": "Desktop" }, { "type": "steam", "name": "Steam" }],
+          "sources": [{ "type": "steam", "place": "steam" }, { "type": "desktop", "place": "apps" }] }"#;
+        std::fs::write(root.join("library.json"), config).unwrap();
+        let sources = Sources { config: Some(root.join("library.json")), data_dirs: vec![root.join("data")], steam: Some(steam), ..Sources::default() };
+        let folder = |lib: &Library| {
+            let f = lib.entry("place:steam").unwrap();
+            (f.icon.clone(), f.glyph.as_deref().map(str::to_owned))
+        };
+        let lib = load(&sources).library;
+        assert_eq!(folder(&lib), (None, Some("gamepad".into())), "no Steam app: its own");
+        assert!(lib.problems.iter().any(|p| p.text.starts_with("Apps: a tab has an icon of the UI's")), "{:?}", lib.problems);
+        std::fs::write(root.join("data/applications/steam.desktop"), "[Desktop Entry]\nType=Application\nName=Steam\nExec=steam\nIcon=steam\n").unwrap();
+        let lib = load(&sources).library;
+        assert_eq!(folder(&lib), (Some(icon), Some("gamepad".into())), "the app's, its own under it");
     }
 
     /// `clamshell --launch-env` finds a Steam game's runner as the library does: by the first source

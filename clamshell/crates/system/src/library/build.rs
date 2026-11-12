@@ -129,12 +129,12 @@ impl Builder<'_> {
         self.problems.iter().map(problem).collect()
     }
 
-    /// Reports tabs with a picture or an image icon. A tab shows only an icon from the UI's set, because
-    /// something in it is always selected.
+    /// Reports tabs with a picture, an image icon or an entry's icon. A tab shows only an icon from the UI's
+    /// set, because something in it is always selected.
     pub(super) fn check_tabs(&mut self) {
         for p in self.places.iter().filter(|p| !p.path.trim().trim_matches('/').contains('/')) {
-            if p.picture.is_some() || p.icon.as_deref().is_some_and(|i| i.contains(['/', '.'])) {
-                self.problem(format!("{}: a tab has an icon of the UI's (gamepad, film, ...), no picture", p.path));
+            if p.picture.is_some() || p.icon_of.is_some() || p.icon.as_deref().is_some_and(|i| i.contains(['/', '.'])) {
+                self.problem(format!("{}: a tab has an icon of the UI's (gamepad, film, ...), no picture or entry's icon", p.path));
             }
         }
     }

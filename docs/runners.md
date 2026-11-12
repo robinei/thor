@@ -92,7 +92,9 @@ only `in`, so what is kept by the id stays: sources' places, and a folder's pins
 tab was (its id is `place:snes`). Each has an `icon` and a folder a `picture`. A tab has only an icon, one
 of the UI's (`gamepad`): something in it is always selected. A folder's icon (an image file, or one of the
 UI's) is what its row shows; its picture is what the details show large when it is selected (a console,
-in a system's folder). `"recent": false` keeps what is in a place (and its folders, unless they say) out
+in a system's folder). A folder's `icon_of` names an entry whose icon it takes once the library is read
+(`"icon_of": "desktop:steam"`: the Steam folder has the Steam app's icon); while that entry isn't there
+or has no icon, `icon` is the folder's. `"recent": false` keeps what is in a place (and its folders, unless they say) out
 of Recent: apps. ClamShell's own tabs are places of a `type`: `recent`, `favourites`, `tools`. The tabs
 come in the order declared. Nothing has a place or an icon of ClamShell's choosing.
 

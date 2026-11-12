@@ -302,6 +302,38 @@ fn empty_games_library() -> Library {
     library
 }
 
+/// The demo library with a Steam folder first in Games, holding Hades and Celeste, that takes the Steam
+/// app's icon as its place's `icon_of` says. The app's icon is an image in tests/.
+fn steam_folder_library() -> Library {
+    let mut library = clamshell_library::demo::library();
+    let icon = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/app-icon.svg"));
+    let entries = library.entries_mut();
+    if let Some(app) = entries.iter_mut().find(|g| &*g.id == "desktop:steam") {
+        app.icon = Some(icon);
+    }
+    let folder = entries.len();
+    let games: Vec<usize> = entries.iter().enumerate().filter(|(_, g)| matches!(&*g.id, "hades" | "celeste")).map(|(i, _)| i).collect();
+    for (_, g) in entries.iter_mut().enumerate().filter(|(i, _)| games.contains(i)) {
+        g.parent = Some(folder);
+    }
+    entries.push(clamshell_library::Entry { items: games.clone(), glyph: Some("gamepad".into()), ..clamshell_library::Entry::new("place:steam", "Steam") });
+    library.reindex();
+    if let Some(c) = library.collections.iter_mut().find(|c| c.name == "Games") {
+        c.entries.retain(|i| !games.contains(i));
+        c.entries.insert(0, folder);
+    }
+    let place = clamshell_library::config::Place {
+        id: "steam".into(),
+        name: "Steam".into(),
+        within: Some("games".into()),
+        icon: Some("gamepad".into()),
+        icon_of: Some("desktop:steam".into()),
+        ..Default::default()
+    };
+    library.take_icons(&[place], &mut Vec::new());
+    library
+}
+
 /// The scenario: groups of shots (see [`Group`]).
 pub fn shots(now: u64) -> Result<Vec<Group>, ParseError> {
     use Screen::{Bottom, Top};
@@ -368,6 +400,8 @@ pub fn shots(now: u64) -> Result<Vec<Group>, ParseError> {
             vec![LibraryViewEvent::Rows(8).into(), Event::Library(Box::new(tv_problem_library()))],
             vec![shot("top-problem-elsewhere.png", Top, vec![]), shot("top-problem-here.png", Top, vec![tap(Id::LibraryView(LibraryViewId::Collection(2)))])],
         ),
+        // A folder with the icon of the app it names, Steam's.
+        group(vec![LibraryViewEvent::Rows(8).into(), Event::Library(Box::new(steam_folder_library()))], vec![shot("top-folder-icon.png", Top, vec![])]),
         // A tab with nothing in it says where its files go.
         group(vec![LibraryViewEvent::Rows(8).into(), Event::Library(Box::new(empty_games_library()))], vec![shot("top-empty-tab.png", Top, vec![])]),
         group(vec![], vec![shot("bottom.png", Bottom, vec![])]),

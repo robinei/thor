@@ -67,6 +67,12 @@ Tick 1760000000
   Lights(..)
 -- top-problem-elsewhere.png
 -- top-problem-here.png
+== group top-folder-icon.png
+Tick 1760000000
+  Keymap 0 "Default"
+  PadRoute Ui
+  Lights(..)
+-- top-folder-icon.png
 == group top-empty-tab.png
 Tick 1760000000
   Keymap 0 "Default"

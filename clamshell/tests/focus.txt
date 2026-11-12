@@ -79,6 +79,16 @@ start "zelda-lttp"; back -
 == top-problem-here.png (top; the pad on both screens)
 start "tv:Cosmos"; back -
 -- library as in top-folder.png
+== top-folder-icon.png (top; the pad on both screens)
+start "zelda-lttp"; back -
+-- library
+Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Collection(5): ^"place:steam" v"metroid-zm" <"browse:Files/Home" >"ff6"
+"place:steam": ^[ListStep(-1)] v"zelda-lttp" <"browse:Files/Home" >"ff6"
+"zelda-lttp": ^"place:steam" v"metroid-zm" <"browse:Files/Home" >"ff6"
+"metroid-zm": ^"zelda-lttp" v"mk-ds" <"browse:Files/Home" >"ff6"
+"mk-ds": ^"metroid-zm" v"ff6" <"browse:Files/Home" >"ff6"
+"ff6": ^"mk-ds" v"dark-souls" <"browse:Files/Home" >[CollectionStep(1)]
+"dark-souls": ^"ff6" vTab(Keyboard) <"browse:Files/Home" >"ff6"
 == top-empty-tab.png (top; the pad on both screens)
 start Collection(0); back -
 -- library

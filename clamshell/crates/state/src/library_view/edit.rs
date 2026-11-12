@@ -407,7 +407,9 @@ impl Edit {
                 let Some(id) = self.selected(&config).map(|p| p.id.clone()) else { return false };
                 let mut changed = config.clone();
                 let Some(p) = changed.places.iter_mut().find(|p| p.id == id) else { return false };
+                // The icon chosen replaces one taken from an entry.
                 p.icon = ICONS.get(usize::from(j).wrapping_sub(1)).map(|i| (*i).to_owned());
+                p.icon_of = None;
                 self.choosing_icon = false;
                 shown.write(changed, out);
             }

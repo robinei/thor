@@ -422,6 +422,24 @@ impl Library {
         files
     }
 
+    /// Gives the folder of each of `places` with an `icon_of` the icon of the entry it names (see
+    /// [`crate::config::Place`]). Appends to `missing` each place, by id, whose entry isn't there or has no
+    /// icon image, and keeps its folder's own icon.
+    pub fn take_icons(&mut self, places: &[crate::config::Place], missing: &mut Vec<String>) {
+        for place in places {
+            let Some(of) = place.icon_of.as_deref() else { continue };
+            let Some(folder) = self.position(&format!("{}{}", crate::ids::PLACE, place.id)) else { continue };
+            match self.entry(of).and_then(|e| e.icon.clone()) {
+                Some(icon) => {
+                    if let Some(f) = self.entries.get_mut(folder) {
+                        f.icon = Some(icon);
+                    }
+                }
+                None => missing.push(place.id.clone()),
+            }
+        }
+    }
+
     /// The groups entry `i` is in, outermost first.
     pub fn groups_of(&self, i: usize) -> Vec<usize> {
         let mut groups = Vec::new();
@@ -641,6 +659,29 @@ mod tests {
         assert_eq!(g.details.summary, "A film");
         assert_eq!(g.box_front.as_deref(), Some(std::path::Path::new("/covers/film.jpg")));
         assert_eq!(g.plays.count, 1);
+    }
+
+    /// A folder takes the icon of the entry its place's `icon_of` names. While that entry isn't there or
+    /// has no icon, the folder keeps its own (the glyph `icon` names), and the place is said to be missing it.
+    #[test]
+    fn a_folder_takes_the_icon_of_the_entry_named() {
+        use crate::config::Place;
+        let folder = || Entry { items: vec![2], glyph: Some("gamepad".into()), ..Entry::new("place:steam", "Steam") };
+        let app = |icon: Option<&str>| Entry { icon: icon.map(PathBuf::from), app: true, ..Entry::new("desktop:steam", "Steam") };
+        let game = Entry { parent: Some(0), ..Entry::new("steam:10", "Arma") };
+        let places =
+            [Place { id: "steam".into(), name: "Steam".into(), icon: Some("gamepad".into()), icon_of: Some("desktop:steam".into()), ..Place::default() }];
+        let mut missing = Vec::new();
+        let mut lib = Library::new(Vec::new(), vec![folder(), app(Some("/icons/steam.png")), game.clone()]);
+        lib.take_icons(&places, &mut missing);
+        assert_eq!(lib.entries[0].icon.as_deref(), Some(Path::new("/icons/steam.png")));
+        assert!(missing.is_empty());
+        for (entries, why) in [(vec![folder(), app(None), game.clone()], "no icon"), (vec![folder(), Entry::new("desktop:foot", "Foot"), game], "not there")] {
+            let mut lib = Library::new(Vec::new(), entries);
+            lib.take_icons(&places, &mut missing);
+            assert_eq!((lib.entries[0].icon.as_deref(), lib.entries[0].glyph.as_deref()), (None, Some("gamepad")), "{why}: its own");
+        }
+        assert_eq!(missing, ["steam", "steam"]);
     }
 
     #[test]

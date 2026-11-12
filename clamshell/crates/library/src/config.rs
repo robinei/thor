@@ -29,6 +29,8 @@ pub struct Config {
 /// - `name` is its title, and `in` the id of the place it is in; without one, it is a tab.
 /// - `icon` is one of the UI's icons by name, such as `gamepad`. A folder's icon can also be an image
 ///   file, shown in its row.
+/// - `icon_of`, for a folder, is the id of an entry whose icon it takes, such as `desktop:steam` for
+///   Steam's games: the app's icon. While that entry isn't there or has no icon, `icon` is the folder's.
 /// - `picture` is a folder's image file, shown large when it is selected. A tab has none, because
 ///   something in it is always selected.
 /// - `recent: false` keeps what is in it out of Recent, for apps. Its folders inherit this unless they
@@ -47,6 +49,8 @@ pub struct Place {
     pub kind: Option<OwnTab>,
     #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
     pub icon: Option<String>,
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
+    pub icon_of: Option<String>,
     #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
     pub picture: Option<String>,
     #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
