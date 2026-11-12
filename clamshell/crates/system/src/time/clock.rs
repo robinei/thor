@@ -36,10 +36,9 @@ pub(crate) fn spawn(sink: impl Sink) -> io::Result<()> {
 
 /// Ticks until the UI is gone.
 fn tick(sink: &impl Sink) -> Result<(), Closed> {
-    let mut asleep = wake::Watch::new(wake::slept());
     loop {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-        if asleep.woke(wake::slept()) {
+        if wake::noticed() {
             log::info!("woke from sleep");
             sink.send(Event::Resumed)?;
         }

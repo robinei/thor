@@ -1,8 +1,10 @@
 //! Noticing a wake from sleep through the clocks. CLOCK_BOOTTIME counts time asleep and CLOCK_MONOTONIC
 //! doesn't, so their difference grows by however long the system slept. The clock thread checks it every
-//! second. D-Bus isn't used, because logind's PrepareForSleep(false) didn't reach us after a resume in
-//! testing, and this also sees sleep that didn't go through logind.
+//! second, and a thread that must report a wake before what it reports itself can ask too ([`noticed`]).
+//! D-Bus isn't used, because logind's PrepareForSleep(false) didn't reach us after a resume in testing,
+//! and this also sees sleep that didn't go through logind.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use rustix::time::{ClockId, clock_gettime};
@@ -37,6 +39,24 @@ impl Watch {
     }
 }
 
+/// The time slept, in nanoseconds, at the last [`noticed`]; `u64::MAX` before the first.
+static NOTICED: AtomicU64 = AtomicU64::new(u64::MAX);
+
+/// Whether the system slept since any thread last asked. Each wake is noticed once, by whichever thread
+/// asks first, which then reports it. The first call notices nothing.
+pub(crate) fn noticed() -> bool {
+    let now = slept();
+    let mut woke = false;
+    let update = NOTICED.fetch_update(Ordering::AcqRel, Ordering::Acquire, |last| {
+        let mut watch = Watch::new(Duration::from_nanos(last));
+        woke = watch.woke(now);
+        Some(u64::try_from(watch.last.as_nanos()).unwrap_or(u64::MAX))
+    });
+    // The closure always gives a value, so the update can't fail.
+    debug_assert!(update.is_ok());
+    woke
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -48,6 +68,13 @@ mod tests {
         assert!(watch.woke(Duration::from_secs(160)));
         assert!(!watch.woke(Duration::from_secs(160)));
         assert!(watch.woke(Duration::from_secs(170)));
+    }
+
+    /// The first call is no wake, and neither is one soon after.
+    #[test]
+    fn noticed_starts_with_no_wake() {
+        assert!(!noticed());
+        assert!(!noticed());
     }
 
     #[test]
