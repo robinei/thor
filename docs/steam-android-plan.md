@@ -74,7 +74,7 @@ This plan covers the three gaps the 2026-10-30 survey found: Steam integration, 
   - The Performance panel is still missing without steamos-manager.
 - Verdict: no. A user can still declare it as a runner in library.json; nothing of ours is needed for that, and it isn't supported.
 
-**D. ClamShell speaks gamescope's Steam protocol.** ClamShell's Xwayland would expose gamescope's atoms (`STEAM_OVERLAY`, `STEAM_GAME`, `GAMESCOPE_FOCUSABLE_APPS`, ...) so that Steam in `-steamos3` mode puts its overlay over games inside ClamShell. The protocol is undocumented, changes with Steam and gamescope, and spans X11 atoms and Wayland protocols. ClamShell would turn into a gamescope imitation. Verdict: no.
+**D. ClamShell speaks gamescope's Steam protocol.** ClamShell's Xwayland would expose gamescope's atoms (`STEAM_OVERLAY`, `STEAM_GAME`, `GAMESCOPE_FOCUSABLE_APPS`, ...) so that Steam in `-steamos3` mode puts its overlay over games inside ClamShell. The protocol is undocumented, changes with Steam and gamescope, and spans X11 atoms and Wayland protocols. ClamShell would turn into a gamescope imitation. Verdict: no. (What it would take, if revisited, and the cheaper checks to make first: `docs/steam-overlay.md`, 2026-11-12.)
 
 **E. Decky without gamescope-session.**
 - It is feasible in principle. Decky's loader injects through Steam's CEF debugging port (`.cef-enable-remote-debugging`) and needs no gamescope. Its tab appears in Big Picture's Quick Access menu.
