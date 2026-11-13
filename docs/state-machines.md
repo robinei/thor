@@ -492,7 +492,7 @@ timer, so the tab isn't faded for pointing after a waking touch.
 | put down after a bottom touch: both screens dim at the same moment; then pad input lights the top screen at once (brightness back) and leaves the bottom dimmed until touched | `put_down_after_a_bottom_touch_both_screens_dim_at_once` |
 | an inhibitor (CompositorInput) keeps the stage Awake with no input; once quiet, Dimmed a minute after the last input | `an_app_keeping_the_screen_on_keeps_the_top_lit` |
 | `DimAfter` slid: both dims (Dimmed, and the bottom's untouched dim) follow the new time; never dims neither, the screens still go off | `the_dim_time_moves_both_dims` |
-| Awake → Dimmed → Off → Asleep by time; effects through sync: dim brightness, `Outputs{top: false}`, status watch off, `Sleep` (after `Outputs`) | `the_state_dims_turns_the_screens_off_and_back_and_sleeps_only_when_allowed`; tests `the_screens_go_off_before_the_device_sleeps` |
+| Awake → Dimmed → Off → Asleep by time; effects through sync: dim brightness, `Outputs{top: false}`, the controllers slowed (`PadIdle(true)`, see "The controllers' rate while the screens are off"), status watch off, `Sleep` (after `Outputs`) | `the_state_dims_turns_the_screens_off_and_back_and_sleeps_only_when_allowed`; tests `the_screens_go_off_before_the_device_sleeps` |
 | any input, KeptAwake while awake (one after the dim is ignored), Resumed or a running refresh → Awake: undim, `Outputs{top: true}` | same; `off_by_itself_before_the_screens_go_off_…`, `a_running_refresh_calibration_keeps_idle_awake`, `a_late_kept_awake_leaves_the_screens_dimmed` |
 | `ScreenOff` slid on the brightness tab; with the dim no sooner, Off comes without Dimmed and `dims_before_off` is false; a HardwareKey is input | `the_screens_off_time_is_slid_and_a_dim_after_it_never_comes` |
 | BottomTouched is input, at the touch (the input thread reports at most every few seconds) | `a_bottom_touch_is_input` |
@@ -1759,6 +1759,37 @@ Tests: `the_gyro_is_open_while_a_game_using_it_has_the_pad`, `a_keymap_without_t
 is the one wanted after every event); system `the_gyro_closes_once_it_is_no_longer_wanted`,
 `a_calibration_keeps_the_gyro_open_until_it_ends`, `a_gyro_calibration_without_a_gyro_is_answered`.
 Opening a real source, and sleep: VM `gyro_sleep` (an evdev motion sensor); the sensor hub on the device.
+
+### The controllers' rate while the screens are off (state/sync.rs; system/input/pad)
+
+The Thor's controller MCU reports the pad 125 times a second, at rest too, and each report wakes a CPU:
+with the screens off on battery, the device drew 411-525 mW with its driver bound against 340-369 mW
+unbound, its CPU cluster in its deepest idle state 12-19% of the time against 77%. linux-thor's rsinput
+has an `idle` attribute (thor-0009): at 1 the MCU reports every 50 ms. So the state wants the
+controllers slow while the screens are off (stage Off or Asleep: by time, the Screens off button, the
+lid), and a button still wakes the screens, at most 50 ms later. Sync sends `PadIdle(wanted)` when it
+changes, after the screens' power and before `Sleep`, so going off and to sleep in one event the pad
+isn't written to while the system suspends; a restarted pad thread is sent it again. The pad thread starts
+at the full rate.
+
+The pad thread keeps the rate (`Command::Idle`) and writes it to each controller taken that has the
+attribute (`device::IdleRate`: `/sys/class/input/eventN/device/device/idle`, writable by the power group
+through thor-system's udev rule), when it changes and as a controller is taken, so one left slow by an
+earlier ClamShell runs at its full rate again. A failed write is logged at warn, with what it leaves.
+
+    state: full --the screens off (Off, Asleep)--> slow [PadIdle(true)]
+    state: slow --the screens back (input, the lid opened, Resumed)--> full [PadIdle(false)]
+    state: any --Restarted(Pad)--> as wanted [PadIdle(wanted)]
+    pad: Idle(idle) --> each controller with the attribute written; kept for those taken later
+    pad: a controller taken --> the attribute written with the rate kept [the grab's log line says "slower with the screens off"]
+    pad: a write fails --> warn ("it reports at its full rate with the screens off", or "it may report at its slow rate")
+
+Tests: `the_controllers_report_slowly_while_the_screens_are_off`, `the_screens_go_off_before_the_device_sleeps`
+(the order), `a_restarted_pad_is_sent_its_keymap_route_and_settings`, the randomized test (the rate sent is
+the one wanted after every event); system `the_idle_attribute_is_found_on_the_input_devices_device_and_written`,
+`the_idle_rate_is_kept_for_the_controllers_taken_later`. The MCU's rate, a button waking the screens while it
+is slow, and the udev rule: on the device (`/proc/interrupts`' `qcom_geni_serial_uart2` count, about 19/s
+with the screens off and 125/s on).
 
 ### Popup menus (popup.rs)
 

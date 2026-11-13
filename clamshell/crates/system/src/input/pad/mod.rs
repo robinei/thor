@@ -79,7 +79,7 @@ use crate::os::evdev::Raw;
 use crate::os::evdev::device::{DeviceSpec, Grabbed};
 use crate::os::worker::{self, Bell, Ended, Next, Service, Worker, lost_on};
 use crate::{Closed, Sink};
-use device::{AuxiliaryKey, Capabilities, VirtualMouse, VirtualPad};
+use device::{AuxiliaryKey, Capabilities, IdleRate, VirtualMouse, VirtualPad};
 use merge::{Inputs, Merge, Merged, Normalise};
 use motion::{EvdevMotion, MotionSource, Sample};
 use route::{Out, PadRouter, PadSnapshot};
@@ -102,6 +102,9 @@ pub(crate) enum Command {
     CalibrateGyro,
     /// Whether the gyro is wanted for a keymap: it is opened, or closed if no calibration needs it.
     Gyro(bool),
+    /// Whether the controllers that can are to report slowly, while the screens are off (see
+    /// [`device::IdleRate`]). Each controller taken is set to it, the full rate until this says otherwise.
+    Idle(bool),
     /// The Rumble setting in force: 0 off, 1 low, 2 mid, 3 full.
     Rumble(RumbleStrength),
     /// /dev/input changed, so controllers are looked for again.
@@ -203,6 +206,7 @@ pub(crate) fn spawn(
         route: PadRoute::default(),
         watch_activity: false,
         gyro_wanted: false,
+        idle: false,
         keymaps: Default::default(),
         devices: None,
         rumble_setting: RumbleStrength::default(),
@@ -267,6 +271,8 @@ struct PadThread<S> {
     watch_activity: bool,
     /// The state wants the gyro open, for a keymap.
     gyro_wanted: bool,
+    /// The controllers that can report slowly.
+    idle: bool,
     /// Each player's keymap in force.
     keymaps: [Keymap; Player::MOST],
     devices: Option<Devices>,
@@ -377,6 +383,20 @@ struct Controller {
     ayn: Option<AuxiliaryKey>,
     /// Its sticks: their calibration, and any calibration in progress.
     sticks: calibrate::StickState,
+    /// Its driver's slower rate, if it has one.
+    idle: Option<IdleRate>,
+}
+
+impl Controller {
+    /// Sets its rate, if it has a slower one.
+    fn set_idle(&self, idle: bool) {
+        let Some(rate) = &self.idle else { return };
+        match rate.set(idle) {
+            Ok(()) => log::debug!("pad: {} at its {} rate", self.name, if idle { "slow" } else { "full" }),
+            Err(e) if idle => log::warn!("pad: {}: {}: {e}: it reports at its full rate with the screens off", self.name, rate.path().display()),
+            Err(e) => log::warn!("pad: {}: {}: {e}: it may report at its slow rate", self.name, rate.path().display()),
+        }
+    }
 }
 
 /// The gyro of the controller `controller`: its own motion sensor, or else the sensor hub, if it may have
@@ -437,6 +457,12 @@ impl<S: Sink> PadThread<S> {
             Command::Rumble(setting) => self.rumble_setting = setting,
             // Opened or closed by the run, which follows it after each turn.
             Command::Gyro(wanted) => self.gyro_wanted = wanted,
+            Command::Idle(idle) => {
+                self.idle = idle;
+                for c in pads.map_or(&[][..], |pads| &pads.controllers) {
+                    c.set_idle(idle);
+                }
+            }
             Command::CalibrateGyro => match pads.and_then(|pads| {
                 let player = pads.gyro_player()?;
                 pads.players.get_mut(player.index())
@@ -568,18 +594,21 @@ impl<S: Sink> PadThread<S> {
         let mut snapshot = caps.snapshot();
         let sticks = calibrate::StickState::new(caps.stick_range(), self.sticks.get(&name).copied(), &mut snapshot);
         let normalise = caps.normalise();
+        // Set either way: an earlier ClamShell may have left it slow.
+        let idle = IdleRate::of(&path);
         let axes: Vec<_> = merge::PAD_AXES.iter().filter_map(|&code| snapshot.value(code).map(|v| (code, v))).collect();
         let inputs = Inputs::of(&normalise, &[], &axes);
         let player = self.player_of(&key);
         let slot = pads.next_slot;
         pads.next_slot += 1;
         log::info!(
-            "pad: {name} grabbed as player {}{}{}{}{}",
+            "pad: {name} grabbed as player {}{}{}{}{}{}",
             player.number(),
             if builtin { ", the built-in controller" } else { "" },
             if letters { "; X and Y by letter: read by place" } else { "" },
             if rumble.is_none() { "; no rumble" } else { "" },
             if sticks.sticks.is_some() { "; its sticks calibrated" } else { "" },
+            if idle.is_some() { "; slower with the screens off" } else { "" },
         );
         pads.merge.add(slot, player, inputs, &mut pads.merged);
         pads.controllers.push(Controller {
@@ -596,7 +625,11 @@ impl<S: Sink> PadThread<S> {
             builtin,
             ayn: None,
             sticks,
+            idle,
         });
+        if let Some(c) = pads.controllers.last() {
+            c.set_idle(self.idle);
+        }
         if self.sink.send(Event::Controller(ControllerEvent::Connected { key: key.clone(), name })).is_err() {
             log::debug!("pad: the UI is gone");
         }
@@ -1411,6 +1444,7 @@ mod tests {
             route,
             watch_activity: false,
             gyro_wanted: false,
+            idle: false,
             keymaps: Default::default(),
             devices: None,
             rumble_setting: RumbleStrength::default(),
@@ -1420,6 +1454,17 @@ mod tests {
             look_every: None,
         };
         (thread, events)
+    }
+
+    /// The rate is kept without a run, for the controllers taken later (a controller's own write is checked
+    /// on the device: see docs/state-machines.md).
+    #[test]
+    fn the_idle_rate_is_kept_for_the_controllers_taken_later() {
+        let (mut thread, _events) = thread(PadRoute::Ui);
+        thread.apply(Command::Idle(true), None);
+        assert!(thread.idle);
+        thread.apply(Command::Idle(false), None);
+        assert!(!thread.idle);
     }
 
     /// Looks that come together are looked for once: each Look is only noted, the other commands are

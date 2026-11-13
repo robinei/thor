@@ -228,6 +228,38 @@ fn sysfs_of(path: &std::path::Path) -> std::path::PathBuf {
     })
 }
 
+/// A controller's report rate while nothing needs it at its full rate (the screens are off): its driver's
+/// `idle` attribute, on the device the input device is on. linux-thor's rsinput has one (thor-0009): at 1
+/// the Thor's controller MCU reports every 50 ms rather than 125 times a second, so the CPUs reach their
+/// deepest idle, and a button still comes through. The session's write access comes from thor-system's
+/// udev rule.
+pub(crate) struct IdleRate {
+    path: std::path::PathBuf,
+}
+
+impl IdleRate {
+    /// The attribute of the input device at `path` (`/dev/input/eventN`), if its driver has one.
+    pub(crate) fn of(path: &std::path::Path) -> Option<IdleRate> {
+        IdleRate::under(std::path::Path::new("/sys/class/input"), path)
+    }
+
+    fn under(class: &std::path::Path, path: &std::path::Path) -> Option<IdleRate> {
+        let path = class.join(path.file_name()?).join("device/device/idle");
+        path.exists().then_some(IdleRate { path })
+    }
+
+    /// Slow (true) or at the full rate.
+    pub(crate) fn set(&self, idle: bool) -> io::Result<()> {
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new().write(true).open(&self.path)?;
+        file.write_all(if idle { b"1" } else { b"0" })
+    }
+
+    pub(crate) fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+}
+
 /// Whether a device with USB vendor `vendor`, at `sys()` in sysfs, is one of Steam's virtual pads. Steam Input
 /// makes one (an Xbox 360 pad, 28de:11ff) from the controllers it reads, which here are the virtual pads:
 /// taken as a controller, its buttons would be merged back into player 1's pad, which Steam reads again,
@@ -381,5 +413,21 @@ mod tests {
         let controls = Controls::thor();
         assert!(letter_codes(controls, Some("xpad")) && letter_codes(controls, Some("rsinput")));
         assert!(!letter_codes(controls, Some("hid-playstation")) && !letter_codes(controls, None));
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn the_idle_attribute_is_found_on_the_input_devices_device_and_written() {
+        let class = tempfile::tempdir().unwrap();
+        let device = class.path().join("event7/device/device");
+        std::fs::create_dir_all(&device).unwrap();
+        assert!(IdleRate::under(class.path(), std::path::Path::new("/dev/input/event3")).is_none(), "another device");
+        assert!(IdleRate::under(class.path(), std::path::Path::new("/dev/input/event7")).is_none(), "a driver without it");
+        std::fs::write(device.join("idle"), "0").unwrap();
+        let rate = IdleRate::under(class.path(), std::path::Path::new("/dev/input/event7")).unwrap();
+        rate.set(true).unwrap();
+        assert_eq!(std::fs::read_to_string(device.join("idle")).unwrap(), "1");
+        rate.set(false).unwrap();
+        assert_eq!(std::fs::read_to_string(device.join("idle")).unwrap(), "0");
     }
 }

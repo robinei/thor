@@ -50,6 +50,11 @@ pub enum Effect {
     /// [`crate::sync`]), since a stream that runs wakes the device hundreds of times a second. The pad
     /// thread also opens it by itself for a calibration ([`Effect::CalibrateGyro`]).
     Gyro(bool),
+    /// Let the controllers that can report slowly do so (true), or at their full rate again (false). It is
+    /// true while the screens are off (see [`crate::sync`]): the Thor's built-in controller reports 125
+    /// times a second, at rest too, which keeps its CPUs from their deepest idle; slowed, a button still
+    /// wakes the screens.
+    PadIdle(bool),
     /// End an entry's slice, which holds all its launches. Normally it is stopped: systemd asks its
     /// processes to end, then kills what is left after its timeout. With `force` it is killed at once.
     EndRun {

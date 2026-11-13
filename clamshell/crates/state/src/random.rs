@@ -196,6 +196,8 @@ struct Sent {
     pad_activity: bool,
     /// The last Gyro (closed, as the pad thread starts, until one is sent).
     gyro: bool,
+    /// The last PadIdle (full rate, as the pad thread starts, until one is sent).
+    pad_idle: bool,
     /// Each player's last Keymap.
     keymaps: [Option<crate::keymap::Keymap>; crate::device_view::controllers::Player::MOST],
     apply: Option<(Option<Arc<str>>, crate::settings::Values)>,
@@ -1070,6 +1072,7 @@ fn check(s: &mut State, sent: &mut Sent, w: &World, effects: &[Effect], before: 
             Effect::PadRoute(r) => sent.route = Some(*r),
             Effect::PadActivity(watch) => sent.pad_activity = *watch,
             Effect::Gyro(on) => sent.gyro = *on,
+            Effect::PadIdle(idle) => sent.pad_idle = *idle,
             Effect::Keymap(player, k) => {
                 if let Some(slot) = sent.keymaps.get_mut(player.index()) {
                     *slot = Some(k.clone());
@@ -1133,6 +1136,9 @@ fn check(s: &mut State, sent: &mut Sent, w: &World, effects: &[Effect], before: 
                     && s.keymapping().in_force(s.in_force().get(Setting::keymap(p))).uses_gyro()
             });
         ensure!(sent.gyro == gyro, "2: gyro sent {}, wanted {gyro}", sent.gyro);
+        // The controllers report slowly exactly while the screens are off.
+        let pad_idle = s.idle().stage() >= Stage::Off;
+        ensure!(sent.pad_idle == pad_idle, "2: pad idle sent {}, wanted {pad_idle}", sent.pad_idle);
         let seen = s.idle().stage() < Stage::Off;
         let by_app = matches!(s.top(), Top::App { app, .. } if seen && crate::builtin_apps::definition(app).watches.contains(&crate::Watch::Account));
         let reads = s.setup().reads_account() || by_app;

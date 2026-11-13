@@ -118,6 +118,7 @@ mod tests {
         assert!(fx.iter().any(|e| matches!(e, Effect::Keymap(_, _))), "{fx:?}");
         assert!(fx.iter().any(|e| matches!(e, Effect::PadRoute(_))), "{fx:?}");
         assert!(fx.iter().any(|e| matches!(e, Effect::PadActivity(_))), "{fx:?}");
+        assert!(fx.contains(&Effect::PadIdle(false)), "{fx:?}");
         assert!(fx.iter().any(|e| matches!(e, Effect::Apply { .. })), "{fx:?}");
         assert!(s.applied(Event::tick(1)).is_empty(), "once");
     }

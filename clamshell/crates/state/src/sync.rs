@@ -115,6 +115,8 @@ pub(crate) struct Sent {
     pad_activity: Option<bool>,
     /// Whether the gyro's stream was last wanted open, or None to send it again.
     gyro: Option<bool>,
+    /// Whether the controllers were last let report slowly, or None to send it again.
+    pad_idle: Option<bool>,
     /// The virtual touchpad's layout, or None to send it again.
     touchpad: Option<Option<TouchLayout>>,
     /// What the stick lights were last set to, or None to set them again.
@@ -144,6 +146,8 @@ impl Default for Sent {
             pad_activity: Some(false),
             // The pad thread starts with the gyro closed.
             gyro: Some(false),
+            // The pad thread sets each controller it takes to its full rate until told otherwise.
+            pad_idle: Some(false),
             touchpad: Some(None),
             lights: None,
         }
@@ -172,7 +176,10 @@ impl Sent {
             Resend::Resumed => (self.applied, self.lights) = (None, None),
             Resend::Restarted(thread) => match thread {
                 // The rumble's strength comes with the settings applied.
-                Thread::Pad => (self.keymaps, self.route, self.pad_activity, self.gyro, self.applied) = ([None; Player::MOST], None, None, None, None),
+                Thread::Pad => {
+                    (self.keymaps, self.route, self.pad_activity, self.gyro, self.pad_idle, self.applied) =
+                        ([None; Player::MOST], None, None, None, None, None);
+                }
                 Thread::Tuning => self.applied = None,
                 // The readers start with their watches as at start, which are then sent as they are wanted.
                 // (The system thread reads the time and the account as their views open.)
@@ -279,11 +286,12 @@ impl Sent {
     }
 
     /// The screens for the idle stage: the brightness (dimmed while dimmed or darker), the screens' power
-    /// (see [`Sent::outputs`]), and the device sleeps.
+    /// (see [`Sent::outputs`]), the controllers' rate (see [`Sent::pad_idle`]), and the device sleeps.
     fn idle(&mut self, w: &Wanted, out: &mut Out) {
         let was = std::mem::replace(&mut self.stage, w.stage);
         self.brightness(w, out);
         self.outputs(w, out);
+        self.pad_idle(w, out);
         if was != w.stage && w.stage == Stage::Asleep {
             out.effects.push(Effect::Sleep);
         }
@@ -421,6 +429,16 @@ impl Sent {
         let on = gyro_wanted(w);
         if self.gyro.replace(on) != Some(on) {
             out.effects.push(Effect::Gyro(on));
+        }
+    }
+
+    /// The controllers report slowly while the screens are off, and at their full rate while they are on
+    /// (see [`Effect::PadIdle`]). It comes after the screens' power and before the device sleeps, so going
+    /// off and to sleep in one event, the pad doesn't write to a controller while the system suspends.
+    fn pad_idle(&mut self, w: &Wanted, out: &mut Out) {
+        let idle = w.stage >= Stage::Off;
+        if self.pad_idle.replace(idle) != Some(idle) {
+            out.effects.push(Effect::PadIdle(idle));
         }
     }
 

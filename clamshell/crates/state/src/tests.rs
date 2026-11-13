@@ -288,6 +288,10 @@ fn the_screens_go_off_before_the_device_sleeps() {
     let off = fx.iter().position(|e| matches!(e, Effect::Compositor(Compositor::Outputs { top: false, .. })));
     let sleep = fx.iter().position(|e| *e == Effect::Sleep);
     assert!(off.is_some() && sleep.is_some() && off < sleep, "{fx:?}");
+    // The pad is told to slow the controllers between the two, so it doesn't write to a controller while
+    // the system suspends.
+    let pad_idle = fx.iter().position(|e| *e == Effect::PadIdle(true));
+    assert!(off < pad_idle && pad_idle < sleep, "{fx:?}");
 }
 
 /// The events a rule queues are handled in the order queued, each with what it queues in turn before the

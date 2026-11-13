@@ -471,6 +471,8 @@ mod tests {
             vec![
                 // The bottom screen, untouched as long, goes off with them.
                 Effect::Compositor(Compositor::Outputs { top: false, bottom: false }),
+                // The controllers slowed while the screens are off.
+                Effect::PadIdle(true),
                 Effect::Watch(crate::Watch::Status, false)
             ]
         );
@@ -479,6 +481,7 @@ mod tests {
         let fx = s.applied(Event::Idle(IdleEvent::DeviceInput));
         assert!(fx.contains(&Effect::Compositor(Compositor::Outputs { top: true, bottom: true })) && brightness(&fx) == Some(60), "{fx:?}");
         assert!(fx.contains(&Effect::Watch(crate::Watch::Status, true)), "the bar's status too: {fx:?}");
+        assert!(fx.contains(&Effect::PadIdle(false)), "the controllers at their full rate: {fx:?}");
         // In the device's session it sleeps.
         let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
         s.applied(Event::tick(1000));
@@ -811,6 +814,39 @@ mod tests {
         s.applied(Event::tick(1040));
         s.applied(Event::HardwareKey(crate::HardwareKey::VolumeUp));
         assert_eq!(s.idle().stage(), Stage::Awake, "a key");
+    }
+
+    /// The controllers report slowly exactly while the screens are off, however they went off: by time, by
+    /// the Screens off button, with the lid; and at their full rate again as the screens come back, by
+    /// input, opening the lid or waking from sleep. Each change is sent once.
+    #[test]
+    fn the_controllers_report_slowly_while_the_screens_are_off() {
+        use crate::Event;
+        let pad_idle = |fx: &[Effect]| fx.iter().filter_map(|e| if let Effect::PadIdle(idle) = e { Some(*idle) } else { None }).collect::<Vec<_>>();
+        let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
+        s.applied(Event::tick(1000));
+        s.applied(Event::Idle(IdleEvent::Watching(true)));
+        assert!(pad_idle(&s.applied(Event::tick(1060))).is_empty(), "dimmed: still at the full rate");
+        assert_eq!(pad_idle(&s.applied(Event::tick(1300))), [true], "the screens off by time");
+        assert!(pad_idle(&s.applied(Event::tick(1301))).is_empty(), "once");
+        assert_eq!(pad_idle(&s.applied(Event::Idle(IdleEvent::DeviceInput))), [false], "input brings them back");
+        s.applied(Event::tick(1310));
+        assert_eq!(pad_idle(&press_screens_off(&mut s)), [true], "the Screens off button");
+        s.applied(Event::tick(1320));
+        assert_eq!(pad_idle(&s.applied(Event::Idle(IdleEvent::DeviceInput))), [false]);
+        assert_eq!(pad_idle(&s.applied(Event::Idle(IdleEvent::Lid(true)))), [true], "the lid closed");
+        assert!(pad_idle(&s.applied(Event::Idle(IdleEvent::DeviceInput))).is_empty(), "input under the lid");
+        assert_eq!(pad_idle(&s.applied(Event::Idle(IdleEvent::Lid(false)))), [false], "the lid opened");
+        s.applied(Event::Idle(IdleEvent::Lid(true)));
+        assert!(s.applied(Event::tick(1320 + LID_SLEEP_AFTER)).contains(&Effect::Sleep));
+        s.applied(Event::Idle(IdleEvent::Lid(false)));
+        assert_eq!(s.idle().stage(), Stage::Awake);
+        // A pad thread started again is told again, whatever it was told.
+        assert_eq!(pad_idle(&s.applied(Event::Restarted(crate::Thread::Pad))), [false], "full rate");
+        s.applied(Event::tick(1400));
+        press_screens_off(&mut s);
+        assert_eq!(pad_idle(&s.applied(Event::Restarted(crate::Thread::Pad))), [true], "slowed");
+        assert_eq!(pad_idle(&s.applied(Event::Resumed)), [false], "woken from sleep");
     }
 
     /// Turned off with the button, the device sleeps as long after as it would after the screens went off by
