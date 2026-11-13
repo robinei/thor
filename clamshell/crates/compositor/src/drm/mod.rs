@@ -466,6 +466,7 @@ pub fn run(
     // No host window takes the focus away: pointer capture is always possible.
     server.pointer.host_focused = true;
     server.screens.refresh = millihertz(&top.mode);
+    server.screens.bottom_refresh = bottom.as_ref().map(|b| millihertz(&b.mode));
     server.resize(server.screens.size);
     server.advertise_dmabuf(&renderer);
     // Explicit sync, where the GPU can wait on a timeline point by an eventfd; without it, clients' buffers

@@ -25,6 +25,9 @@ pub(crate) struct Screens {
     /// The outputs' refresh in mHz: the host monitor's when nested, so clients pacing to it (mpv's
     /// display-resample) match the frame callbacks they get.
     pub refresh: i32,
+    /// The second screen's refresh in mHz where it has its own (the bottom panel's, at its one rate),
+    /// else none: the same as [`Self::refresh`].
+    pub bottom_refresh: Option<i32>,
     /// Whether the state wants the top screen and the second on (`Compositor::Outputs`), for a host with
     /// screens.
     pub on: [bool; 2],
@@ -82,6 +85,7 @@ impl Screens {
             top_width: config.top_size.0.min(i32::MAX as u32) as i32,
             preview_widths: (config.top_size.0.max(1), config.bottom_size.0.max(1)),
             refresh: 60_000,
+            bottom_refresh: None,
             on: [true; 2],
             refresh_wanted: 0,
             millimetres: [None; 2],
@@ -100,11 +104,12 @@ impl Server {
         let (top, bottom) = self.screens.preview_widths;
         self.screens.top_width =
             ((u64::from(self.screens.size.0 as u32) * u64::from(top) / (u64::from(top) + u64::from(bottom)).max(1)) as i32).clamp(2, self.screens.size.0 - 2);
-        for (screen, output, x, w) in [
-            (Screen::Top, &self.screens.outputs[0], 0, self.screens.top_width),
-            (Screen::Bottom, &self.screens.outputs[1], self.screens.top_width, self.screens.size.0 - self.screens.top_width),
+        let bottom_refresh = self.screens.bottom_refresh.unwrap_or(self.screens.refresh);
+        for (screen, output, x, w, refresh) in [
+            (Screen::Top, &self.screens.outputs[0], 0, self.screens.top_width, self.screens.refresh),
+            (Screen::Bottom, &self.screens.outputs[1], self.screens.top_width, self.screens.size.0 - self.screens.top_width, bottom_refresh),
         ] {
-            let mode = Mode { size: (w, self.screens.size.1).into(), refresh: self.screens.refresh };
+            let mode = Mode { size: (w, self.screens.size.1).into(), refresh };
             output.change_current_state(Some(mode), Some(Transform::Normal), None, Some((x, 0).into()));
             output.set_preferred(mode);
             // One mode, the screen's: Smithay keeps every mode an output had, and Wine would offer them.
