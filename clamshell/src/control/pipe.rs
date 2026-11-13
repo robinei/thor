@@ -53,17 +53,18 @@ fn create(path: &Path) -> bool {
 /// The longest command line taken. A longer one is skipped, up to its end, with a warning.
 const LONGEST: usize = 4096;
 
-/// How often the reader looks whether the pipe is still there, while nothing is sent.
+/// How often the reader looks whether the pipe is still there, while nothing is sent, where inotify can't
+/// tell it.
 const LOOK_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Reads commands from the pipe at `path`, one per line, and sends their events. The pipe is created if it
-/// doesn't exist, and created again if it is deleted or replaced. The thread is started again after a
-/// panic.
+/// doesn't exist, and created again if it is deleted or replaced, which inotify tells (or, without it, a
+/// look every [`LOOK_EVERY`]). The thread is started again after a panic.
 pub fn spawn(path: PathBuf, sink: impl Sink) {
     spawn_looking(path, sink, LOOK_EVERY);
 }
 
-/// [`spawn`], looking whether the pipe is still there every `every`.
+/// [`spawn`], looking whether the pipe is still there every `every` where inotify can't tell.
 fn spawn_looking(path: PathBuf, sink: impl Sink, every: std::time::Duration) {
     // The pipe is opened for reading and writing, once. With a writer always there, itself, it never
     // reads as ended between two writers, so a line sent while it would have been opened again can't
@@ -102,13 +103,17 @@ struct Watched<'a> {
     path: &'a Path,
     inode: (u64, u64),
     every: std::time::Duration,
+    /// Told when a name in the pipe's directory is removed or moved, by inotify.
+    notify: Option<std::os::fd::OwnedFd>,
+    /// Whether to look at the pipe once nothing is waiting in it.
+    look: bool,
 }
 
 impl<'a> Watched<'a> {
     fn new(file: std::fs::File, path: &'a Path, every: std::time::Duration) -> Option<Watched<'a>> {
         use std::os::unix::fs::MetadataExt;
         let meta = file.metadata().inspect_err(|e| log::warn!("control: {}: {e}; trying again", path.display())).ok()?;
-        Some(Watched { file, path, inode: (meta.dev(), meta.ino()), every })
+        Some(Watched { file, path, inode: (meta.dev(), meta.ino()), every, notify: notify(path), look: false })
     }
 
     /// Whether the pipe at the path is still the one opened.
@@ -118,20 +123,56 @@ impl<'a> Watched<'a> {
     }
 }
 
+/// An inotify watch on the directory of the pipe at `path` for names removed or moved there, which the
+/// pipe's removal or replacement is. The directory is watched rather than the pipe: the pipe's own
+/// `ATTRIB` at an unlink comes while its name can still be found. None, warned of, where it can't be had:
+/// the pipe is then looked at every so often.
+fn notify(path: &Path) -> Option<std::os::fd::OwnedFd> {
+    use rustix::fs::inotify::{self, CreateFlags, WatchFlags};
+    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let fd = inotify::init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC)
+        .inspect_err(|e| log::warn!("control: inotify: {e}; the pipe is looked at every few seconds"))
+        .ok()?;
+    let gone = WatchFlags::DELETE | WatchFlags::MOVED_FROM | WatchFlags::MOVED_TO | WatchFlags::DELETE_SELF | WatchFlags::MOVE_SELF;
+    inotify::add_watch(&fd, dir, gone)
+        .inspect_err(|e| log::warn!("control: inotify: watching {}: {e}; the pipe is looked at every few seconds", dir.display()))
+        .ok()?;
+    Some(fd)
+}
+
 impl Read for Watched<'_> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         use rustix::event::{PollFd, PollFlags, Timespec};
         let every = Timespec { tv_sec: i64::try_from(self.every.as_secs()).unwrap_or(i64::MAX), tv_nsec: i64::from(self.every.subsec_nanos()) };
         loop {
-            let mut fds = [PollFd::new(&self.file, PollFlags::IN)];
-            match rustix::event::poll(&mut fds, Some(&every)) {
-                Ok(0) if !self.there() => {
-                    log::warn!("control: {} was removed or replaced: made again", self.path.display());
-                    return Ok(0);
+            let (ready, looked) = match &self.notify {
+                Some(notify) => {
+                    let mut fds = [PollFd::new(&self.file, PollFlags::IN), PollFd::new(notify, PollFlags::IN)];
+                    let polled = rustix::event::poll(&mut fds, None);
+                    let [file, told] = &fds;
+                    let told = told.revents().contains(PollFlags::IN);
+                    if told {
+                        let mut buf = [std::mem::MaybeUninit::uninit(); 1024];
+                        let mut reader = rustix::fs::inotify::Reader::new(notify, &mut buf);
+                        while reader.next().is_ok() {}
+                    }
+                    (polled.map(|_| file.revents().contains(PollFlags::IN)), told)
                 }
-                Ok(0) | Err(rustix::io::Errno::INTR) => {}
-                Ok(_) => return self.file.read(buf),
+                None => {
+                    let polled = rustix::event::poll(&mut [PollFd::new(&self.file, PollFlags::IN)], Some(&every));
+                    (polled.map(|n| n > 0), matches!(polled, Ok(0)))
+                }
+            };
+            // Told with a line waiting, the line is read first and the pipe looked at after.
+            self.look |= looked;
+            match ready {
+                Ok(true) => return self.file.read(buf),
+                Ok(false) | Err(rustix::io::Errno::INTR) => {}
                 Err(e) => return Err(e.into()),
+            }
+            if std::mem::take(&mut self.look) && !self.there() {
+                log::warn!("control: {} was removed or replaced: made again", self.path.display());
+                return Ok(0);
             }
         }
     }
@@ -233,6 +274,34 @@ mod tests {
         until_read(&path);
         events.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
         std::fs::remove_file(&path).unwrap();
+        until_read(&path);
+        events.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+    }
+
+    /// Inotify tells the reader that the pipe was removed or replaced, without a look on a timer: with
+    /// looks an hour apart, a pipe removed, and one replaced by a file moved over it, are made again at
+    /// once.
+    #[test]
+    fn inotify_tells_the_pipe_went_without_looking() {
+        use std::os::unix::fs::FileTypeExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("control");
+        let (sink, events) = std::sync::mpsc::channel();
+        spawn_looking(path.clone(), sink, std::time::Duration::from_secs(3600));
+        until_read(&path);
+        events.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        until_read(&path);
+        events.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        let other = dir.path().join("other");
+        std::fs::write(&other, "").unwrap();
+        std::fs::rename(&other, &path).unwrap();
+        // A line sent to the file would go into it, so wait for the pipe to be back first.
+        let start = std::time::Instant::now();
+        while !std::fs::symlink_metadata(&path).unwrap().file_type().is_fifo() {
+            assert!(start.elapsed() < std::time::Duration::from_secs(5), "the pipe made again");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         until_read(&path);
         events.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
     }
