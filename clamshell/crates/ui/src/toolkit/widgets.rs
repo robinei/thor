@@ -8,7 +8,7 @@ use clamshell_state::levels::slider::Control;
 
 use super::scroll::Scrolled;
 use super::style::{self, Look, SURFACE_HI, Text, Tone};
-use super::{Frame, PadKey, Track};
+use super::{Frame, PadKey, PadUse, Track};
 use crate::gfx::icons::Icon;
 use crate::gfx::{Align, Canvas, Column, Keep, LINE, Rect, Rgb};
 
@@ -17,10 +17,10 @@ use crate::gfx::{Align, Canvas, Column, Keep, LINE, Rect, Rgb};
 /// under it. When they don't all fit, the row scrolls: it starts as far along as it must for the current
 /// tab and the one after it to show, so a tap on the last shown brings the next in, and a dim ‹ or › at an
 /// end says there are more that way. A tap on ‹ or › is a tap on the nearest tab hidden that way, which
-/// then shows. A focused tab has the focus ring if `ringed`; without it, as for the Library's tabs, where
-/// the pad's focus is only ever on the current tab, the current tab's look shows the focus. Returns where
-/// the next tab would start.
-pub fn tabs<'a, I>(f: &mut Frame, area: Rect, size: f32, inner: f32, max: f32, ringed: bool, items: I) -> f32
+/// then shows. The pad's focus on the row is on the current tab, which then has the focus ring in place of
+/// the amber line; left and right open the tab beside it (see [`PadUse::Tab`]). Returns where the next tab
+/// would start.
+pub fn tabs<'a, I>(f: &mut Frame, area: Rect, size: f32, inner: f32, max: f32, items: I) -> f32
 where
     I: IntoIterator<Item = (Id, Option<Icon>, &'a str, bool)>,
     I::IntoIter: Clone,
@@ -64,6 +64,8 @@ where
         (false, 0) => (area.x, room + marker),
         (false, _) => (area.x + marker, room),
     };
+    // The row is named by where its targets start, which no other row's do.
+    let row = u16::try_from(f.targets_drawn()).unwrap_or(u16::MAX);
     let mut x = left;
     let mut hidden_after = None;
     for (id, icon, name, current) in items.clone().skip(start) {
@@ -74,23 +76,26 @@ where
             hidden_after = Some(id);
             break;
         }
-        f.button_ringed(id, r, r, Look::TAB, ringed, |f| {
+        let focused = f.s.pointer().focused(&id);
+        f.button(id, r, Look::TAB, |f| {
             let tone = if current { Tone::High } else { Tone::Dim };
             if let Some(icon) = icon {
                 f.c.icon(icon, Rect::new(r.x + inner, r.y + (r.h - icon_w) / 2.0, icon_w, icon_w), tone);
             }
             f.c.text_fit(Rect::new(r.x + inner + lead, r.y, text_w + 0.5, r.h), size, tone, name, Keep::Start);
-            if current {
+            if current && !focused {
                 f.c.fill(Rect::new(r.x + inner, r.y + r.h - 4.0, lead + text_w, 2.0), Tone::Accent);
             }
         });
+        f.pad_use(PadUse::Tab { row, current });
         x += r.w;
     }
     let more = |f: &mut Frame, id: Id, r: Rect, mark: &str| {
         let tone = if f.pressed(&id) { Tone::High } else { Tone::Dim };
-        f.button_ringed(id, r, r, Look::TAB, ringed, |f| {
+        f.button(id, r, Look::TAB, |f| {
             f.c.text_in(r, size, tone, mark, Align::Center);
         });
+        f.pad_use(PadUse::TabMore { row });
     };
     if let Some((id, ..)) = start.checked_sub(1).and_then(|before| items.clone().nth(before)) {
         more(f, id, Rect::new(area.x, area.y, marker, area.h), "‹");

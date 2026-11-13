@@ -5,7 +5,8 @@
 //! Where the pad may go: anywhere on both screens while it may use the main screen (one of ClamShell's
 //! apps is in front, see clamshell-state's `Pad::on_top`), and otherwise on the second screen only. On a
 //! view's list ([`PadUse::List`]) the list takes the pad's moves as it declared ([`PadOut::moves`]); on
-//! targets reached by holding A ([`PadUse::Held`]) the pad stays among them.
+//! targets reached by holding A ([`PadUse::Held`]) the pad stays among them. A row of tabs
+//! ([`PadUse::Tab`]) is come into on its current tab, and a tab the focus moves to is opened.
 
 use clamshell_state::{Event, Hold, Id, LevelEvent, PadInput, PointerEvent, RowPart, State};
 use xkeysym::Keysym;
@@ -103,7 +104,7 @@ pub fn focus_screen(s: &State, d: &impl Drawn) -> Screen {
 pub fn focus_bottom(s: &State, d: &impl Drawn, memory: &Screens<Option<Id>>) -> Option<Event> {
     let bottom = Some(Screen::Bottom);
     let current = s.pointer().focus().cloned().filter(|id| drawn_on(d, bottom, id));
-    let remembered = memory.bottom.clone().filter(|id| drawn_on(d, bottom, id));
+    let remembered = memory.bottom.clone().filter(|id| enterable(d, Screen::Bottom, id));
     let first = || first_moved_to(d, Screen::Bottom);
     let target = current.or(remembered).or_else(|| default_focus(d, Screen::Bottom)).or_else(first)?;
     Some(PointerEvent::Focus(target).into())
@@ -111,7 +112,42 @@ pub fn focus_bottom(s: &State, d: &impl Drawn, memory: &Screens<Option<Id>>) -> 
 
 /// The first target on `screen` the pad moves to: not one only touch reaches, or one reached by holding A.
 fn first_moved_to(d: &impl Drawn, screen: Screen) -> Option<Id> {
-    d.targets(screen).iter().find(|t| matches!(t.pad, PadUse::Moves | PadUse::List)).map(|t| t.id.clone())
+    d.targets(screen).iter().find(|t| entered(d, screen, t)).map(|t| t.id.clone())
+}
+
+/// Whether the pad comes to `t` on `screen` by moving, from outside its row if it is a tab's: a row of tabs
+/// is come into on its current tab, or on any of its tabs while it has none (see [`PadUse::Tab`]).
+fn entered(d: &impl Drawn, screen: Screen, t: &Target) -> bool {
+    match t.pad {
+        PadUse::Moves | PadUse::List | PadUse::Tab { current: true, .. } => true,
+        PadUse::Tab { row, current: false } => !d.targets(screen).iter().any(|o| o.pad == PadUse::Tab { row, current: true }),
+        PadUse::Touch | PadUse::Held | PadUse::TabMore { .. } => false,
+    }
+}
+
+/// Whether `id` is drawn on `screen`, and if it is a tab, one the pad comes to (see [`entered`]): the focus
+/// remembered on a tab no longer current goes elsewhere.
+fn enterable(d: &impl Drawn, screen: Screen, id: &Id) -> bool {
+    drawn_in(d, Some(screen), id).is_some_and(|t| !matches!(t.pad, PadUse::Tab { .. } | PadUse::TabMore { .. }) || entered(d, screen, t))
+}
+
+/// The row of tabs the focus is on, with its screen.
+fn tab_row(d: &impl Drawn, focus: &Id) -> Option<(Screen, u16)> {
+    Screen::BOTH.into_iter().find_map(|screen| match d.targets(screen).iter().find(|t| &t.id == focus)?.pad {
+        PadUse::Tab { row, .. } | PadUse::TabMore { row } => Some((screen, row)),
+        _ => None,
+    })
+}
+
+/// The focus coming to `id`. A tab the pad comes to is opened, after the focus is on it, so the focused tab
+/// is the current one; one the focus is already on is not.
+fn focus_on(s: &State, d: &impl Drawn, id: Id) -> Events {
+    let opens = s.pointer().focus() != Some(&id)
+        && Screen::BOTH
+            .into_iter()
+            .any(|screen| d.targets(screen).iter().any(|t| t.id == id && matches!(t.pad, PadUse::Tab { current: false, .. } | PadUse::TabMore { .. })));
+    let open = opens.then(|| PointerEvent::Activate(id.clone()).into());
+    events(Some(PointerEvent::Focus(id).into()), open)
 }
 
 /// Moves the focus to the other screen, while the pad may use both. It goes where it last was on that
@@ -121,9 +157,8 @@ pub fn switch_screen(s: &State, d: &impl Drawn, memory: &mut Screens<Option<Id>>
     let from = focus_screen(s, d);
     let to = from.other();
     memory[from] = s.pointer().focus().cloned();
-    let drawn = |id: &Id| drawn_on(d, Some(to), id);
-    let remembered = memory[to].clone().filter(drawn);
-    let target = remembered.or_else(|| default_focus(d, to).filter(drawn)).or_else(|| first_moved_to(d, to))?;
+    let remembered = memory[to].clone().filter(|id| enterable(d, to, id));
+    let target = remembered.or_else(|| default_focus(d, to).filter(|id| drawn_on(d, Some(to), id))).or_else(|| first_moved_to(d, to))?;
     Some(PointerEvent::Focus(target).into())
 }
 
@@ -134,8 +169,8 @@ pub fn candidates<'d>(s: &State, d: &'d impl Drawn) -> impl Iterator<Item = (Scr
     let held = on_held(s, d);
     let pad = if held.is_some() { PadUse::Held } else { PadUse::Moves };
     let on = move |screen: &Screen| held.map_or(usable(s, *screen), |h| h == *screen);
-    let reached = move |t: &Target| t.pad == pad || (pad == PadUse::Moves && t.pad == PadUse::List);
-    Screen::BOTH.into_iter().filter(on).flat_map(move |screen| reachable(d, screen).map(move |t| (screen, t))).filter(move |(_, t)| reached(t))
+    let reached = move |screen: Screen, t: &Target| if pad == PadUse::Held { t.pad == pad } else { entered(d, screen, t) };
+    Screen::BOTH.into_iter().filter(on).flat_map(move |screen| reachable(d, screen).map(move |t| (screen, t))).filter(move |(screen, t)| reached(*screen, t))
 }
 
 /// `t` on `screen` placed in the plane [`nav::step`] works in.
@@ -150,14 +185,14 @@ fn placed(d: &impl Drawn, screen: Screen, t: &Target) -> NavTarget {
 }
 
 /// Pad-style focus movement over the screens' targets, as if the second screen were right below the
-/// main one.
-pub fn navigate(s: &State, d: &impl Drawn, memory: &Screens<Option<Id>>, dir: Dir) -> Option<Event> {
+/// main one. A tab it comes to is also opened (see [`PadUse::Tab`]).
+pub fn navigate(s: &State, d: &impl Drawn, memory: &Screens<Option<Id>>, dir: Dir) -> Events {
     // On targets reached by holding A, up and down move through them only.
     if on_held(s, d).is_some() {
         let rows = candidates(s, d).map(|(screen, t)| placed(d, screen, t));
         return match dir {
-            Dir::Up | Dir::Down => nav::step(rows, s.pointer().focus(), dir).map(|id| PointerEvent::Focus(id).into()),
-            Dir::Left | Dir::Right => None,
+            Dir::Up | Dir::Down => events(nav::step(rows, s.pointer().focus(), dir).map(|id| PointerEvent::Focus(id).into()), None),
+            Dir::Left | Dir::Right => events(None, None),
         };
     }
     // On a view's list, its moves are its own; one it doesn't take goes by direction, as down past a
@@ -165,19 +200,29 @@ pub fn navigate(s: &State, d: &impl Drawn, memory: &Screens<Option<Id>>, dir: Di
     if let Some(screen) = in_list(s, d)
         && let Some(taken) = d.pad(screen).moves.and_then(|moves| moves(s, PadMove::Dir(dir)))
     {
-        return taken;
+        return events(taken, None);
     }
     // Without the main screen, only the second screen is used. If the focus is elsewhere, it moves there
     // first.
     if !usable(s, Screen::Top) && focus_screen(s, d) != Screen::Bottom {
-        return focus_bottom(s, d, memory);
+        return events(focus_bottom(s, d, memory), None);
     }
     // On a drawn target that sets a level, left and right step the level.
     if let (Some(focus), Dir::Left | Dir::Right) = (s.pointer().focus(), dir)
         && let Some(Drag::Level(level, _)) = drawn_in(d, None, focus).and_then(|t| t.drag)
     {
         let step = if dir == Dir::Left { -1 } else { 1 };
-        return Some(LevelEvent::Step(level, step).into());
+        return events(Some(LevelEvent::Step(level, step).into()), None);
+    }
+    // On a row of tabs, left and right open the tab beside, or the one hidden behind ‹ or ›. Past the
+    // row's end, the focus moves on by direction.
+    if let (Some(focus), Dir::Left | Dir::Right) = (s.pointer().focus(), dir)
+        && let Some((screen, row)) = tab_row(d, focus)
+    {
+        let along = d.targets(screen).iter().filter(|t| matches!(t.pad, PadUse::Tab { row: r, .. } | PadUse::TabMore { row: r } if r == row));
+        if let Some(id) = nav::step(along.map(|t| placed(d, screen, t)), Some(focus), dir).filter(|id| id != focus) {
+            return focus_on(s, d, id);
+        }
     }
     // In a scrolled list, up and down go to the row above or below, whether it is shown or not; the
     // list scrolls to it. Past either end, the focus moves on by direction.
@@ -195,11 +240,14 @@ pub fn navigate(s: &State, d: &impl Drawn, memory: &Screens<Option<Id>>, dir: Di
                 }
                 id => id,
             };
-            return Some(PointerEvent::Focus(id).into());
+            return events(Some(PointerEvent::Focus(id).into()), None);
         }
     }
     let all = candidates(s, d).map(|(screen, t)| placed(d, screen, t));
-    nav::step(all, s.pointer().focus(), dir).map(|id| PointerEvent::Focus(id).into())
+    match nav::step(all, s.pointer().focus(), dir) {
+        Some(id) => focus_on(s, d, id),
+        None => events(None, None),
+    }
 }
 
 /// What the pad's A, or Enter, does. It presses the focused target if that is drawn where the pad may
@@ -458,7 +506,7 @@ mod tests {
         assert_eq!(press(&s, &d, &memory), Some(PadPress::Press(Id::Tab(Tab::Sysinfo), Hold::Long)));
         // Moving from a lost focus starts at the first target.
         focus(&mut s, Id::Settings(SettingsId::Env));
-        assert_eq!(navigate(&s, &d, &memory, Dir::Right), Some(PointerEvent::Focus(entry(&s, 0)).into()));
+        assert_eq!(navigate(&s, &d, &memory, Dir::Right).next(), Some(PointerEvent::Focus(entry(&s, 0)).into()));
     }
 
     #[test]
@@ -478,7 +526,7 @@ mod tests {
         assert!(s.library_view().in_actions(s.pointer()));
         assert!(!s.pad().on_top(), "a game is in front");
         let memory = Screens::default();
-        assert_eq!(navigate(&s, &d, &memory, Dir::Down), Some(PointerEvent::Focus(Id::Tab(s.bottom().tab())).into()));
+        assert_eq!(navigate(&s, &d, &memory, Dir::Down).next(), Some(PointerEvent::Focus(Id::Tab(s.bottom().tab())).into()));
         assert!(candidates(&s, &d).all(|(screen, _)| screen == Screen::Bottom));
         assert!(shoulder(&s, &d, 1).next().is_some(), "the shoulders step the tabs");
     }
@@ -502,8 +550,8 @@ mod tests {
         );
         let memory = Screens::default();
         focus(&mut s, part(3, RowPart::Edit));
-        assert_eq!(navigate(&s, &d, &memory, Dir::Down), Some(PointerEvent::Focus(part(4, RowPart::Main)).into()));
-        assert_eq!(navigate(&s, &d, &memory, Dir::Up), Some(PointerEvent::Focus(part(2, RowPart::Edit)).into()), "not drawn: the same part");
+        assert_eq!(navigate(&s, &d, &memory, Dir::Down).next(), Some(PointerEvent::Focus(part(4, RowPart::Main)).into()));
+        assert_eq!(navigate(&s, &d, &memory, Dir::Up).next(), Some(PointerEvent::Focus(part(2, RowPart::Edit)).into()), "not drawn: the same part");
     }
 
     #[test]
@@ -536,8 +584,8 @@ mod tests {
         focus(&mut s, g);
         let memory = Screens::default();
         assert_eq!(in_list(&s, &d), Some(Screen::Top));
-        assert_eq!(navigate(&s, &d, &memory, Dir::Up), Some(Event::Home), "taken");
-        assert_eq!(navigate(&s, &d, &memory, Dir::Down), Some(PointerEvent::Focus(entry(&s, 1)).into()), "declined: by direction");
+        assert_eq!(navigate(&s, &d, &memory, Dir::Up).next(), Some(Event::Home), "taken");
+        assert_eq!(navigate(&s, &d, &memory, Dir::Down).next(), Some(PointerEvent::Focus(entry(&s, 1)).into()), "declined: by direction");
         assert_eq!((shoulder(&s, &d, 1).collect::<Vec<_>>(), trigger(&s, &d, 1)), (vec![Event::HomeTap], Some(Event::HomeTap)));
     }
 
@@ -556,12 +604,12 @@ mod tests {
         focus(&mut s, Id::Settings(SettingsId::Env));
         let memory = Screens::default();
         assert_eq!(in_list(&s, &d), Some(Screen::Bottom));
-        assert_eq!(navigate(&s, &d, &memory, Dir::Up), Some(Event::Home), "taken");
+        assert_eq!(navigate(&s, &d, &memory, Dir::Up).next(), Some(Event::Home), "taken");
         assert_eq!((shoulder(&s, &d, 1).collect::<Vec<_>>(), trigger(&s, &d, 1)), (vec![Event::HomeTap], Some(Event::HomeTap)));
         // Off the list, the directions go by direction.
         focus(&mut s, Id::Tab(Tab::Sysinfo));
         assert_eq!(in_list(&s, &d), None);
-        assert_eq!(navigate(&s, &d, &memory, Dir::Down), Some(PointerEvent::Focus(Id::Settings(SettingsId::Tile(Setting::Power))).into()));
+        assert_eq!(navigate(&s, &d, &memory, Dir::Down).next(), Some(PointerEvent::Focus(Id::Settings(SettingsId::Tile(Setting::Power))).into()));
     }
 
     #[test]
@@ -576,11 +624,11 @@ mod tests {
         focus(&mut s, Id::LibraryView(LibraryViewId::Launch));
         assert!(s.library_view().in_actions(s.pointer()));
         let memory = Screens::default();
-        assert_eq!(navigate(&s, &d, &memory, Dir::Down), Some(PointerEvent::Focus(Id::LibraryView(LibraryViewId::Favourite)).into()));
-        assert_eq!(navigate(&s, &d, &memory, Dir::Left), None, "not out to the list");
+        assert_eq!(navigate(&s, &d, &memory, Dir::Down).next(), Some(PointerEvent::Focus(Id::LibraryView(LibraryViewId::Favourite)).into()));
+        assert_eq!(navigate(&s, &d, &memory, Dir::Left).next(), None, "not out to the list");
         focus(&mut s, Id::LibraryView(LibraryViewId::Pin));
         assert_eq!(
-            navigate(&s, &d, &memory, Dir::Down),
+            navigate(&s, &d, &memory, Dir::Down).next(),
             Some(PointerEvent::Focus(Id::LibraryView(LibraryViewId::Pin)).into()),
             "not down to the second screen"
         );
@@ -597,7 +645,7 @@ mod tests {
         focus(&mut s, last.clone());
         let memory = Screens::default();
         for dir in [Dir::Down, Dir::Right] {
-            let to = navigate(&s, &d, &memory, dir);
+            let to = navigate(&s, &d, &memory, dir).next();
             assert!(
                 !matches!(&to, Some(Event::Pointer(PointerEvent::Focus(Id::LibraryView(LibraryViewId::Launch | LibraryViewId::Favourite))))),
                 "{dir:?}: {to:?}"
@@ -619,11 +667,11 @@ mod tests {
             Fake(Screens { top: vec![], bottom: vec![t(0.0, 0.0, Id::List(ListId::Wifi)), t(0.0, 30.0, row(3)), t(0.0, 40.0, row(4))] }, Screens::default());
         let memory = Screens::default();
         focus(&mut s, row(4));
-        assert_eq!(navigate(&s, &d, &memory, Dir::Down), Some(PointerEvent::Focus(row(5)).into()), "not drawn: the list scrolls to it");
+        assert_eq!(navigate(&s, &d, &memory, Dir::Down).next(), Some(PointerEvent::Focus(row(5)).into()), "not drawn: the list scrolls to it");
         focus(&mut s, row(3));
-        assert_eq!(navigate(&s, &d, &memory, Dir::Up), Some(PointerEvent::Focus(row(2)).into()));
+        assert_eq!(navigate(&s, &d, &memory, Dir::Up).next(), Some(PointerEvent::Focus(row(2)).into()));
         // Sideways and past the ends, the focus moves by direction but never onto the list's area.
-        assert_ne!(navigate(&s, &d, &memory, Dir::Left), Some(PointerEvent::Focus(Id::List(ListId::Wifi)).into()));
+        assert_ne!(navigate(&s, &d, &memory, Dir::Left).next(), Some(PointerEvent::Focus(Id::List(ListId::Wifi)).into()));
     }
 
     /// Left and right step the level a focused target sets, as its drag declares; on one not drawn they
@@ -638,11 +686,11 @@ mod tests {
         d.0.bottom.push(Target { drag: Some(Drag::Level(Level::Stream(2), track)), ..t(0.0, 70.0, Level::Stream(2).id()) });
         let memory = Screens::default();
         focus(&mut s, Level::Stream(2).id());
-        assert_eq!(navigate(&s, &d, &memory, Dir::Left), Some(LevelEvent::Step(Level::Stream(2), -1).into()));
-        assert_eq!(navigate(&s, &d, &memory, Dir::Right), Some(LevelEvent::Step(Level::Stream(2), 1).into()));
+        assert_eq!(navigate(&s, &d, &memory, Dir::Left).next(), Some(LevelEvent::Step(Level::Stream(2), -1).into()));
+        assert_eq!(navigate(&s, &d, &memory, Dir::Right).next(), Some(LevelEvent::Step(Level::Stream(2), 1).into()));
         // Not drawn: the focus moves.
         focus(&mut s, Level::Stream(3).id());
-        assert!(matches!(navigate(&s, &d, &memory, Dir::Right), Some(Event::Pointer(PointerEvent::Focus(_)))));
+        assert!(matches!(navigate(&s, &d, &memory, Dir::Right).next(), Some(Event::Pointer(PointerEvent::Focus(_)))));
     }
 
     #[test]
@@ -651,5 +699,37 @@ mod tests {
         assert_eq!(desktop_key(Keysym::space), Some(PadInput::A(true)));
         assert_eq!(desktop_key(Keysym::q), Some(PadInput::Shoulder(-1)));
         assert_eq!(desktop_key(Keysym::x), None);
+    }
+
+    /// A row of tabs is come into on its current tab: by direction, and by Select to a remembered focus
+    /// on a tab that is no longer current. In a row without a current tab, any tab is come to, and opened.
+    #[test]
+    fn a_row_of_tabs_is_come_into_on_its_current_tab() {
+        use clamshell_state::SettingsLevel;
+        let scope = |level| Id::Settings(SettingsId::Scope(level));
+        let tab = |x: f32, level, current| Target { pad: PadUse::Tab { row: 0, current }, ..t(x, 50.0, scope(level)) };
+        let mut s = state();
+        let mut d = drawn(&s);
+        d.0.bottom =
+            vec![tab(0.0, SettingsLevel::Global, false), tab(50.0, SettingsLevel::Content, true), t(0.0, 80.0, Id::Settings(SettingsId::Tile(Setting::Power)))];
+        let tile = Id::Settings(SettingsId::Tile(Setting::Power));
+        let memory = Screens::default();
+        focus(&mut s, tile.clone());
+        assert_eq!(navigate(&s, &d, &memory, Dir::Up).collect::<Vec<_>>(), [PointerEvent::Focus(scope(SettingsLevel::Content)).into()], "not the tab above");
+        // Left along the row opens the tab beside.
+        focus(&mut s, scope(SettingsLevel::Content));
+        let left: Vec<Event> = navigate(&s, &d, &memory, Dir::Left).collect();
+        assert_eq!(left, [PointerEvent::Focus(scope(SettingsLevel::Global)).into(), PointerEvent::Activate(scope(SettingsLevel::Global)).into()]);
+        // Select back to a focus remembered on the tab no longer current goes to the first target the pad
+        // comes to (the start declared isn't drawn here): the current tab.
+        let mut memory = Screens { top: None, bottom: Some(scope(SettingsLevel::Global)) };
+        let g = entry(&s, 0);
+        focus(&mut s, g);
+        assert_eq!(switch_screen(&s, &d, &mut memory), Some(PointerEvent::Focus(scope(SettingsLevel::Content)).into()));
+        // With no current tab in the row, the tab come to by direction is opened.
+        d.0.bottom = vec![tab(0.0, SettingsLevel::Global, false), tab(50.0, SettingsLevel::Content, false), t(0.0, 80.0, tile.clone())];
+        focus(&mut s, tile);
+        let up: Vec<Event> = navigate(&s, &d, &memory, Dir::Up).collect();
+        assert_eq!(up, [PointerEvent::Focus(scope(SettingsLevel::Global)).into(), PointerEvent::Activate(scope(SettingsLevel::Global)).into()]);
     }
 }

@@ -8,7 +8,7 @@
 == top.png (top; the pad on both screens)
 start "zelda-lttp"; back -
 -- library
-Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Collection(5): ^"zelda-lttp" v"metroid-zm" <"browse:Files/Home" >"ff6"
+Collection(0): ^"zelda-lttp" v"metroid-zm" <"browse:Files/Home" >"ff6"
 "zelda-lttp": ^[ListStep(0)] v"metroid-zm" <"browse:Files/Home" >"ff6"
 "metroid-zm": ^"zelda-lttp" v"mk-ds" <"browse:Files/Home" >"ff6"
 "mk-ds": ^"metroid-zm" v"ff6" <"browse:Files/Home" >"ff6"
@@ -19,24 +19,24 @@ Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Colle
 == top-tab2.png (top; the pad on both screens)
 start "ff6"; back -
 -- library
-Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Collection(5): ^"ff6" v"metroid-zm" <"zelda-lttp" >"tv:Cosmos"
+Collection(1): ^"ff6" v"metroid-zm" <"zelda-lttp" >"tv:Cosmos"
 "ff6": ^[ListStep(0)] v"metroid-zm" <"zelda-lttp" >"tv:Cosmos"
 "metroid-zm": ^"ff6" vTab(Keyboard) <"zelda-lttp" >"tv:Cosmos"
 == top-tab2-down.png (top; the pad on both screens)
 start "metroid-zm"; back -
 -- library as in top-tab2.png except
-Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Collection(5): v"ff6"
+Collection(1): v"ff6"
 "ff6": ^[ListStep(-1)]
 == top-back.png (top; the pad on both screens)
 start "zelda-lttp"; back -
 -- library as in top.png except
-Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Collection(5), "zelda-lttp": >"metroid-zm"
+Collection(0), "zelda-lttp": >"metroid-zm"
 "metroid-zm": >[CollectionStep(1)]
 "mk-ds", "ff6", "dark-souls", "hades", "celeste": >"metroid-zm"
 == top-played.png (top; the pad on both screens)
 start "zelda-lttp"; back -
 -- library
-Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Collection(5), Collection(6), Collection(7): ^"zelda-lttp" v"metroid-zm" <"zelda-lttp" >"metroid-zm"
+Collection(2): ^"zelda-lttp" v"metroid-zm" <"zelda-lttp" >"metroid-zm"
 "zelda-lttp": ^[ListStep(0)] v"metroid-zm" <[CollectionStep(-1)] >"metroid-zm"
 "metroid-zm": ^"zelda-lttp" v"mk-ds" <"zelda-lttp" >[CollectionStep(1)]
 "mk-ds": ^"metroid-zm" v"ff6" <"zelda-lttp" >"metroid-zm"
@@ -47,7 +47,7 @@ Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Colle
 == top-switch.png (top; the pad on both screens)
 start "ff6"; back -
 -- library as in top-played.png except
-Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Collection(5), Collection(6), Collection(7): ^"mk-ds" v"dark-souls"
+Collection(2): ^"mk-ds" v"dark-souls"
 "zelda-lttp": ^[ListStep(-3)]
 == top-actions.png (top; the pad on the Library's actions)
 start Launch; back Focus "ff6"
@@ -58,20 +58,20 @@ Pin: ^Favourite v- <- >-
 == top-folder.png (top; the pad on both screens)
 start "tv:Cosmos"; back -
 -- library
-Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Collection(5): ^"tv:Cosmos" v"tv:Cosmos" <"ff6" >"desktop:steam"
+Collection(2): ^"tv:Cosmos" v"tv:Cosmos" <"ff6" >"desktop:steam"
 "tv:Cosmos": ^[ListStep(0)] vTab(Keyboard) <"ff6" >"desktop:steam"
 == top-group.png (top; the pad on both screens)
 start "tv:Cosmos/Season 1/10. The Edge of Forever.mkv"; back Activate Up
 -- library
-Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Collection(5), Collection(6): ^"tv:Cosmos/Season 1/2. One Voice in the Cosmic Fugue.mkv" vUp <"ff6" >"desktop:steam"
-Up: ^Collection(1) v"tv:Cosmos/Season 1/1. The Shores of the Cosmic Ocean.mkv" <"tv:Cosmos/Season 1/1. The Shores of the Cosmic Ocean.mkv" >Collection(2)
+Collection(3): ^"tv:Cosmos/Season 1/2. One Voice in the Cosmic Fugue.mkv" vUp <"ff6" >"desktop:steam"
+Up: ^Collection(3) v"tv:Cosmos/Season 1/1. The Shores of the Cosmic Ocean.mkv" <"tv:Cosmos/Season 1/1. The Shores of the Cosmic Ocean.mkv" >Collection(3)
 "tv:Cosmos/Season 1/1. The Shores of the Cosmic Ocean.mkv": ^[ListStep(-2)] v"tv:Cosmos/Season 1/2. One Voice in the Cosmic Fugue.mkv" <"ff6" >"desktop:steam"
 "tv:Cosmos/Season 1/2. One Voice in the Cosmic Fugue.mkv": ^"tv:Cosmos/Season 1/1. The Shores of the Cosmic Ocean.mkv" v"tv:Cosmos/Season 1/10. The Edge of Forever.mkv" <"ff6" >"desktop:steam"
 "tv:Cosmos/Season 1/10. The Edge of Forever.mkv": ^"tv:Cosmos/Season 1/2. One Voice in the Cosmic Fugue.mkv" vTab(Keyboard) <"ff6" >"desktop:steam"
 == top-recent.png (top; the pad on both screens)
 start "tv:Cosmos/Season 1/1. The Shores of the Cosmic Ocean.mkv"; back -
 -- library
-Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Collection(5), Collection(6): ^"tv:Cosmos/Season 1/1. The Shores of the Cosmic Ocean.mkv" v"tv:Cosmos/Season 1/1. The Shores of the Cosmic Ocean.mkv" <"browse:Files/Home" >"zelda-lttp"
+Collection(0): ^"tv:Cosmos/Season 1/1. The Shores of the Cosmic Ocean.mkv" v"tv:Cosmos/Season 1/1. The Shores of the Cosmic Ocean.mkv" <"browse:Files/Home" >"zelda-lttp"
 "tv:Cosmos/Season 1/1. The Shores of the Cosmic Ocean.mkv": ^[ListStep(0)] vTab(Keyboard) <"browse:Files/Home" >"zelda-lttp"
 == top-problem-elsewhere.png (top; the pad on both screens)
 start "zelda-lttp"; back -
@@ -82,15 +82,15 @@ start "tv:Cosmos"; back -
 == top-music-artist.png (top; the pad on both screens)
 start "music:Artist/Album One"; back Activate Up
 -- library
-Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Collection(5), Collection(6): ^"music:Artist/Album One" v"music:Artist/Album Two" <"tv:Cosmos" >"desktop:steam"
-Up: ^Collection(2) v"music:Artist/Album One" <"music:Artist/Album One" >Collection(2)
+Collection(3): ^"music:Artist/Album One" v"music:Artist/Album Two" <"tv:Cosmos" >"desktop:steam"
+Up: ^Collection(3) v"music:Artist/Album One" <"music:Artist/Album One" >Collection(3)
 "music:Artist/Album One": ^[ListStep(0)] v"music:Artist/Album Two" <"tv:Cosmos" >"desktop:steam"
 "music:Artist/Album Two": ^"music:Artist/Album One" v"music:Artist/Live.flac" <"tv:Cosmos" >"desktop:steam"
 "music:Artist/Live.flac": ^"music:Artist/Album Two" vTab(Keyboard) <"tv:Cosmos" >"desktop:steam"
 == top-folder-icon.png (top; the pad on both screens)
 start "zelda-lttp"; back -
 -- library
-Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Collection(5): ^"place:steam" v"metroid-zm" <"browse:Files/Home" >"ff6"
+Collection(0): ^"place:steam" v"metroid-zm" <"browse:Files/Home" >"ff6"
 "place:steam": ^[ListStep(-1)] v"zelda-lttp" <"browse:Files/Home" >"ff6"
 "zelda-lttp": ^"place:steam" v"metroid-zm" <"browse:Files/Home" >"ff6"
 "metroid-zm": ^"zelda-lttp" v"mk-ds" <"browse:Files/Home" >"ff6"
@@ -101,11 +101,6 @@ Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Colle
 start Collection(0); back -
 -- library
 Collection(0): ^[ListStep(0)] vTab(Dock) <"browse:Files/Home" >"ff6"
-Collection(1): ^Collection(0) vTab(Keyboard) <"browse:Files/Home" >"ff6"
-Collection(2): ^Collection(0) vTab(Touchpad) <"browse:Files/Home" >"ff6"
-Collection(3): ^Collection(0) vTab(Sysinfo) <"browse:Files/Home" >"ff6"
-Collection(4): ^Collection(0) vControl(Volume) <"browse:Files/Home" >"ff6"
-Collection(5): ^Collection(0) vTab(Bluetooth) <"browse:Files/Home" >"ff6"
 == bottom.png (bottom; the pad on both screens)
 start "zelda-lttp"; back -
 -- bar
@@ -140,15 +135,42 @@ start "zelda-lttp"; back -
 start Tile(Hud); back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vTile(Curve)
-Tab(Dock), Tab(Settings): vScope(Global)
-Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vScope(Runner)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vScope(Runner)
+Tab(Wifi), Tab(Power): vTile(Hud)
+-- screen
+Scope(Runner): ^Tab(Touchpad) vTile(FpsCap) <Scope(Global) >Tab(Touchpad)
+Tile(Power): ^Scope(Runner) vTile(Resolution) <Tab(Dock) >Tile(FpsCap)
+Tile(FpsCap): ^Scope(Runner) vTile(Scaling) <Tile(Power) >Tile(Refresh)
+Tile(Refresh): ^Scope(Runner) vTile(Size) <Tile(FpsCap) >Tile(Hud)
+Tile(Hud): ^Tab(Power) vTile(AntiAliasing) <Tile(Refresh) >Tile(Curve)
+Tile(Curve): ^PadMouse vTile(Sharpen) <Tile(Hud) >Tab(Windows)
+Tile(Resolution): ^Tile(Power) vTile(Keymap) <Tab(Dock) >Tile(Scaling)
+Tile(Scaling): ^Tile(FpsCap) vTile(Lights) <Tile(Resolution) >Tile(Size)
+Tile(Size): ^Tile(Refresh) vTile(PadMouse) <Tile(Scaling) >Tile(AntiAliasing)
+Tile(AntiAliasing): ^Tile(Hud) vTile(BottomScreen) <Tile(Size) >Tile(Sharpen)
+Tile(Sharpen): ^Tile(Curve) vTile(Background) <Tile(AntiAliasing) >Tab(Windows)
+Tile(Keymap): ^Tile(Resolution) vEnv <Tab(Dock) >Tile(Lights)
+Tile(Lights): ^Tile(Scaling) vTile(Fan) <Tile(Keymap) >Tile(PadMouse)
+Tile(PadMouse): ^Tile(Size) vTile(CpuMax) <Tile(Lights) >Tile(BottomScreen)
+Tile(BottomScreen): ^Tile(AntiAliasing) vTile(GpuMax) <Tile(PadMouse) >Tile(Background)
+Tile(Background): ^Tile(Sharpen) vTile(Rumble) <Tile(BottomScreen) >Tab(Windows)
+Env: ^Tile(Keymap) vTile(X86) <Tab(Dock) >Tile(Fan)
+Tile(Fan): ^Tile(Lights) vTile(VulkanDriver) <Env >Tile(CpuMax)
+Tile(CpuMax): ^Tile(PadMouse) vTile(Scrolling) <Tile(Fan) >Tile(GpuMax)
+Tile(GpuMax): ^Tile(BottomScreen) vReset <Tile(CpuMax) >Tile(Rumble)
+Tile(Rumble): ^Tile(Background) vTile(BigCores) <Tile(GpuMax) >Tab(Windows)
+== settings-global.png (bottom; the pad on both screens)
+start "ff6"; back -
+-- bar as in bottom.png except
+Tab(Windows), PadMouse, Tab(Time): vTile(Curve)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume): vScope(Global)
+Control(Brightness), Tab(Bluetooth): vTile(Refresh)
 Tab(Wifi), Tab(Power): vTile(Hud)
 -- screen
 Scope(Global): ^Tab(Dock) vTile(Power) <Tab(Dock) >Scope(Runner)
-Scope(Runner): ^Tab(Touchpad) vTile(FpsCap) <Scope(Global) >Tab(Touchpad)
 Tile(Power): ^Scope(Global) vTile(Resolution) <Scope(Global) >Tile(FpsCap)
-Tile(FpsCap): ^Scope(Runner) vTile(Scaling) <Tile(Power) >Tile(Refresh)
-Tile(Refresh): ^Scope(Runner) vTile(Size) <Tile(FpsCap) >Tile(Hud)
+Tile(FpsCap): ^Scope(Global) vTile(Scaling) <Tile(Power) >Tile(Refresh)
+Tile(Refresh): ^Control(Brightness) vTile(Size) <Tile(FpsCap) >Tile(Hud)
 Tile(Hud): ^Tab(Power) vTile(AntiAliasing) <Tile(Refresh) >Tile(Curve)
 Tile(Curve): ^PadMouse vTile(Sharpen) <Tile(Hud) >Tab(Windows)
 Tile(Resolution): ^Tile(Power) vTile(Keymap) <Scope(Global) >Tile(Scaling)
@@ -164,23 +186,13 @@ Tile(Background): ^Tile(Sharpen) vTile(Rumble) <Tile(BottomScreen) >Tab(Windows)
 Env: ^Tile(Keymap) vTile(X86) <Scope(Global) >Tile(Fan)
 Tile(Fan): ^Tile(Lights) vTile(VulkanDriver) <Env >Tile(CpuMax)
 Tile(CpuMax): ^Tile(PadMouse) vTile(Scrolling) <Tile(Fan) >Tile(GpuMax)
-Tile(GpuMax): ^Tile(BottomScreen) vReset <Tile(CpuMax) >Tile(Rumble)
+Tile(GpuMax): ^Tile(BottomScreen) vTile(BigCores) <Tile(CpuMax) >Tile(Rumble)
 Tile(Rumble): ^Tile(Background) vTile(BigCores) <Tile(GpuMax) >Tab(Windows)
-== settings-global.png (bottom; the pad on both screens)
-start "ff6"; back -
--- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time): vTile(Curve)
-Tab(Dock), Tab(Settings): vScope(Global)
-Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vScope(Runner)
-Tab(Wifi), Tab(Power): vTile(Hud)
--- screen as in settings-running.png except
-Tile(GpuMax): vTile(BigCores)
 == settings.png (bottom; the pad on both screens)
 start Tile(Resolution); back -
 -- bar as in bottom.png except
 Tab(Windows), PadMouse, Tab(Time): vTile(Curve)
-Tab(Dock), Tab(Settings): vScope(Global)
-Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vScope(Runner)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vScope(Runner)
 Tab(Wifi), Tab(Power): vTile(Hud)
 -- screen as in settings-running.png
 == settings-menu.png (bottom; the pad on both screens)
@@ -750,7 +762,7 @@ Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Vo
 == top-filter.png (top; the pad on both screens)
 start Key[2,7]; back -
 -- library
-Collection(0), Collection(1), Collection(2), Collection(3), Collection(4), Collection(5): ^"ff6" v"ff6" <"browse:Files/Home" >"ff6"
+Collection(0): ^"ff6" v"ff6" <"browse:Files/Home" >"ff6"
 "ff6": ^[ListStep(0)] vTab(Keyboard) <"browse:Files/Home" >[CollectionStep(1)]
 == time.png (bottom; the pad on both screens)
 start Tab(Time); back -
@@ -848,65 +860,47 @@ start CloseHelp; back Activate CloseHelp
 == library-edit.png (top; the pad on both screens)
 start Edit(Tab(2)); back Activate Edit(Done)
 -- library
-Edit(Tab(0)): ^- vEdit(Row(0)) <- >Edit(Tab(1))
-Edit(Tab(1)): ^- vEdit(Row(0)) <Edit(Tab(0)) >Edit(Tab(2))
 Edit(Tab(2)): ^- vEdit(Row(0)) <Edit(Tab(1)) >Edit(Tab(3))
-Edit(Tab(3)): ^- vEdit(Row(0)) <Edit(Tab(2)) >Edit(Tab(4))
-Edit(Tab(4)): ^- vEdit(Row(0)) <Edit(Tab(3)) >Edit(Tab(5))
-Edit(Tab(5)): ^- vEdit(Row(0)) <Edit(Tab(4)) >Edit(Tab(6))
-Edit(Tab(6)): ^- vEdit(Row(0)) <Edit(Tab(5)) >Edit(NewTab)
-Edit(NewTab): ^- vEdit(Row(0)) <Edit(Tab(6)) >Edit(Sources)
+Edit(NewTab): ^- vEdit(Row(0)) <Edit(Rename) >Edit(Sources)
 Edit(Sources): ^- vEdit(Row(0)) <Edit(NewTab) >Edit(Runners)
 Edit(Runners): ^- vEdit(Row(0)) <Edit(Sources) >Edit(Done)
 Edit(Done): ^- vEdit(Row(0)) <Edit(Runners) >-
-Edit(Row(0)): ^Edit(Tab(1)) vEdit(Row(1)) <Edit(Tab(0)) >Edit(Tab(2))
-Edit(Row(1)): ^Edit(Row(0)) vEdit(Row(2)) <Edit(Tab(0)) >Edit(Rename)
-Edit(Row(2)): ^Edit(Row(1)) vEdit(Row(3)) <Edit(Tab(0)) >Edit(Rename)
-Edit(Row(3)): ^Edit(Row(2)) vEdit(Rename) <Edit(Tab(0)) >Edit(Rename)
-Edit(Rename): ^Edit(Row(3)) vEdit(Cut) <Edit(Row(3)) >Edit(Tab(6))
-Edit(Cut): ^Edit(Rename) vEdit(Icon) <Edit(Row(3)) >Edit(Tab(6))
-Edit(Icon): ^Edit(Cut) vEdit(Picture) <Edit(Row(3)) >Edit(Tab(6))
-Edit(Picture): ^Edit(Icon) vTab(Bluetooth) <Edit(Row(3)) >Edit(Tab(6))
+Edit(Row(0)): ^Edit(Tab(2)) vEdit(Row(1)) <- >Edit(Tab(2))
+Edit(Row(1)): ^Edit(Row(0)) vEdit(Row(2)) <- >Edit(Rename)
+Edit(Row(2)): ^Edit(Row(1)) vEdit(Row(3)) <- >Edit(Rename)
+Edit(Row(3)): ^Edit(Row(2)) vEdit(Rename) <- >Edit(Rename)
+Edit(Rename): ^Edit(Row(3)) vEdit(Cut) <Edit(Row(3)) >Edit(NewTab)
+Edit(Cut): ^Edit(Rename) vEdit(Icon) <Edit(Row(3)) >Edit(NewTab)
+Edit(Icon): ^Edit(Cut) vEdit(Picture) <Edit(Row(3)) >Edit(NewTab)
+Edit(Picture): ^Edit(Icon) vTab(Bluetooth) <Edit(Row(3)) >Edit(NewTab)
 == library-edit-cut.png (top; the pad on both screens)
 start Edit(Row(0)); back Activate Edit(Done)
 -- library
-Edit(Tab(0)): ^- vEdit(Row(0)) <- >Edit(Tab(1))
-Edit(Tab(1)): ^- vEdit(Row(0)) <Edit(Tab(0)) >Edit(Tab(2))
 Edit(Tab(2)): ^- vEdit(Row(0)) <Edit(Tab(1)) >Edit(Tab(3))
-Edit(Tab(3)): ^- vEdit(Row(0)) <Edit(Tab(2)) >Edit(Tab(4))
-Edit(Tab(4)): ^- vEdit(Row(0)) <Edit(Tab(3)) >Edit(Tab(5))
-Edit(Tab(5)): ^- vEdit(Row(0)) <Edit(Tab(4)) >Edit(Tab(6))
-Edit(Tab(6)): ^- vEdit(Row(0)) <Edit(Tab(5)) >Edit(NewTab)
-Edit(NewTab): ^- vEdit(Row(0)) <Edit(Tab(6)) >Edit(Sources)
+Edit(NewTab): ^- vEdit(Row(0)) <Edit(Rename) >Edit(Sources)
 Edit(Sources): ^- vEdit(Row(0)) <Edit(NewTab) >Edit(Runners)
 Edit(Runners): ^- vEdit(Row(0)) <Edit(Sources) >Edit(Done)
 Edit(Done): ^- vEdit(Row(0)) <Edit(Runners) >-
-Edit(Row(0)): ^Edit(Tab(1)) vEdit(Row(1)) <Edit(Tab(0)) >Edit(Tab(2))
-Edit(Row(1)): ^Edit(Row(0)) vEdit(Row(2)) <Edit(Tab(0)) >Edit(Rename)
-Edit(Row(2)): ^Edit(Row(1)) vEdit(Row(3)) <Edit(Tab(0)) >Edit(Rename)
-Edit(Row(3)): ^Edit(Row(2)) vEdit(Rename) <Edit(Tab(0)) >Edit(Rename)
-Edit(Rename): ^Edit(Row(3)) vEdit(Paste) <Edit(Row(3)) >Edit(Tab(6))
-Edit(Paste): ^Edit(Rename) vEdit(Icon) <Edit(Row(3)) >Edit(Tab(6))
-Edit(Icon): ^Edit(Paste) vEdit(Picture) <Edit(Row(3)) >Edit(Tab(6))
-Edit(Picture): ^Edit(Icon) vTab(Bluetooth) <Edit(Row(3)) >Edit(Tab(6))
+Edit(Row(0)): ^Edit(Tab(2)) vEdit(Row(1)) <- >Edit(Tab(2))
+Edit(Row(1)): ^Edit(Row(0)) vEdit(Row(2)) <- >Edit(Rename)
+Edit(Row(2)): ^Edit(Row(1)) vEdit(Row(3)) <- >Edit(Rename)
+Edit(Row(3)): ^Edit(Row(2)) vEdit(Rename) <- >Edit(Rename)
+Edit(Rename): ^Edit(Row(3)) vEdit(Paste) <Edit(Row(3)) >Edit(NewTab)
+Edit(Paste): ^Edit(Rename) vEdit(Icon) <Edit(Row(3)) >Edit(NewTab)
+Edit(Icon): ^Edit(Paste) vEdit(Picture) <Edit(Row(3)) >Edit(NewTab)
+Edit(Picture): ^Edit(Icon) vTab(Bluetooth) <Edit(Row(3)) >Edit(NewTab)
 == library-edit-icons.png (top; the pad on both screens)
 start Edit(Icon); back Activate Edit(Done)
 -- library
-Edit(Tab(0)): ^- vEdit(Row(0)) <- >Edit(Tab(1))
-Edit(Tab(1)): ^- vEdit(Row(0)) <Edit(Tab(0)) >Edit(Tab(2))
 Edit(Tab(2)): ^- vEdit(Row(0)) <Edit(Tab(1)) >Edit(Tab(3))
-Edit(Tab(3)): ^- vEdit(Row(0)) <Edit(Tab(2)) >Edit(Tab(4))
-Edit(Tab(4)): ^- vEdit(Row(0)) <Edit(Tab(3)) >Edit(Tab(5))
-Edit(Tab(5)): ^- vEdit(Row(0)) <Edit(Tab(4)) >Edit(Tab(6))
-Edit(Tab(6)): ^- vEdit(Row(0)) <Edit(Tab(5)) >Edit(NewTab)
-Edit(NewTab): ^- vEdit(Row(0)) <Edit(Tab(6)) >Edit(Sources)
+Edit(NewTab): ^- vEdit(Row(0)) <Edit(Rename) >Edit(Sources)
 Edit(Sources): ^- vEdit(Row(0)) <Edit(NewTab) >Edit(Runners)
 Edit(Runners): ^- vEdit(Row(0)) <Edit(Sources) >Edit(Done)
 Edit(Done): ^- vEdit(Row(0)) <Edit(Runners) >-
-Edit(Row(0)): ^Edit(Tab(1)) vEdit(Row(1)) <Edit(Tab(0)) >Edit(Tab(2))
-Edit(Row(1)): ^Edit(Row(0)) vEdit(Row(2)) <Edit(Tab(0)) >Edit(Rename)
-Edit(Row(2)): ^Edit(Row(1)) vEdit(Row(3)) <Edit(Tab(0)) >Edit(Rename)
-Edit(Row(3)): ^Edit(Row(2)) vEdit(Rename) <Edit(Tab(0)) >Edit(Rename)
+Edit(Row(0)): ^Edit(Tab(2)) vEdit(Row(1)) <- >Edit(Tab(2))
+Edit(Row(1)): ^Edit(Row(0)) vEdit(Row(2)) <- >Edit(Rename)
+Edit(Row(2)): ^Edit(Row(1)) vEdit(Row(3)) <- >Edit(Rename)
+Edit(Row(3)): ^Edit(Row(2)) vEdit(Rename) <- >Edit(Rename)
 Edit(Rename): ^Edit(Row(3)) vEdit(Paste) <Edit(Row(3)) >Edit(IconChoice(1))
 Edit(Paste): ^Edit(Rename) vEdit(Icon) <Edit(Row(3)) >Edit(IconChoice(1))
 Edit(Icon): ^Edit(Paste) vEdit(Picture) <Edit(IconChoice(0)) >Edit(IconChoice(1))
@@ -928,18 +922,12 @@ Edit(IconChoice(13)): ^Edit(IconChoice(10)) vTab(Power) <Edit(IconChoice(12)) >E
 == library-edit-scrolled.png (top; the pad on both screens)
 start Edit(Tab(6)); back Activate Edit(Done)
 -- library
-Edit(Tab(1)): ^- vEdit(Row(0)) <Edit(Tab(0)) >Edit(Tab(2))
-Edit(Tab(2)): ^- vEdit(Row(0)) <Edit(Tab(1)) >Edit(Tab(3))
-Edit(Tab(3)): ^- vEdit(Row(0)) <Edit(Tab(2)) >Edit(Tab(4))
-Edit(Tab(4)): ^- vEdit(Row(0)) <Edit(Tab(3)) >Edit(Tab(5))
-Edit(Tab(5)): ^- vEdit(Row(0)) <Edit(Tab(4)) >Edit(Tab(6))
 Edit(Tab(6)): ^- vEdit(Row(0)) <Edit(Tab(5)) >Edit(NewTab)
-Edit(Tab(0)): ^- vEdit(Row(0)) <- >Edit(Tab(1))
 Edit(NewTab): ^- vEdit(Row(0)) <Edit(Tab(6)) >Edit(Sources)
 Edit(Sources): ^- vEdit(Row(0)) <Edit(NewTab) >Edit(Runners)
 Edit(Runners): ^- vEdit(Row(0)) <Edit(Sources) >Edit(Done)
 Edit(Done): ^- vEdit(Row(0)) <Edit(Runners) >-
-Edit(Row(0)): ^Edit(Tab(2)) vEdit(Rename) <Edit(Tab(1)) >Edit(Tab(2))
+Edit(Row(0)): ^Edit(Tab(6)) vEdit(Rename) <- >Edit(Rename)
 Edit(Rename): ^Edit(Row(0)) vEdit(Paste) <Edit(Row(0)) >Edit(NewTab)
 Edit(Paste): ^Edit(Rename) vEdit(Icon) <Edit(Row(0)) >Edit(NewTab)
 Edit(Icon): ^Edit(Paste) vTab(Bluetooth) <Edit(Row(0)) >Edit(NewTab)
@@ -952,38 +940,26 @@ Edit(Tab(2)): ^- vEdit(Row(0)) <Edit(Tab(1)) >Edit(Tab(3))
 Edit(Tab(3)): ^- vEdit(Row(0)) <Edit(Tab(2)) >Edit(Tab(4))
 Edit(Tab(4)): ^- vEdit(Row(0)) <Edit(Tab(3)) >Edit(Tab(5))
 Edit(Tab(5)): ^- vEdit(Row(0)) <Edit(Tab(4)) >Edit(Tab(6))
-Edit(Tab(6)): ^- vEdit(Row(0)) <Edit(Tab(5)) >Edit(NewTab)
-Edit(NewTab): ^- vEdit(Row(0)) <Edit(Tab(6)) >Edit(Sources)
+Edit(NewTab): ^- vEdit(Row(0)) <Edit(Tab(5)) >Edit(Sources)
 Edit(Sources): ^- vEdit(Row(0)) <Edit(NewTab) >Edit(Runners)
-Edit(Runners): ^- vEdit(Row(0)) <Edit(Sources) >Edit(Done)
-Edit(Done): ^- vEdit(Row(0)) <Edit(Runners) >-
+Edit(Done): ^- vEdit(Row(0)) <Edit(Sources) >-
 Edit(Row(0)): ^Edit(Tab(1)) vEdit(Row(1)) <Edit(Tab(0)) >Edit(Tab(2))
 Edit(Row(1)): ^Edit(Row(0)) vEdit(Row(2)) <Edit(Tab(0)) >Edit(Tab(2))
 Edit(Row(2)): ^Edit(Row(1)) vEdit(Row(3)) <Edit(Tab(0)) >Edit(Open)
 Edit(Row(3)): ^Edit(Row(2)) vEdit(Row(4)) <Edit(Tab(0)) >Edit(Open)
 Edit(Row(4)): ^Edit(Row(3)) vEdit(Row(5)) <Edit(Tab(0)) >Edit(Open)
 Edit(Row(5)): ^Edit(Row(4)) vEdit(MoveUp) <Edit(Tab(0)) >Edit(MoveUp)
-Edit(Open): ^Edit(Row(4)) vEdit(MoveUp) <Edit(Row(5)) >Edit(Tab(6))
-Edit(MoveUp): ^Edit(Open) vEdit(MoveDown) <Edit(Row(5)) >Edit(Tab(6))
-Edit(MoveDown): ^Edit(MoveUp) vEdit(Remove) <Edit(Row(5)) >Edit(Tab(6))
-Edit(Remove): ^Edit(MoveDown) vTab(Bluetooth) <Edit(Row(5)) >Edit(Tab(6))
+Edit(Open): ^Edit(Row(4)) vEdit(MoveUp) <Edit(Row(5)) >Edit(NewTab)
+Edit(MoveUp): ^Edit(Open) vEdit(MoveDown) <Edit(Row(5)) >Edit(NewTab)
+Edit(MoveDown): ^Edit(MoveUp) vEdit(Remove) <Edit(Row(5)) >Edit(NewTab)
+Edit(Remove): ^Edit(MoveDown) vTab(Bluetooth) <Edit(Row(5)) >Edit(NewTab)
 == library-edit-form.png (top; the pad on both screens)
 start Edit(Field(3)); back Activate Edit(Cancel)
 -- library
-Edit(Tab(0)): ^- vEdit(Field(0)) <- >Edit(Tab(1))
-Edit(Tab(1)): ^- vEdit(Field(0)) <Edit(Tab(0)) >Edit(Tab(2))
-Edit(Tab(2)): ^- vEdit(Field(0)) <Edit(Tab(1)) >Edit(Tab(3))
-Edit(Tab(3)): ^- vEdit(Field(0)) <Edit(Tab(2)) >Edit(Tab(4))
-Edit(Tab(4)): ^- vEdit(Field(0)) <Edit(Tab(3)) >Edit(Tab(5))
-Edit(Tab(5)): ^- vEdit(Choice(0)) <Edit(Tab(4)) >Edit(Tab(6))
-Edit(Tab(6)): ^- vEdit(Choice(0)) <Edit(Tab(5)) >Edit(NewTab)
-Edit(NewTab): ^- vEdit(Choice(0)) <Edit(Tab(6)) >Edit(Sources)
-Edit(Sources): ^- vEdit(Choice(0)) <Edit(NewTab) >Edit(Runners)
-Edit(Runners): ^- vEdit(Choice(0)) <Edit(Sources) >Edit(Done)
-Edit(Done): ^- vEdit(Choice(0)) <Edit(Runners) >-
-Edit(Field(0)): ^Edit(Tab(2)) vEdit(Field(1)) <Edit(Tab(0)) >Edit(Choice(0))
+Edit(Done): ^- vEdit(Choice(0)) <Edit(Choice(0)) >-
+Edit(Field(0)): ^Edit(Done) vEdit(Field(1)) <Edit(Field(2)) >Edit(Choice(0))
 Edit(Field(1)): ^Edit(Field(0)) vEdit(Field(2)) <Edit(Field(2)) >Edit(Pick(2))
-Edit(Field(2)): ^Edit(Field(1)) vEdit(Field(3)) <Edit(Tab(0)) >Edit(Pick(2))
+Edit(Field(2)): ^Edit(Field(1)) vEdit(Field(3)) <Edit(Save) >Edit(Pick(2))
 Edit(Pick(2)): ^Edit(Field(1)) vEdit(Field(3)) <Edit(Field(2)) >Edit(Choice(2))
 Edit(Field(3)): ^Edit(Field(2)) vEdit(Field(4)) <Edit(Field(2)) >Edit(Pick(2))
 Edit(Field(4)): ^Edit(Field(3)) vEdit(Field(5)) <Edit(Field(2)) >Edit(Choice(4))
@@ -991,18 +967,18 @@ Edit(Field(5)): ^Edit(Field(4)) vEdit(Field(6)) <Edit(Field(2)) >Edit(Choice(5))
 Edit(Field(6)): ^Edit(Field(5)) vEdit(Field(7)) <Edit(Save) >Edit(Choice(6))
 Edit(Field(7)): ^Edit(Field(6)) vEdit(Field(8)) <Edit(Save) >Edit(Choice(7))
 Edit(Field(8)): ^Edit(Field(7)) vEdit(Cancel) <Edit(Save) >Edit(Choice(8))
-Edit(Save): ^Edit(Field(8)) vTab(Settings) <Edit(Tab(0)) >Edit(Cancel)
+Edit(Save): ^Edit(Field(8)) vTab(Settings) <- >Edit(Cancel)
 Edit(Cancel): ^Edit(Field(8)) vTab(Touchpad) <Edit(Save) >Edit(Field(8))
-Edit(Choice(0)): ^Edit(Runners) vEdit(Choice(1)) <Edit(Field(0)) >Edit(Runners)
-Edit(Choice(1)): ^Edit(Choice(0)) vEdit(Choice(2)) <Edit(Field(1)) >Edit(Runners)
-Edit(Choice(2)): ^Edit(Choice(1)) vEdit(Choice(3)) <Edit(Pick(2)) >Edit(Runners)
-Edit(Choice(3)): ^Edit(Choice(2)) vEdit(Choice(4)) <Edit(Field(3)) >Edit(Runners)
-Edit(Choice(4)): ^Edit(Choice(3)) vEdit(Choice(5)) <Edit(Field(4)) >Edit(Runners)
-Edit(Choice(5)): ^Edit(Choice(4)) vEdit(Choice(6)) <Edit(Field(5)) >Edit(Runners)
-Edit(Choice(6)): ^Edit(Choice(5)) vEdit(Choice(7)) <Edit(Field(6)) >Edit(Runners)
-Edit(Choice(7)): ^Edit(Choice(6)) vEdit(Choice(8)) <Edit(Field(7)) >Edit(Runners)
-Edit(Choice(8)): ^Edit(Choice(7)) vEdit(Choice(9)) <Edit(Field(8)) >Edit(Runners)
-Edit(Choice(9)): ^Edit(Choice(8)) vEdit(Cancel) <Edit(Field(8)) >Edit(Runners)
+Edit(Choice(0)): ^Edit(Done) vEdit(Choice(1)) <Edit(Field(0)) >Edit(Done)
+Edit(Choice(1)): ^Edit(Choice(0)) vEdit(Choice(2)) <Edit(Field(1)) >Edit(Done)
+Edit(Choice(2)): ^Edit(Choice(1)) vEdit(Choice(3)) <Edit(Pick(2)) >Edit(Done)
+Edit(Choice(3)): ^Edit(Choice(2)) vEdit(Choice(4)) <Edit(Field(3)) >Edit(Done)
+Edit(Choice(4)): ^Edit(Choice(3)) vEdit(Choice(5)) <Edit(Field(4)) >Edit(Done)
+Edit(Choice(5)): ^Edit(Choice(4)) vEdit(Choice(6)) <Edit(Field(5)) >Edit(Done)
+Edit(Choice(6)): ^Edit(Choice(5)) vEdit(Choice(7)) <Edit(Field(6)) >Edit(Done)
+Edit(Choice(7)): ^Edit(Choice(6)) vEdit(Choice(8)) <Edit(Field(7)) >Edit(Done)
+Edit(Choice(8)): ^Edit(Choice(7)) vEdit(Choice(9)) <Edit(Field(8)) >Edit(Done)
+Edit(Choice(9)): ^Edit(Choice(8)) vEdit(Cancel) <Edit(Field(8)) >Edit(Done)
 == library-edit-runners.png (top; the pad on both screens)
 start Edit(Runners); back Activate Edit(Done)
 -- library
@@ -1012,17 +988,15 @@ Edit(Tab(2)): ^- vEdit(Row(0)) <Edit(Tab(1)) >Edit(Tab(3))
 Edit(Tab(3)): ^- vEdit(Row(0)) <Edit(Tab(2)) >Edit(Tab(4))
 Edit(Tab(4)): ^- vEdit(Row(0)) <Edit(Tab(3)) >Edit(Tab(5))
 Edit(Tab(5)): ^- vEdit(Row(0)) <Edit(Tab(4)) >Edit(Tab(6))
-Edit(Tab(6)): ^- vEdit(Row(0)) <Edit(Tab(5)) >Edit(NewTab)
-Edit(NewTab): ^- vEdit(Row(0)) <Edit(Tab(6)) >Edit(Sources)
-Edit(Sources): ^- vEdit(Row(0)) <Edit(NewTab) >Edit(Runners)
+Edit(NewTab): ^- vEdit(Row(0)) <Edit(Tab(5)) >Edit(Runners)
 Edit(Runners): ^- vEdit(Row(0)) <Edit(Sources) >Edit(Done)
 Edit(Done): ^- vEdit(Row(0)) <Edit(Runners) >-
 Edit(Row(0)): ^Edit(Tab(1)) vEdit(Row(1)) <Edit(Tab(0)) >Edit(Tab(2))
 Edit(Row(1)): ^Edit(Row(0)) vEdit(Row(2)) <Edit(Tab(0)) >Edit(Tab(2))
 Edit(Row(2)): ^Edit(Row(1)) vEdit(Open) <Edit(Tab(0)) >Edit(Open)
-Edit(Open): ^Edit(Row(2)) vEdit(MoveUp) <Edit(Row(2)) >Edit(Tab(6))
-Edit(MoveUp): ^Edit(Open) vEdit(MoveDown) <Edit(Row(2)) >Edit(Tab(6))
-Edit(MoveDown): ^Edit(MoveUp) vTab(Bluetooth) <Edit(Row(2)) >Edit(Tab(6))
+Edit(Open): ^Edit(Row(2)) vEdit(MoveUp) <Edit(Row(2)) >Edit(NewTab)
+Edit(MoveUp): ^Edit(Open) vEdit(MoveDown) <Edit(Row(2)) >Edit(NewTab)
+Edit(MoveDown): ^Edit(MoveUp) vTab(Bluetooth) <Edit(Row(2)) >Edit(NewTab)
 == library-edit-command.png (bottom; the pad on both screens)
 start Editor(Insert(0)); back Activate Editor(Cancel)
 -- bar as in bottom.png except
@@ -1047,28 +1021,18 @@ Editor(Insert(4)): ^Editor(Save) vKey[0,8] <Editor(Insert(3)) >Key[0,9]
 == library-edit-command-top.png (top; the pad on both screens)
 start Edit(Row(0)); back Activate Edit(Cancel)
 -- library
-Edit(Tab(0)): ^- vEdit(Field(0)) <- >Edit(Tab(1))
-Edit(Tab(1)): ^- vEdit(Field(0)) <Edit(Tab(0)) >Edit(Tab(2))
-Edit(Tab(2)): ^- vEdit(Field(0)) <Edit(Tab(1)) >Edit(Tab(3))
-Edit(Tab(3)): ^- vEdit(Field(0)) <Edit(Tab(2)) >Edit(Tab(4))
-Edit(Tab(4)): ^- vEdit(Field(0)) <Edit(Tab(3)) >Edit(Tab(5))
-Edit(Tab(5)): ^- vEdit(Field(0)) <Edit(Tab(4)) >Edit(Tab(6))
-Edit(Tab(6)): ^- vEdit(Field(0)) <Edit(Tab(5)) >Edit(NewTab)
-Edit(NewTab): ^- vEdit(Field(0)) <Edit(Tab(6)) >Edit(Sources)
-Edit(Sources): ^- vEdit(Field(0)) <Edit(NewTab) >Edit(Runners)
-Edit(Runners): ^- vEdit(Field(0)) <Edit(Sources) >Edit(Done)
-Edit(Done): ^- vEdit(Field(0)) <Edit(Runners) >-
-Edit(Field(0)): ^Edit(Tab(2)) vEdit(Field(1)) <Edit(Tab(0)) >Edit(Tab(2))
-Edit(Field(1)): ^Edit(Field(0)) vEdit(Field(2)) <Edit(Tab(0)) >Edit(Tab(2))
+Edit(Done): ^- vEdit(Field(0)) <Edit(Field(0)) >-
+Edit(Field(0)): ^Edit(Done) vEdit(Field(1)) <Edit(Field(4)) >Edit(Pick(4))
+Edit(Field(1)): ^Edit(Field(0)) vEdit(Field(2)) <Edit(Field(4)) >Edit(Pick(4))
 Edit(Field(2)): ^Edit(Field(1)) vEdit(Field(3)) <Edit(Field(4)) >Edit(Pick(4))
 Edit(Field(3)): ^Edit(Field(2)) vEdit(Field(4)) <Edit(Field(4)) >Edit(Pick(4))
 Edit(Field(4)): ^Edit(Field(3)) vEdit(Field(5)) <Edit(Save) >Edit(Pick(4))
-Edit(Pick(4)): ^Edit(Field(3)) vEdit(Pick(6)) <Edit(Field(4)) >Edit(Tab(5))
+Edit(Pick(4)): ^Edit(Field(3)) vEdit(Pick(6)) <Edit(Field(4)) >Edit(Done)
 Edit(Field(5)): ^Edit(Field(4)) vEdit(Field(6)) <Edit(Field(4)) >Edit(Pick(4))
 Edit(Field(6)): ^Edit(Field(5)) vEdit(Field(7)) <Edit(Save) >Edit(Pick(6))
-Edit(Pick(6)): ^Edit(Pick(4)) vEdit(Field(7)) <Edit(Field(6)) >Edit(Tab(5))
+Edit(Pick(6)): ^Edit(Pick(4)) vEdit(Field(7)) <Edit(Field(6)) >Edit(Done)
 Edit(Field(7)): ^Edit(Field(6)) vEdit(Cancel) <Edit(Field(6)) >Edit(Pick(6))
-Edit(Save): ^Edit(Field(7)) vTab(Settings) <Edit(Tab(0)) >Edit(Cancel)
+Edit(Save): ^Edit(Field(7)) vTab(Settings) <- >Edit(Cancel)
 Edit(Cancel): ^Edit(Field(7)) vTab(Touchpad) <Edit(Save) >Edit(Field(7))
 == library-pick.png (top; the pad on both screens)
 start "browse:Files/Home/emulator.sh"; back Activate CancelPick

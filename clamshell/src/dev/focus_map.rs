@@ -30,9 +30,9 @@ pub enum Move {
     Stays,
     /// The focus goes to this target.
     To(Id),
-    /// This event, which moves the focus to the target given, or leaves it where it is (as a level's step
-    /// does).
-    Event(Event, Option<Id>),
+    /// These events, which move the focus to the target given, or leave it where it is (as a level's step
+    /// does). A tab the focus comes to is opened by a second event.
+    Event(Vec<Event>, Option<Id>),
 }
 
 impl Move {
@@ -48,7 +48,7 @@ impl Move {
         match self {
             Move::Stays => "-".into(),
             Move::To(id) => short(id),
-            Move::Event(e, None) => format!("[{}]", event(e)),
+            Move::Event(e, None) => format!("[{}]", e.iter().map(event).collect::<Vec<_>>().join(", ")),
             // Where the focus ends up says what the event did.
             Move::Event(_, Some(id)) => short(id),
         }
@@ -216,16 +216,16 @@ impl<'a> Mapper<'a> {
             let Some(view) = views.get(at) else {
                 break;
             };
-            let event = view.navigate(&state, dir);
-            let m = match event {
-                None => Move::Stays,
-                Some(Event::Pointer(PointerEvent::Focus(to))) if &to == id => Move::Stays,
-                Some(Event::Pointer(PointerEvent::Focus(to))) => Move::To(to),
-                Some(e) => {
-                    let after = self.replay(log, &[prefix.as_slice(), std::slice::from_ref(&e)].concat());
+            let events = view.navigate(&state, dir);
+            let m = match events.as_slice() {
+                [] => Move::Stays,
+                [Event::Pointer(PointerEvent::Focus(to))] if to == id => Move::Stays,
+                [Event::Pointer(PointerEvent::Focus(to))] => Move::To(to.clone()),
+                _ => {
+                    let after = self.replay(log, &[prefix.as_slice(), events.as_slice()].concat());
                     match after.pointer().focus() {
-                        Some(f) if f != id => Move::Event(e, Some(f.clone())),
-                        _ => Move::Event(e, None),
+                        Some(f) if f != id => Move::Event(events.clone(), Some(f.clone())),
+                        _ => Move::Event(events.clone(), None),
                     }
                 }
             };
@@ -236,9 +236,9 @@ impl<'a> Mapper<'a> {
                 // into the frame of the state it leads to.
                 let step = match &m {
                     Move::Event(e, _) => e.clone(),
-                    _ => PointerEvent::Focus(to.clone()).into(),
+                    _ => vec![PointerEvent::Focus(to.clone()).into()],
                 };
-                let prefix = [prefix.as_slice(), std::slice::from_ref(&step)].concat();
+                let prefix = [prefix.as_slice(), step.as_slice()].concat();
                 let shown_here = matches!(m, Move::To(_)) && views.get(at).is_some_and(|v| self.shown(v, &to));
                 let view = if shown_here {
                     at

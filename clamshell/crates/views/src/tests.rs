@@ -60,10 +60,10 @@ fn an_empty_tab_says_where_its_files_go() {
     assert!(!top_text(&state).contains("Nothing here yet"), "{}", top_text(&state));
 }
 
-/// A Library tab with the pad's focus, as an empty tab has it, draws no focus ring: its highlight and
-/// underline show it, as tabs with entries show none around them.
+/// The current tab shows either the focus ring, while the pad's focus is on it (as an empty Library tab
+/// has it), or the amber line under it, never both.
 #[test]
-fn a_focused_library_tab_has_no_ring() {
+fn a_focused_tab_has_the_ring_in_place_of_the_line() {
     use clamshell_state::{LibraryViewId, PointerEvent};
     use clamshell_ui::gfx::record::Op;
     let mut library = clamshell_library::demo::library();
@@ -71,11 +71,21 @@ fn a_focused_library_tab_has_no_ring() {
     let mut state = State::new(Init { library: Some(library), ..Init::default() });
     let tab = Id::LibraryView(LibraryViewId::Collection(0));
     assert_eq!(state.library_view().focus(), Some(tab.clone()));
+    let tabs_h = (1080.0 * library_view::TABS_H) as i32;
+    let amber = clamshell_ui::gfx::record::Rgba8::from(clamshell_ui::toolkit::style::Tone::Accent.color());
+    // The rings and the amber lines over the tabs.
+    let marks = |state: &State| {
+        let cmds = draw_top(state).cmds().to_vec();
+        let in_tabs = |c: &&clamshell_ui::gfx::record::Cmd| c.bounds.y0 < tabs_h;
+        let rings = cmds.iter().filter(in_tabs).filter(|c| matches!(c.op, Op::Outline { .. })).count();
+        let lines = cmds.iter().filter(in_tabs).filter(|c| matches!(c.op, Op::Fill { color, .. } | Op::HLine { color, .. } if color == amber)).count();
+        (rings, lines)
+    };
     state.apply(PointerEvent::Focus(tab.clone()).into(), &mut Vec::new());
     assert!(state.pointer().focused(&tab));
-    let tabs_h = (1080.0 * library_view::TABS_H) as i32;
-    let rings: Vec<_> = draw_top(&state).cmds().iter().filter(|c| matches!(c.op, Op::Outline { .. }) && c.bounds.y0 < tabs_h).copied().collect();
-    assert!(rings.is_empty(), "{rings:?}");
+    assert_eq!(marks(&state), (1, 0), "focused: the ring alone");
+    state.apply(PointerEvent::HideFocus.into(), &mut Vec::new());
+    assert_eq!(marks(&state), (0, 1), "not focused: the line alone");
 }
 
 fn demo() -> State {

@@ -17,7 +17,7 @@ use clamshell_ui::gfx::{Align, Keep, Rect};
 use clamshell_ui::toolkit::format::Fmt;
 use clamshell_ui::toolkit::scroll::Scrolled;
 use clamshell_ui::toolkit::style::{self, Look, Tone};
-use clamshell_ui::toolkit::{Frame, widgets};
+use clamshell_ui::toolkit::{Frame, PadUse, widgets};
 
 /// Draws the edit mode over `screen`. Returns how many list rows fit, as the Library's list does.
 pub(super) fn draw(f: &mut Frame, screen: Rect, edit: &Edit) -> usize {
@@ -44,11 +44,18 @@ pub(super) fn draw(f: &mut Frame, screen: Rect, edit: &Edit) -> usize {
     let (size, inner) = (h * TAB_TEXT, pad * 0.5);
     let lists_w = f.c.text_width(size, "Sources") + f.c.text_width(size, "Runners") + inner * 4.0;
     let right = lists_w + tabs_h + h * 0.2 + pad * 2.0;
-    let end = widgets::tabs(f, Rect::new(pad, 0.0, w - pad - right, tabs_h), size, inner, f32::INFINITY, true, items);
+    let first = f.targets_drawn();
+    let end = widgets::tabs(f, Rect::new(pad, 0.0, w - pad - right, tabs_h), size, inner, f32::INFINITY, items);
     f.text_button(EditId::NewTab.into(), Rect::new(end, 0.0, tabs_h, tabs_h), size, Tone::Fn, "+", Align::Center);
     let lists =
         [(EditId::Sources.into(), None, "Sources", edit.panel() == Panel::Sources), (EditId::Runners.into(), None, "Runners", edit.panel() == Panel::Runners)];
-    widgets::tabs(f, Rect::new(w - pad - h * 0.2 - pad - lists_w, 0.0, lists_w + 1.0, tabs_h), size, inner, f32::INFINITY, true, lists);
+    widgets::tabs(f, Rect::new(w - pad - h * 0.2 - pad - lists_w, 0.0, lists_w + 1.0, tabs_h), size, inner, f32::INFINITY, lists);
+    // The pad opens a tab as it comes to it, and another tab closes the form open without saving it, so
+    // while a form is open the pad stays off the tabs (and +, which does nothing then); it leaves the
+    // form by Save or Cancel.
+    if edit.form().is_some() {
+        f.pad_use_since(first, PadUse::Touch);
+    }
     done(f, Rect::new(w - pad - h * 0.2, 0.0, h * 0.2, tabs_h), size);
 
     let body = Rect::new(pad, tabs_h + pad * 0.5, w - 2.0 * pad, h - tabs_h - pad * 1.5);

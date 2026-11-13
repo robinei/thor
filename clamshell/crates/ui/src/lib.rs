@@ -232,8 +232,8 @@ impl PadView {
     }
 
     /// What moving the pad in `dir` does, with nothing remembered of where the focus was on each screen.
-    pub fn navigate(&self, state: &State, dir: Dir) -> Option<Event> {
-        input::focus::navigate(state, self, &screens::Screens::default(), dir)
+    pub fn navigate(&self, state: &State, dir: Dir) -> Vec<Event> {
+        input::focus::navigate(state, self, &screens::Screens::default(), dir).collect()
     }
 
     /// Where the pad's focus is when it is next used: the focus if it is drawn where the pad may go,

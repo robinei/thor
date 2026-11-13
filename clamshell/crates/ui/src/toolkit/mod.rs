@@ -53,6 +53,14 @@ pub enum PadUse {
     Held,
     /// By moving to it, and on it the pad's moves are its list's (see [`PadOut::moves`]).
     List,
+    /// A tab of a row of tabs (see [`widgets::tabs`]), the row named by where its targets start among the
+    /// screen's. The pad comes into a row on its current tab, or on any of its tabs while it has none; on
+    /// a tab, left and right go along the row. A tab the focus comes to is opened, so the focused tab is
+    /// always the current one.
+    Tab { row: u16, current: bool },
+    /// A row's ‹ or ›, which stands for the nearest tab hidden that way: the pad reaches it only along its
+    /// row, and opens that tab.
+    TabMore { row: u16 },
 }
 
 /// What a finger along a target sets, as the view declares it (see [`Frame::drag`]).
@@ -244,12 +252,6 @@ impl<'f, 'c> Frame<'f, 'c> {
     /// [`Frame::button`] for something drawn smaller than its target. The background and the focus ring
     /// follow `shown`, and the target is `rect`.
     pub fn button_in(&mut self, id: Id, rect: Rect, shown: Rect, look: Look, content: impl FnOnce(&mut Self)) {
-        self.button_ringed(id, rect, shown, look, true, content);
-    }
-
-    /// [`Frame::button`] with no focus ring when `ringed` is false, for a button whose content already
-    /// shows the focus (a tab that is current whenever it is focused).
-    pub fn button_ringed(&mut self, id: Id, rect: Rect, shown: Rect, look: Look, ringed: bool, content: impl FnOnce(&mut Self)) {
         let pressed = self.pressed(&id);
         let background = if pressed && look.press_fill { Some(PRESSED) } else { look.fill };
         if let Some(color) = background {
@@ -261,7 +263,7 @@ impl<'f, 'c> Frame<'f, 'c> {
             }
         }
         content(self);
-        if ringed && self.s.pointer().focused(&id) {
+        if self.s.pointer().focused(&id) {
             self.ring(shown, look);
         }
         let item = self.s.lists().item_key(&id);
@@ -346,10 +348,15 @@ impl<'f, 'c> Frame<'f, 'c> {
     }
 
     /// How the pad reaches the targets it moves to drawn since `first` (see [`Frame::targets_drawn`]); those
-    /// for fingers alone stay so.
+    /// for fingers alone stay so. A row of tabs among them is reached through its current tab alone, the
+    /// others left to fingers.
     pub fn pad_use_since(&mut self, first: usize, pad: PadUse) {
-        for t in self.targets.iter_mut().skip(first).filter(|t| t.pad == PadUse::Moves) {
-            t.pad = pad;
+        for t in self.targets.iter_mut().skip(first) {
+            t.pad = match t.pad {
+                PadUse::Moves | PadUse::Tab { current: true, .. } => pad,
+                PadUse::Tab { .. } | PadUse::TabMore { .. } => PadUse::Touch,
+                other => other,
+            };
         }
     }
 

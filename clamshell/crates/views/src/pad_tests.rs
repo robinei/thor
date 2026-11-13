@@ -95,7 +95,7 @@ fn picking_b_cancels_and_left_and_right_go_through_folders() {
     let d = frames(&s);
     assert_eq!(back(&s, &d), Some(PointerEvent::Activate(Id::LibraryView(LibraryViewId::CancelPick)).into()));
     let memory = Screens::default();
-    assert_eq!(navigate(&s, &d, &memory, Dir::Left), Some(PointerEvent::Activate(Id::LibraryView(LibraryViewId::Up)).into()));
+    assert_eq!(navigate(&s, &d, &memory, Dir::Left).next(), Some(PointerEvent::Activate(Id::LibraryView(LibraryViewId::Up)).into()));
 }
 
 /// The Device view's focus starts on its first row.
@@ -144,8 +144,8 @@ fn the_librarys_list_takes_the_pads_moves() {
     let g = entry(&s, 0);
     focus(&mut s, g);
     let d = frames(&s);
-    assert_eq!(navigate(&s, &d, &memory, Dir::Down), Some(LibraryViewEvent::ListStep(1).into()));
-    assert_eq!(navigate(&s, &d, &memory, Dir::Right), Some(LibraryViewEvent::CollectionStep(1).into()));
+    assert_eq!(navigate(&s, &d, &memory, Dir::Down).next(), Some(LibraryViewEvent::ListStep(1).into()));
+    assert_eq!(navigate(&s, &d, &memory, Dir::Right).next(), Some(LibraryViewEvent::CollectionStep(1).into()));
     let page = s.library_view().rows() as i32;
     assert_eq!(clamshell_ui::input::focus::shoulder(&s, &d, -1).collect::<Vec<_>>(), vec![LibraryViewEvent::ListStep(-page).into()], "a page");
     let len = s.library_view().list().len() as i32;
@@ -154,14 +154,14 @@ fn the_librarys_list_takes_the_pads_moves() {
     let g = entry(&s, 1);
     focus(&mut s, g);
     let d = frames(&s);
-    assert_eq!(navigate(&s, &d, &memory, Dir::Down), Some(LibraryViewEvent::ListStep(2).into()), "to entry 2");
-    assert_eq!(navigate(&s, &d, &memory, Dir::Up), Some(LibraryViewEvent::ListStep(0).into()), "to entry 0");
+    assert_eq!(navigate(&s, &d, &memory, Dir::Down).next(), Some(LibraryViewEvent::ListStep(2).into()), "to entry 2");
+    assert_eq!(navigate(&s, &d, &memory, Dir::Up).next(), Some(LibraryViewEvent::ListStep(0).into()), "to entry 0");
     // The last game: down goes on to the second screen.
     s.apply(LibraryViewEvent::ListStep(len).into(), &mut Vec::new());
     let last = entry(&s, len as usize - 1);
     focus(&mut s, last);
     let d = frames(&s);
-    let below = navigate(&s, &d, &memory, Dir::Down);
+    let below = navigate(&s, &d, &memory, Dir::Down).next();
     assert!(matches!(&below, Some(Event::Pointer(PointerEvent::Focus(id))) if !matches!(id, Id::LibraryView(_))), "{below:?}");
 }
 
@@ -229,12 +229,15 @@ fn left_and_right_step_the_players_and_a_controllers_player() {
     let memory = Screens::default();
     s.apply(PointerEvent::Focus(Id::Device(DeviceId::Players)).into(), &mut Vec::new());
     let d = frames(&s);
-    assert_eq!(navigate(&s, &d, &memory, Dir::Right), Some(Event::Controller(ControllerEvent::StepCount(1))));
-    assert_eq!(navigate(&s, &d, &memory, Dir::Left), Some(Event::Controller(ControllerEvent::StepCount(-1))));
+    assert_eq!(navigate(&s, &d, &memory, Dir::Right).next(), Some(Event::Controller(ControllerEvent::StepCount(1))));
+    assert_eq!(navigate(&s, &d, &memory, Dir::Left).next(), Some(Event::Controller(ControllerEvent::StepCount(-1))));
     s.apply(PointerEvent::Focus(Id::Device(DeviceId::Controller(0))).into(), &mut Vec::new());
     let d = frames(&s);
-    assert_eq!(navigate(&s, &d, &memory, Dir::Right), Some(Event::Controller(ControllerEvent::Step(0, 1))));
-    assert!(matches!(navigate(&s, &d, &memory, Dir::Up), Some(Event::Pointer(PointerEvent::Focus(Id::Device(DeviceId::Players))))), "up goes by direction");
+    assert_eq!(navigate(&s, &d, &memory, Dir::Right).next(), Some(Event::Controller(ControllerEvent::Step(0, 1))));
+    assert!(
+        matches!(navigate(&s, &d, &memory, Dir::Up).next(), Some(Event::Pointer(PointerEvent::Focus(Id::Device(DeviceId::Players))))),
+        "up goes by direction"
+    );
 }
 
 fn settings_core() -> clamshell_ui::Core {
@@ -600,10 +603,10 @@ fn on_help_the_pad_scrolls_and_b_closes() {
     let page = 12.0;
     assert!(shoulder(&s, &d, 1).eq([ListEvent::Scroll(ListId::Help, page).into()]));
     assert_eq!(trigger(&s, &d, -1), Some(ListEvent::Scroll(ListId::Help, -(clamshell_state::help::rows() as f32)).into()));
-    let up = navigate(&s, &d, &Screens::default(), Dir::Up);
+    let up = navigate(&s, &d, &Screens::default(), Dir::Up).next();
     assert!(matches!(up, None | Some(Event::Pointer(PointerEvent::Focus(Id::CloseHelp)))), "nothing above: {up:?}");
     assert!(
-        matches!(navigate(&s, &d, &Screens::default(), Dir::Down), Some(Event::Pointer(PointerEvent::Focus(id))) if !id.on_top()),
+        matches!(navigate(&s, &d, &Screens::default(), Dir::Down).next(), Some(Event::Pointer(PointerEvent::Focus(id))) if !id.on_top()),
         "on to the second screen"
     );
     assert_eq!(back(&s, &d), Some(PointerEvent::Activate(Id::CloseHelp).into()));
@@ -648,4 +651,105 @@ fn left_and_right_switch_tabs_in_one_press_each() {
             }
         }
     }
+}
+
+/// The settings' level tabs: the pad comes into the row on the current tab, even from below another,
+/// and left and right open the tab beside, the focus with them, so the focused tab is always the current
+/// one. Past the row's ends the focus stays.
+#[test]
+fn the_pad_opens_the_level_tab_it_moves_to() {
+    use clamshell_state::SettingsLevel;
+    let account = clamshell_state::setup::account::Account::NoHelper;
+    let mut s = State::new(Init { library: Some(clamshell_library::demo::library()), account, ..Init::default() });
+    s.apply(PointerEvent::Activate(Id::Tab(Tab::Settings)).into(), &mut Vec::new());
+    let scopes = |s: &State| {
+        let mut drawn: Vec<_> = frames(s).drawn(Screen::Bottom).into_iter().filter(|t| matches!(t.id, Id::Settings(SettingsId::Scope(_)))).collect();
+        drawn.sort_by(|a, b| a.rect[0].total_cmp(&b.rect[0]));
+        drawn.into_iter().map(|t| t.id).collect::<Vec<_>>()
+    };
+    let tabs = scopes(&s);
+    assert!(tabs.len() >= 2, "the selection has levels of its own: {tabs:?}");
+    let apply = |s: &mut State, events: Vec<Event>| {
+        for e in events {
+            s.apply(e, &mut Vec::new());
+        }
+    };
+    let shown = |s: &State| Id::Settings(SettingsId::Scope(s.panel().level_shown()));
+    s.apply(PointerEvent::Activate(tabs[0].clone()).into(), &mut Vec::new());
+    assert_eq!(shown(&s), Id::Settings(SettingsId::Scope(SettingsLevel::Global)));
+    focus(&mut s, tabs[0].clone());
+    let memory = Screens::default();
+    for (i, tab) in tabs.iter().enumerate().skip(1) {
+        let events: Vec<_> = navigate(&s, &frames(&s), &memory, Dir::Right).collect();
+        assert_eq!(events, vec![PointerEvent::Focus(tab.clone()).into(), PointerEvent::Activate(tab.clone()).into()], "right to tab {i}");
+        apply(&mut s, events);
+        assert_eq!((shown(&s), s.pointer().focus()), (tab.clone(), Some(tab)), "tab {i} opened, focused");
+    }
+    let last = tabs.last().cloned();
+    let events: Vec<_> = navigate(&s, &frames(&s), &memory, Dir::Right).collect();
+    assert!(events.iter().all(|e| !matches!(e, Event::Pointer(PointerEvent::Activate(_)))), "past the end nothing opens: {events:?}");
+    // From the grid's first tile, below All, up comes to the current tab, the last, and opens nothing.
+    let tile = frames(&s)
+        .drawn(Screen::Bottom)
+        .into_iter()
+        .filter(|t| matches!(t.id, Id::Settings(SettingsId::Tile(_))))
+        .min_by(|a, b| (a.rect[1], a.rect[0]).partial_cmp(&(b.rect[1], b.rect[0])).expect("numbers"))
+        .expect("a tile");
+    focus(&mut s, tile.id);
+    let events: Vec<_> = navigate(&s, &frames(&s), &memory, Dir::Up).collect();
+    assert_eq!(events, vec![PointerEvent::Focus(last.clone().expect("a tab")).into()]);
+    // Left from it opens the one before.
+    apply(&mut s, events);
+    let events: Vec<_> = navigate(&s, &frames(&s), &memory, Dir::Left).collect();
+    apply(&mut s, events);
+    assert_eq!(Some(shown(&s)), tabs.iter().rev().nth(1).cloned());
+}
+
+/// In the Library's edit mode, left and right on the places' tabs open the tab beside; from the last
+/// place tab the focus goes on to + and then to Sources, which it opens. While a source's form is open
+/// the pad stays off the tabs, since another tab would close the form unsaved.
+#[test]
+fn the_pad_opens_the_edit_modes_tabs_it_moves_to_but_not_from_a_form() {
+    use clamshell_state::library_view::edit::{EditId, Panel};
+    let account = clamshell_state::setup::account::Account::NoHelper;
+    let mut s = State::new(Init { library: Some(clamshell_library::demo::library()), account, ..Init::default() });
+    s.apply(Event::Entry("builtin:device".into(), clamshell_state::EntryAct::Play), &mut Vec::new());
+    s.apply(PointerEvent::Activate(Id::Device(clamshell_state::DeviceId::EditLibrary)).into(), &mut Vec::new());
+    let memory = Screens::default();
+    let edit = |id: EditId| Id::LibraryView(LibraryViewId::Edit(id));
+    let apply = |s: &mut State, events: Vec<Event>| {
+        for e in events {
+            s.apply(e, &mut Vec::new());
+        }
+    };
+    let wide = |s: &State| clamshell_ui::PadFrames::new(crate::VIEWS, (1920, 1080), (1240, 1080)).record(s);
+    focus(&mut s, edit(EditId::Tab(0)));
+    let events: Vec<_> = navigate(&s, &wide(&s), &memory, Dir::Right).collect();
+    assert_eq!(events, vec![PointerEvent::Focus(edit(EditId::Tab(1))).into(), PointerEvent::Activate(edit(EditId::Tab(1))).into()]);
+    apply(&mut s, events);
+    assert_eq!(s.library_view().edit().map(|e| e.tab()), Some(1));
+    // Right along the row, through the hidden tabs, to + and on to Sources.
+    let mut seen = Vec::new();
+    for _ in 0..20 {
+        let events: Vec<_> = navigate(&s, &wide(&s), &memory, Dir::Right).collect();
+        apply(&mut s, events);
+        let at = s.pointer().focus().cloned().expect("a focus");
+        seen.push(at.clone());
+        if at == edit(EditId::Sources) {
+            break;
+        }
+    }
+    assert!(seen.contains(&edit(EditId::NewTab)), "+ on the way: {seen:?}");
+    assert_eq!(seen.last(), Some(&edit(EditId::Sources)), "{seen:?}");
+    assert_eq!(s.library_view().edit().map(|e| e.panel()), Some(Panel::Sources), "Sources opened as the focus came to it");
+    // A source's form open: no tab is reached by the pad.
+    s.apply(PointerEvent::Activate(edit(EditId::Row(0))).into(), &mut Vec::new());
+    s.apply(PointerEvent::Activate(edit(EditId::Row(0))).into(), &mut Vec::new());
+    assert!(s.library_view().edit().is_some_and(|e| e.form().is_some()), "a form open");
+    let reached = wide(&s).focusable(&s);
+    let tabs: Vec<_> = reached
+        .iter()
+        .filter(|t| matches!(t.id, Id::LibraryView(LibraryViewId::Edit(EditId::Tab(_) | EditId::Sources | EditId::Runners | EditId::NewTab))))
+        .collect();
+    assert!(tabs.is_empty(), "{tabs:?}");
 }
