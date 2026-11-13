@@ -26,7 +26,7 @@ _armada=664da8c6d73c05b3dc55d7c7286dee33f61124a5
 # (Armada's commit's time: the version after the kernel's, so that their newer commit is a newer package.)
 _armada_time=202610291947
 pkgver=$_kver.$_armada_time
-pkgrel=7
+pkgrel=8
 pkgdesc="Armada's Linux kernel for the AYN Thor (SM8550), with its modules and device trees"
 arch=(aarch64)
 url=https://github.com/armada-os/armada
@@ -53,8 +53,11 @@ source=("https://cdn.kernel.org/pub/linux/kernel/v${_kver%%.*}.x/linux-$_kver.ta
         # MCU's joystick frame settable, the sensor hub's process types and PDR (PB-OS's), FastRPC's legacy
         # mappings refused without a session, ath12k's TWT not enabled for a station with firmware power
         # save (thor-0007: with it, power save on held the Thor's Wi-Fi to TWT service periods, ~60
-        # Mbit/s, and kept it there after power save was turned off; tried on a Thor), a ramoops region
-        # so the kernel's log survives a reset (thor-0006, applied last: the crash while hibernating).
+        # Mbit/s, and kept it there after power save was turned off; tried on a Thor), the DSI PHYs'
+        # iface clock prepared only while they are runtime active (thor-0008: kept prepared, it held
+        # the display clock controller, and MMCX's vote, on with the screens off; tried on a Thor),
+        # a ramoops region so the kernel's log survives a reset (thor-0006, applied last: the crash
+        # while hibernating).
         # (The top panel's frame length calibrated per unit, ROCKNIX's, is Armada's 0518 since their
         # 664da8c; it was our thor-0005.) rocknix-*: ROCKNIX's
         # (ROCKNIX/distribution, packages/linux/patches/7.2): the panels held in reset while the display
@@ -138,6 +141,7 @@ source=("https://cdn.kernel.org/pub/linux/kernel/v${_kver%%.*}.x/linux-$_kver.ta
         upstream-0011-wifi-ath12k-fix-missing-station-power-save-configuration.patch
         upstream-0012-wifi-ath12k-set-dtim-policy-to-stick-mode-for-station-interface.patch
         thor-0007-wifi-ath12k-no-twt-for-a-station-with-firmware-power-save.patch
+        thor-0008-drm-msm-dsi-phy-prepare-the-iface-clock-only-while-active.patch
         thor-0006-dts-thor-ramoops.patch)
 sha256sums=(039aef84f2b0994aeda3f4fcfc3d02ec9d7a9bbb9020ea264c43f446c860f606
             SKIP
@@ -189,6 +193,7 @@ sha256sums=(039aef84f2b0994aeda3f4fcfc3d02ec9d7a9bbb9020ea264c43f446c860f606
             4bd0e73b2293cf823d01f2646c31ec8a7fcd273f83f0f5e9d45748bfa0c536b0
             a366c0b396e96921055d48fedfc2b718f69439fae5f1229d206c43d8de0db8c4
             67df885723730b566636ce2549866488f163f34e25a345d1b876a32577acb5db
+            3b738de1a56a4874250a24edfba4039ec52cd5d42c8603bd687a19cb32e665a4
             ddd1704753c69da74c38c9016c962f016b67234144c1986be2f3ff1da9d61fec)
 # Linus Torvalds', Greg Kroah-Hartman's (keys/pgp, as Arch's linux has them).
 validpgpkeys=(ABAF11C65A2970B130ABE3C479BE3E4300411886
