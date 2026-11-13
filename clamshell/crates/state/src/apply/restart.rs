@@ -152,7 +152,7 @@ mod tests {
     }
 
     /// Each reader started again is sent the watch of the tab open that it serves (see the system crate's
-    /// `Handles::watch`), which it lost. The status and metrics threads start with the screens on, so they
+    /// `Handles::watch`), which it lost. The status, metrics and Bluetooth threads start with the screens on, so they
     /// are told only when the screens are off.
     #[test]
     fn each_restarted_reader_is_sent_its_tabs_watch() {
@@ -179,9 +179,11 @@ mod tests {
         s.applied(Event::tick(1300));
         let fx = s.applied(Event::Restarted(Thread::Status));
         assert!(fx.contains(&Effect::Watch(Watch::Status, false)), "the screens off: {fx:?}");
-        // The metrics thread is told the screens are off too, as it starts reading with them on.
-        let fx = s.applied(Event::Restarted(Thread::Metrics));
-        assert!(fx.contains(&Effect::Watch(Watch::Status, false)), "the metrics, the screens off: {fx:?}");
+        // The metrics and Bluetooth threads are told the screens are off too, as they start with them on.
+        for thread in [Thread::Metrics, Thread::Bluetooth] {
+            let fx = s.applied(Event::Restarted(thread));
+            assert!(fx.contains(&Effect::Watch(Watch::Status, false)), "{thread:?}, the screens off: {fx:?}");
+        }
     }
 
     /// The system thread reads the account while Setup shows (or the Device view is open); started again,

@@ -1,6 +1,8 @@
 //! Bluetooth through BlueZ on the system bus. The adapter and its devices are read every few seconds, or
 //! every second while the Bluetooth tab is open, and sent as [`Reading::Bluetooth`] when they change.
-//! While the tab is open, it also looks for new devices.
+//! While the tab is open, it also looks for new devices. While the screens are off they aren't read,
+//! since nothing shows them, and each reading wakes BlueZ and the bus too; they are read at once when
+//! the screens come back.
 //!
 //! Connecting a new device pairs, trusts and connects it. For the pairing, an agent is registered as
 //! DisplayYesNo (see [`bluez::agent`]): a keyboard is shown the code to type, a device with a screen the
@@ -37,13 +39,15 @@ const RETRY: Duration = Duration::from_secs(10);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Request {
     Watch(bool),
+    /// Whether the screens are on ([`clamshell_state::Watch::Status`]).
+    Screens(bool),
     Do(Command),
 }
 
 impl Request {
     fn action(&self) -> Action {
         match self {
-            Request::Watch(_) => Action::Watch,
+            Request::Watch(_) | Request::Screens(_) => Action::Watch,
             Request::Do(command) => command.action(),
         }
     }
@@ -92,10 +96,18 @@ fn failure(action: Action, e: &Error) -> Problem {
     Problem { action, reason: Reason::Bus(reason) }
 }
 
+/// How long to wait between readings: every second while watching, every few seconds with the screens
+/// on, and with them off not at all.
+fn read_every(watching: bool, screens: bool) -> Option<Duration> {
+    if watching { Some(READ_WATCHING) } else { screens.then_some(READ_IDLE) }
+}
+
 /// What this thread keeps between reads and across reconnecting. It is shared with the connecting worker.
 #[derive(Default)]
 struct BtState {
     watching: bool,
+    /// The screens are off, so nothing is read unless watching.
+    screens_off: bool,
     busy: Option<String>,
     error: Option<Problem>,
     /// The code the device being paired wants typed on it (see [`bluez::agent`]).
@@ -282,6 +294,7 @@ impl<S: Sink> BtThread<S> {
                 self.shared.lock().watching = *on;
                 s.discover(*on);
             }
+            Request::Screens(on) => self.shared.lock().screens_off = !*on,
             Request::Do(Command::Power(on)) => {
                 let adapter = s.adapter()?;
                 s.bus.set(SERVICE, &adapter, ADAPTER, "Powered", *on)?;
@@ -328,8 +341,13 @@ impl<S: Sink> Service for BtThread<S> {
             if let Some(bt) = last.offer(bt) {
                 self.send(bt)?;
             }
-            let every = if self.shared.lock().watching { READ_WATCHING } else { READ_IDLE };
-            match worker::next(commands, Some(every)) {
+            let every = {
+                let shared = self.shared.lock();
+                read_every(shared.watching, !shared.screens_off)
+            };
+            match worker::next(commands, every) {
+                // Not an attempt at anything: an error shown stays.
+                Next::Command(Request::Screens(on)) => self.shared.lock().screens_off = !on,
                 Next::Command(request) => {
                     // A new attempt clears the previous error.
                     self.shared.lock().error = None;
@@ -355,6 +373,10 @@ impl<S: Sink> Service for BtThread<S> {
             self.shared.lock().watching = on;
             return Ok(());
         }
+        if let Request::Screens(on) = request {
+            self.shared.lock().screens_off = !on;
+            return Ok(());
+        }
         let error = Problem { action: request.action(), reason: Reason::Unavailable };
         self.shared.lock().error = Some(error.clone());
         self.send(Bluetooth { error: Some(error), ..Bluetooth::default() })
@@ -375,6 +397,15 @@ impl<S: Sink> Service for BtThread<S> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// Watching reads every second, the screens on every few seconds, and the screens off not at all.
+    #[test]
+    fn nothing_is_read_while_the_screens_are_off() {
+        assert_eq!(read_every(true, true), Some(READ_WATCHING));
+        assert_eq!(read_every(false, true), Some(READ_IDLE));
+        assert_eq!(read_every(false, false), None);
+        assert_eq!(read_every(true, false), Some(READ_WATCHING), "the tab can't be watched with them off, but would be read");
+    }
 
     /// BlueZ's objects as its object manager gives them, read in-process: the first adapter's devices,
     /// named ones and paired ones, sorted; another adapter's left out.
@@ -420,6 +451,15 @@ mod tests {
 #[cfg(test)]
 mod live {
     use super::*;
+
+    /// Watching reads every second, the screens on every few seconds, and the screens off not at all.
+    #[test]
+    fn nothing_is_read_while_the_screens_are_off() {
+        assert_eq!(read_every(true, true), Some(READ_WATCHING));
+        assert_eq!(read_every(false, true), Some(READ_IDLE));
+        assert_eq!(read_every(false, false), None);
+        assert_eq!(read_every(true, false), Some(READ_WATCHING), "the tab can't be watched with them off, but would be read");
+    }
 
     /// With BlueZ running, as on a desktop, its view reads without error. Nothing is changed. Run it by
     /// hand with `--ignored --nocapture`.

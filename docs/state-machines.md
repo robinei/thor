@@ -1047,7 +1047,12 @@ Wi-Fi and Bluetooth readings replace the state whole; the system is the authorit
   included; the tab reads it the same way, so they agree: the ignored system `reads_networkmanager`, by
   hand on a machine with NetworkManager, and on the device.
 - Bluetooth: a tap connects (pairing) or disconnects; a long press forgets; discovery runs while the
-  tab is open. Test: `taps_connect_or_disconnect_and_a_long_press_forgets`. A connect's busy mark is
+  tab is open. BlueZ is read every second while the tab is open, every 5 s otherwise, and not at all
+  while the screens are off (the bar's status watch, `Watch(Status, off)`, sent to the Bluetooth thread
+  too as `Screens(false)`), since each reading wakes BlueZ and the bus; back on, it is read at once. A
+  reading a connection under way waits for comes then. The screens' command clears no error shown.
+  Restarted, the thread starts with the screens on and is told if they are off
+  (`each_restarted_reader_is_sent_its_tabs_watch`). Test: system `nothing_is_read_while_the_screens_are_off`. Test: `taps_connect_or_disconnect_and_a_long_press_forgets`. A connect's busy mark is
   kept over readings as a join's is: `a_connection_stays_busy_until_a_reading_answers_it`.
 
 ### Bluetooth pairing codes (system/network/bluetooth/bluez.rs)

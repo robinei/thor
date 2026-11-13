@@ -179,10 +179,12 @@ impl Handles {
                 self.metrics.send(metrics::Command::Shown(on));
             }
             Watch::Metrics => self.metrics.send(metrics::Command::Shown(on)),
-            // The screens on or off: the bar's status, and the metrics, which aren't read while they are off.
+            // The screens on or off: the bar's status, and the metrics and Bluetooth, which aren't read while
+            // they are off.
             Watch::Status => {
                 self.status.send(Shown(on));
                 self.metrics.send(metrics::Command::Screens(on));
+                self.bluetooth.send(bluetooth::Request::Screens(on));
             }
             // Read once as the tab opens, since it changes only through the tab.
             Watch::Time if on => self.system.send(crate::errands::Command::ReadTime),
