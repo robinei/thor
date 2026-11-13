@@ -26,7 +26,9 @@ Upstream reverted it in Linux 6.18 (9222582ec524) over a report of poor
 WCN7850 throughput with power save on, and has not re-enabled it since.
 Without it, power save is never enabled on the station's vdev, whatever
 iw or NetworkManager set. `iw dev <interface> set power_save off` turns
-it off at runtime. Not yet tried on a Thor.
+it off at runtime. On a Thor, Wi-Fi's idle power with the screens off
+fell from ~850 mW to ~430, that of Wi-Fi off; thor-0007 keeps its
+throughput.
 ---
  drivers/net/wireless/ath/ath12k/mac.c | 124 +++++++++++++++++++---------------
  1 file changed, 68 insertions(+), 56 deletions(-)

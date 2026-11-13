@@ -1,0 +1,33 @@
+From: thor <thor@localhost>
+Subject: [PATCH] wifi: ath12k: no TWT for a station with firmware power save
+
+With power save on (upstream-0011), the WCN7850's firmware sets up TWT
+agreements with an AP that is a TWT responder, when TWT is enabled for
+its pdev, which mac80211's twt_requester asks for. The station's traffic
+is then held to the service periods: on a Thor, 64 Mbit/s down and 80 up
+with power save on, against 920 and 670 with it off; and the agreements
+stay after power save is turned off again (pings ~100-150 ms, throughput
+5-60 Mbit/s, until the station associates again). Without TWT, power
+save on gives 840-900 Mbit/s both ways and turning it off gives back
+~5 ms pings. Enable TWT only for a responder (an AP), or for a requester
+on hardware without station power save.
+---
+diff --git a/drivers/net/wireless/ath/ath12k/mac.c b/drivers/net/wireless/ath/ath12k/mac.c
+index bb015db..a984163 100644
+--- a/drivers/net/wireless/ath/ath12k/mac.c
++++ b/drivers/net/wireless/ath/ath12k/mac.c
+@@ -5146,7 +5146,13 @@ skip_vdev_up:
+ 		ath12k_recalculate_mgmt_rate(ar, arvif, &def);
+ 
+ 	if (changed & BSS_CHANGED_TWT) {
+-		if (info->twt_requester || info->twt_responder)
++		/* Not for a station whose firmware does power save: with TWT
++		 * enabled it sets up TWT agreements while power save is on, which
++		 * hold its traffic to the service periods and are kept after power
++		 * save is turned off again.
++		 */
++		if (info->twt_responder ||
++		    (info->twt_requester && !ar->ab->hw_params->supports_sta_ps))
+ 			ath12k_wmi_send_twt_enable_cmd(ar, ar->pdev->pdev_id);
+ 		else
+ 			ath12k_wmi_send_twt_disable_cmd(ar, ar->pdev->pdev_id);

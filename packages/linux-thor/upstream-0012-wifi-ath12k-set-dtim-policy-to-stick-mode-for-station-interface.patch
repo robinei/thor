@@ -24,7 +24,8 @@ Signed-off-by: Jeff Johnson <jeff.johnson@oss.qualcomm.com>
 
 Ours: upstream commit af50baccaa5f (Linux 7.3), taken as it is there:
 with power save on, the station wakes for the AP's DTIM rather than
-every listen interval. Not yet tried on a Thor.
+every listen interval. On a Thor (AP's DTIM 1): pings ~20-120 ms
+while idle with power save on.
 ---
  drivers/net/wireless/ath/ath12k/mac.c | 11 +++++++++++
  drivers/net/wireless/ath/ath12k/wmi.h |  7 +++++++
