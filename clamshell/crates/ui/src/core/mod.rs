@@ -136,6 +136,8 @@ pub struct Core {
     /// What the frames recorded since the last [`Core::frames_done`] report, in order: what views reported
     /// (see [`crate::toolkit::FrameOut::report`]), and the lists' rows.
     reports: Vec<Event>,
+    /// Reads both clocks now (see [`Core::read_clocks`]).
+    clocks: Option<fn() -> (u64, u64)>,
 }
 
 impl Core {
@@ -176,7 +178,28 @@ impl Core {
             queue: EventQueue::default(),
             actions: Vec::new(),
             reports: Vec::new(),
+            clocks: None,
         })
+    }
+
+    /// Has the clocks read with `clocks` as each event is taken: where a second has passed since the
+    /// state's clock, a tick for now is handled first, so the state times the event by the second it came
+    /// in, though the clock thread ticks only every few seconds while the screens are off (a press that
+    /// wakes them must be timed by now, or the grace for it would be over at once). A tick that comes
+    /// older than the state's clock, sent before a tick read here was handled, is dropped. The start comes
+    /// before any tick, as without this.
+    pub fn read_clocks(&mut self, clocks: fn() -> (u64, u64)) {
+        self.clocks = Some(clocks);
+    }
+
+    /// Handles a tick for now first if a second has passed since the state's clock (see
+    /// [`Core::read_clocks`]).
+    fn catch_up(&mut self) {
+        let Some(clocks) = self.clocks else { return };
+        let (unix_secs, mono_secs) = clocks();
+        if mono_secs > self.state.clock().mono() {
+            self.handle_one(Event::Tick { unix_secs, mono_secs });
+        }
     }
 
     pub fn state(&self) -> &State {
@@ -206,10 +229,21 @@ impl Core {
         }
         while let Some(step) = self.queue.next() {
             match step {
+                Step::Event(Event::Tick { mono_secs, .. }) if self.clocks.is_some() && mono_secs < self.state.clock().mono() => {}
+                Step::Event(event @ (Event::Tick { .. } | Event::Start)) => self.handle_one(event),
                 // The pad driving the screens is input, handled here like keys and touches.
-                Step::Event(Event::Pad(input)) => self.pad_from(input, Source::PadA),
-                Step::Event(event) => self.handle_one(event),
-                Step::Pad(input, source) => self.pad_from(input, source),
+                Step::Event(Event::Pad(input)) => {
+                    self.catch_up();
+                    self.pad_from(input, Source::PadA);
+                }
+                Step::Event(event) => {
+                    self.catch_up();
+                    self.handle_one(event);
+                }
+                Step::Pad(input, source) => {
+                    self.catch_up();
+                    self.pad_from(input, source);
+                }
                 Step::After(after) => after(self),
             }
         }
@@ -521,6 +555,7 @@ impl EventQueue {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use clamshell_state::LibraryViewEvent;
@@ -549,6 +584,47 @@ mod tests {
                 self.log.push(format!("effects {n}"));
             }
         }
+    }
+
+    /// What the test's clocks read: monotonic seconds, the wall clock 1000 s ahead.
+    static NOW: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    fn clocks() -> (u64, u64) {
+        let mono = NOW.load(std::sync::atomic::Ordering::Relaxed);
+        (1000 + mono, mono)
+    }
+
+    fn core() -> Core {
+        let views = crate::Views { top: |_, _| {}, bottom: |_, _| {}, overlay: |_, _, _| {} };
+        Core::new(State::new(clamshell_state::Init::default()), views, || {}).unwrap()
+    }
+
+    /// With the clocks read, an event taken a second or more after the state's clock is timed by now: a
+    /// tick for now goes first. A tick older than that, sent before it, is dropped; the start isn't
+    /// preceded by one. Without them the state's clock is the ticks' alone.
+    #[test]
+    fn each_event_is_timed_by_the_clocks_read_as_it_is_taken() {
+        let mut core = core();
+        core.read_clocks(clocks);
+        NOW.store(3, std::sync::atomic::Ordering::Relaxed);
+        core.handle(Event::Start);
+        assert!(!core.state().clock().read(), "no tick before the start");
+        core.handle(Event::Tick { unix_secs: 1005, mono_secs: 5 });
+        assert_eq!(core.state().clock().mono(), 5, "the tick as it came");
+        NOW.store(9, std::sync::atomic::Ordering::Relaxed);
+        core.handle(Event::Idle(clamshell_state::idle::IdleEvent::DeviceInput));
+        assert_eq!((core.state().clock().unix(), core.state().clock().mono()), (1009, 9), "a tick for now went first");
+        core.handle(Event::Tick { unix_secs: 1008, mono_secs: 8 });
+        assert_eq!(core.state().clock().mono(), 9, "an older tick dropped");
+        core.handle(Event::Tick { unix_secs: 1010, mono_secs: 10 });
+        assert_eq!(core.state().clock().mono(), 10);
+
+        let mut plain = self::core();
+        plain.handle(Event::Start);
+        plain.handle(Event::Tick { unix_secs: 1005, mono_secs: 5 });
+        plain.handle(Event::Idle(clamshell_state::idle::IdleEvent::DeviceInput));
+        plain.handle(Event::Tick { unix_secs: 1004, mono_secs: 4 });
+        assert_eq!(plain.state().clock().mono(), 4, "without the clocks read, every tick is taken");
     }
 
     #[test]

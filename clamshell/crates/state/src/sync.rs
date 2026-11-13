@@ -176,7 +176,7 @@ impl Sent {
                 Thread::Tuning => self.applied = None,
                 // The readers start with their watches as at start, which are then sent as they are wanted.
                 // (The system thread reads the time and the account as their views open.)
-                Thread::Mixer | Thread::Battery | Thread::Metrics | Thread::Status | Thread::Wifi | Thread::Bluetooth | Thread::System => {
+                Thread::Mixer | Thread::Battery | Thread::Metrics | Thread::Status | Thread::Clock | Thread::Wifi | Thread::Bluetooth | Thread::System => {
                     for (watch, sent) in Watch::ALL.into_iter().zip(&mut self.watches) {
                         if watch.threads().contains(&thread) {
                             *sent = watch.on_at_start();
@@ -200,7 +200,6 @@ impl Sent {
                 | Thread::Files
                 | Thread::Freezer
                 | Thread::Units
-                | Thread::Clock
                 | Thread::InputWatch
                 | Thread::Clipboard
                 | Thread::Sleep

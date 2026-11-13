@@ -1,6 +1,6 @@
 //! Noticing a wake from sleep through the clocks. CLOCK_BOOTTIME counts time asleep and CLOCK_MONOTONIC
-//! doesn't, so their difference grows by however long the system slept. The clock thread checks it every
-//! second, and a thread that must report a wake before what it reports itself asks too ([`noticed`]):
+//! doesn't, so their difference grows by however long the system slept. The clock thread checks it at
+//! each tick and as the kernel tells it the wall clock jumped (`clock::Jumps`), and a thread that must report a wake before what it reports itself asks too ([`noticed`]):
 //! the input watch, before the power key's presses, so that a wake by the key comes before the key.
 //! D-Bus isn't used, because logind's PrepareForSleep(false) didn't reach us after a resume in testing,
 //! and this also sees sleep that didn't go through logind.

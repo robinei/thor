@@ -148,7 +148,7 @@ pub fn start<S: Sink + Clone>(env: &Config, paths: &Paths, sources: &Sources, gl
         log::error!("no systemd user manager: ClamShell needs one to run apps and games (as services of their own)");
     }
     crate::os::worker::on_restart(restarts_told(sink.clone()));
-    log_failed_start("clock", clock::spawn(sink.clone()));
+    let clock = started("clock", clock::spawn(sink.clone()));
     let status = started("status", status::spawn(backlights.clone(), carried.clone(), sink.clone()));
     let metrics = started("metrics", metrics::spawn(sink.clone()));
     let fetching = meta::Queue::default();
@@ -230,6 +230,7 @@ pub fn start<S: Sink + Clone>(env: &Config, paths: &Paths, sources: &Sources, gl
         portal,
         metrics,
         status,
+        clock,
         icons,
         battery,
         pad,

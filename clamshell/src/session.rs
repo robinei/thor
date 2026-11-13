@@ -105,7 +105,8 @@ pub(crate) fn run(env: &Env, paths: Paths, sources: &Sources, host: Host) -> Res
     // they are taken from the outputs.
     let preview = if host == Host::Nested { env.profile.preview } else { env.profile.preview.half() };
     let cursors = clamshell_compositor::CursorImages::load();
-    let config = Config { top_size: preview.top, bottom_size: preview.bottom, views: clamshell_views::VIEWS };
+    let config =
+        Config { top_size: preview.top, bottom_size: preview.bottom, views: clamshell_views::VIEWS, clock: Some(clamshell_system::time::clock::clocks) };
     let global = state.prefs().settings().global;
     // The threads send to the compositor's event loop, so they start once it exists. Effects are
     // dispatched only after that.

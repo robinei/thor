@@ -253,7 +253,8 @@ pub enum Watch {
     /// The system's metrics, read more often while shown.
     Metrics,
     /// The bar's status: battery, Wi-Fi and volume. Watched while the screens are on. While they are off,
-    /// only the battery is read now and then, and the metrics and Bluetooth not at all.
+    /// only the battery is read now and then, the metrics and Bluetooth not at all, and the clock ticks
+    /// every few seconds rather than every second.
     Status,
 }
 
@@ -272,7 +273,7 @@ impl Watch {
             // The Power tab shows the metrics too.
             Watch::Battery => &[Thread::Battery, Thread::Metrics],
             Watch::Metrics => &[Thread::Metrics],
-            Watch::Status => &[Thread::Status, Thread::Metrics, Thread::Bluetooth],
+            Watch::Status => &[Thread::Status, Thread::Metrics, Thread::Bluetooth, Thread::Clock],
             Watch::Time | Watch::Account => &[Thread::System],
         }
     }

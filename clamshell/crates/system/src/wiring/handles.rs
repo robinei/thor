@@ -37,6 +37,8 @@ pub struct Handles {
     pub(crate) metrics: Worker<metrics::Command>,
     /// The bar's status, read often while the screens are on.
     pub(crate) status: Worker<Shown>,
+    /// The clock, told whether the screens are on.
+    pub(crate) clock: Worker<Shown>,
     pub(crate) icons: Worker<(std::sync::Arc<str>, String)>,
     pub(crate) battery: Worker<Shown>,
     pub(crate) pad: Worker<pad::Command>,
@@ -179,10 +181,11 @@ impl Handles {
                 self.metrics.send(metrics::Command::Shown(on));
             }
             Watch::Metrics => self.metrics.send(metrics::Command::Shown(on)),
-            // The screens on or off: the bar's status, and the metrics and Bluetooth, which aren't read while
-            // they are off.
+            // The screens on or off: the bar's status, the metrics and Bluetooth, which aren't read while
+            // they are off, and the clock, which ticks seldom then.
             Watch::Status => {
                 self.status.send(Shown(on));
+                self.clock.send(Shown(on));
                 self.metrics.send(metrics::Command::Screens(on));
                 self.bluetooth.send(bluetooth::Request::Screens(on));
             }

@@ -115,6 +115,9 @@ impl Server {
         let wake: std::sync::Arc<dyn Fn() + Send + Sync> = std::sync::Arc::new(wake);
         let identities = crate::clients::Identities::new(identify, wake.clone());
         let mut core = Core::new(state, config.views, move || wake())?;
+        if let Some(clocks) = config.clock {
+            core.read_clocks(clocks);
+        }
         core.observe_events(move |event, state| observed.borrow_mut().record(event, state));
         let mut server = Self {
             clock,

@@ -33,6 +33,7 @@ impl State {
             | Thread::Battery
             | Thread::Metrics
             | Thread::Status
+            | Thread::Clock
             | Thread::Wifi
             | Thread::Bluetooth
             | Thread::System
@@ -55,7 +56,7 @@ impl State {
             // Nothing the state sent them stands: they read the system afresh as they start (the units
             // are listed again, input devices and the clipboard watched again, the saved clipboard
             // offered again). The control pipe's line being read is lost.
-            Thread::PadDevices | Thread::Control | Thread::Tray | Thread::Units | Thread::Clock | Thread::InputWatch | Thread::Clipboard | Thread::Sleep => {}
+            Thread::PadDevices | Thread::Control | Thread::Tray | Thread::Units | Thread::InputWatch | Thread::Clipboard | Thread::Sleep => {}
             // Nothing: the notifications are the state's, and the thread holds only its bus name, which it
             // asks for again. Its ids come from a counter that outlives it, so it doesn't give out an id
             // the state still holds. A signal it was emitting is lost.
@@ -179,8 +180,9 @@ mod tests {
         s.applied(Event::tick(1300));
         let fx = s.applied(Event::Restarted(Thread::Status));
         assert!(fx.contains(&Effect::Watch(Watch::Status, false)), "the screens off: {fx:?}");
-        // The metrics and Bluetooth threads are told the screens are off too, as they start with them on.
-        for thread in [Thread::Metrics, Thread::Bluetooth] {
+        // The metrics, Bluetooth and clock threads are told the screens are off too, as they start with them
+        // on.
+        for thread in [Thread::Metrics, Thread::Bluetooth, Thread::Clock] {
             let fx = s.applied(Event::Restarted(thread));
             assert!(fx.contains(&Effect::Watch(Watch::Status, false)), "{thread:?}, the screens off: {fx:?}");
         }

@@ -600,6 +600,32 @@ it sleeps `LID_SLEEP_AFTER` later.
 | system: a press and its release with how long it was held; a repeat or a release without its press nothing; the long press once, at 5 s, not after a release or the key found up | system `presses_and_the_long_press`; powering off, and logind leaving short and long presses alone, on the device |
 | system: a wake noticed once, by the first thread to ask | system `a_sleep_is_noticed_once`, `noticed_starts_with_no_wake` |
 
+## The clock (state clock.rs; system time/clock.rs; ui core)
+
+The state's two clocks (wall and monotonic, in seconds) are set by `Tick`s. The clock thread ticks at
+the start of every second while the screens are on, and on every tenth second (`SPARSE_EVERY`) while
+they are off, since nothing shows the time then and what is timed then (sleep, the lid's sleep, saves,
+retries) is counted in minutes or tens of seconds: those come up to 10 s later with the screens off. It
+is sent the bar's status watch (`Watch(Status, on)` as `Shown(on)`) and starts every second:
+
+    every second --Shown(false)--> sparse [a tick at once]
+    sparse --Shown(true)--> every second [a tick at once]
+    any --the wall clock jumped against the monotonic one (a wake from sleep, the clock set; a timerfd the kernel cancels then)--> [Resumed if the clocks say it slept, a tick at once]
+    any --its commands gone--> ended
+
+Without the timerfd (warned of) a wake is noticed at the next tick. Restarted, the thread ticks every
+second and is told if the screens are off (`each_restarted_reader_is_sent_its_tabs_watch`). Tests:
+system `the_next_tick_is_at_the_next_whole_period`, `the_jumps_timer_waits_for_a_jump`,
+`the_clock_ticks_at_once_when_told_and_sparsely_with_the_screens_off`; the wake itself on the device.
+
+Between ticks, the UI reads the clocks as it takes each event, where the host gives it them
+(`Config::clock`, the binary's `time::clock::clocks`): a second or more past the state's clock, a tick
+for now is handled first, so an event is timed by the second it came in. That matters most for the press
+that wakes the screens, which its grace (`WAKE_GRACE`) times. A tick older than the state's clock, sent
+before one read in the UI was handled, is dropped; `Start` and ticks themselves get none before them. In
+tests no clock is given and the ticks alone set it. Test: ui
+`each_event_is_timed_by_the_clocks_read_as_it_is_taken`.
+
 ## Device view (setup/)
 
 | Transition | Test |

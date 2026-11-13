@@ -46,6 +46,10 @@ pub struct Config {
     pub bottom_size: (u32, u32),
     /// What is drawn on them.
     pub views: Views,
+    /// Reads both clocks now, as a tick gives them (wall, monotonic, in seconds), so that each event is
+    /// timed by the second it came in, also between the clock's ticks, which come seldom while the screens
+    /// are off (see [`Core::read_clocks`]). None where the clock is the ticks' alone, as in tests.
+    pub clock: Option<fn() -> (u64, u64)>,
 }
 
 /// The views the framework draws on each layer, given to it rather than known to it: the main screen's,
