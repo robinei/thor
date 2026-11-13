@@ -1028,6 +1028,9 @@ Controls
   `thor-rsinput.conf`); to compare, `6,2` (Armada's driver's) or `40,7` (PB-OS's) in an
   `/etc/modprobe.d/` file, or `echo 6,2 | sudo tee /sys/module/rsinput/parameters/mcu_frame` (taken
   at the gamepad's next start: a sleep and wake).
+- A pad button slow to wake the screens, or the pad laggy with them on: the MCU's report interval
+  (thor-0009), slower while `/sys/bus/serial/devices/serial1-0/idle` reads 1, which ClamShell sets only
+  with the screens off; the slow interval is `rsinput.idle_interval` (50 ms).
 - The sticks don't reach their corners, or pass them, or drift at rest: Tools, Device, Sticks (ClamShell
   calibrates this unit's centres and extremes: `core::sticks`, saved in its `sticks.json`; PB-OS found
   the real travel about ±740-1000 of 1408 per unit). The range in `thor-rsinput.conf` is only the

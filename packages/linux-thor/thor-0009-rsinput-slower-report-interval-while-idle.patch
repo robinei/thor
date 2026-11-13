@@ -1,0 +1,202 @@
+From: thor <thor@localhost>
+Subject: [PATCH] input: rsinput: a slower MCU report interval while idle
+
+The MCU reports the pad's state continuously, every SET_PAR 0x01's second
+value + ~4 ms (125/s with AYN's 10,4), whether anything changed or not,
+and each report wakes a CPU. With the screens off on battery a Thor drew
+411-525 mW with the driver bound and 340-369 mW unbound, its CPU cluster
+in its deepest idle state 12-19% of the time against 77%.
+
+An "idle" attribute on the serdev device: 1 sends SET_PAR again at once
+with idle_interval (50 ms by default) as the interval, 0 with mcu_frame's
+again; the MCU's init (probe, resume) sends the one in force. A session
+sets it while the screens are off, so a button still wakes them, at most
+idle_interval later. The MCU dropped a SET_PAR sent right behind another,
+so each is followed by a 20 ms gap. The SET_PAR acknowledgement is logged
+at debug now, since it comes at every switch.
+
+Tried on a Thor as a module: 125 reports/s, 9.7/s with idle at 100 ms,
+125/s again, and two switches sent back to back both taken.
+---
+diff --git a/drivers/input/joystick/rsinput.c b/drivers/input/joystick/rsinput.c
+index d4c4548..9e95aa1 100644
+--- a/drivers/input/joystick/rsinput.c
++++ b/drivers/input/joystick/rsinput.c
+@@ -13,6 +13,7 @@
+ #include <linux/kernel.h>
+ #include <linux/module.h>
+ #include <linux/minmax.h>
++#include <linux/mutex.h>
+ #include <linux/of.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/serdev.h>
+@@ -32,11 +33,31 @@ module_param(rumble_enable, bool, 0660);
+  * init (probe, resume). AYN's Android library sends 10,4 on the Thor, PB-OS's
+  * driver 40,7, this one 6,2; what the MCU does with them isn't documented
+  * (PB-OS's 0548: "the Thor's sticks feel coarse"). Settable to compare:
+- * rsinput.mcu_frame=10,4, taken at the next init.
++ * rsinput.mcu_frame=10,4, taken at the next init or write of idle (below).
+  */
+ static unsigned int mcu_frame[2] = { 0x06, 0x02 };
+ module_param_array(mcu_frame, uint, NULL, 0644);
+-MODULE_PARM_DESC(mcu_frame, "MCU joystick frame parameters A,B (SET_PAR 0x01), taken at the next MCU init");
++MODULE_PARM_DESC(mcu_frame, "MCU joystick frame parameters A,B (SET_PAR 0x01), taken at the next MCU init or write of idle");
++
++/*
++ * B is the MCU's report interval. Measured on a Thor by the UART's
++ * interrupts, it reports continuously, at rest as in use: every B + ~4 ms
++ * for a small B (0: 210/s, 2: 166/s, 4: 125/s, 20: 41/s), every B ms for a
++ * large one (100: 10/s, 1000: 1/s); A doesn't change the rate. Each report
++ * wakes a CPU: at 125/s the CPU cluster rarely reaches its deepest idle
++ * state, and DDR is held up.
++ *
++ * Writing 1 to the device's "idle" attribute sends SET_PAR again at once
++ * with idle_interval for B, for while nothing needs the pad's full rate (the
++ * screens are off); 0 sends mcu_frame again. The MCU's init (probe, resume)
++ * sends the one in force. A button pressed while idle comes with the next
++ * report, at most idle_interval ms later (if the MCU reports what is down at
++ * that moment, a tap shorter than idle_interval may be missed: 50 ms keeps
++ * that rare, at ~19 reports a second).
++ */
++static unsigned int idle_interval = 50;
++module_param(idle_interval, uint, 0644);
++MODULE_PARM_DESC(idle_interval, "MCU report interval in ms while the device's idle attribute is 1, taken at its next write or the next MCU init");
+ 
+ /* MCU release reference; independent of the calibrated evdev maximum. */
+ #define RSINPUT_TRIGGER_RELEASE 0x610
+@@ -159,6 +180,9 @@ struct rsinput_driver {
+     uint8_t rx_buf[1024];
+     size_t rx_len;
+     uint8_t sequence_number;
++    /* Serialises commands to the MCU (the frame's sequence number) and guards idle. */
++    struct mutex lock;
++    bool idle;
+     struct work_struct rumble_work;
+     int rumble_effect_id;
+     int rumble_val;
+@@ -210,9 +234,38 @@ static int rsinput_send_command(struct rsinput_driver *drv, uint8_t cmd, const u
+     return serdev_device_write_buf(drv->serdev, frame, frame_len);
+ }
+ 
++/*
++ * SET_PAR 0x01 with mcu_frame, or idle_interval for B while idle. Called with
++ * drv->lock held. The MCU drops a command that comes right behind another
++ * (measured: a second SET_PAR sent at once was lost, one 5 ms later taken),
++ * so the next command can't follow sooner than RSINPUT_COMMAND_GAP_MS after
++ * this one has gone out: an idle write just after the init's, as at resume.
++ */
++#define RSINPUT_COMMAND_GAP_MS 20
++
++static int rsinput_send_frame(struct rsinput_driver *drv) {
++    uint8_t mcu_params[10] = { DATA_COMMOD_SET_PAR, 0x01 };
++    int error;
++
++    lockdep_assert_held(&drv->lock);
++    /* (All values from one write: under the parameters' lock.) */
++    kernel_param_lock(THIS_MODULE);
++    put_unaligned_be32(mcu_frame[0], &mcu_params[2]);
++    put_unaligned_be32(drv->idle ? idle_interval : mcu_frame[1], &mcu_params[6]);
++    kernel_param_unlock(THIS_MODULE);
++    error = rsinput_send_command(drv, CMD_COMMOD, mcu_params, sizeof(mcu_params));
++    if (error < 0)
++        return error;
++    serdev_device_wait_until_sent(drv->serdev, msecs_to_jiffies(100));
++    msleep(RSINPUT_COMMAND_GAP_MS);
++    return error;
++}
++
+ static int rsinput_init_commands(struct rsinput_driver *drv) {
+     int error;
+ 
++    guard(mutex)(&drv->lock);
++
+     if (drv->boot_gpio)
+         gpiod_set_value_cansleep(drv->boot_gpio, 0);
+ 
+@@ -245,13 +298,7 @@ static int rsinput_init_commands(struct rsinput_driver *drv) {
+     }
+ 
+     msleep(100);
+-    uint8_t mcu_params[10] = { DATA_COMMOD_SET_PAR, 0x01 };
+-    /* (Both values from one write: under the parameters' lock.) */
+-    kernel_param_lock(THIS_MODULE);
+-    put_unaligned_be32(mcu_frame[0], &mcu_params[2]);
+-    put_unaligned_be32(mcu_frame[1], &mcu_params[6]);
+-    kernel_param_unlock(THIS_MODULE);
+-    error = rsinput_send_command(drv, CMD_COMMOD, mcu_params, sizeof(mcu_params));
++    error = rsinput_send_frame(drv);
+     if (error < 0) {
+         dev_err(&drv->serdev->dev, "Failed to set MCU parameters: %d\n", error);
+         return error;
+@@ -277,7 +324,7 @@ static void handle_cmd_commod(struct rsinput_driver *drv, const uint8_t *data, s
+             }
+             break;
+         case DATA_COMMOD_SET_PAR:
+-            dev_info(&drv->serdev->dev, "MCU parameters set successfully\n");
++            dev_dbg(&drv->serdev->dev, "MCU parameters set successfully\n");
+             break;
+         default:
+             dev_warn(&drv->serdev->dev, "Unhandled CMD_COMMOD sub-command: 0x%02x\n", data[FRAME_POS_DATA_1]);
+@@ -500,6 +547,43 @@ static int rsinput_rumble_play(struct input_dev *dev, int effect_id, int val)
+     return 0;
+ }
+ 
++static ssize_t idle_show(struct device *dev, struct device_attribute *attr, char *buf)
++{
++    struct rsinput_driver *drv = dev_get_drvdata(dev);
++
++    guard(mutex)(&drv->lock);
++    return sysfs_emit(buf, "%d\n", drv->idle);
++}
++
++static ssize_t idle_store(struct device *dev, struct device_attribute *attr,
++                          const char *buf, size_t count)
++{
++    struct rsinput_driver *drv = dev_get_drvdata(dev);
++    bool idle;
++    int error;
++
++    error = kstrtobool(buf, &idle);
++    if (error)
++        return error;
++
++    guard(mutex)(&drv->lock);
++    drv->idle = idle;
++    error = rsinput_send_frame(drv);
++    if (error < 0) {
++        dev_err(dev, "Failed to set the MCU's report interval: %d\n", error);
++        return error;
++    }
++    dev_dbg(dev, "MCU report interval %s\n", idle ? "idle" : "full");
++    return count;
++}
++static DEVICE_ATTR_RW(idle);
++
++static struct attribute *rsinput_attrs[] = {
++    &dev_attr_idle.attr,
++    NULL
++};
++ATTRIBUTE_GROUPS(rsinput);
++
+ static int rsinput_probe(struct serdev_device *serdev) {
+     struct rsinput_driver *drv;
+     u32 gamepad_bus = 0;
+@@ -512,6 +596,10 @@ static int rsinput_probe(struct serdev_device *serdev) {
+     if (!drv)
+     return -ENOMEM;
+ 
++    error = devm_mutex_init(&serdev->dev, &drv->lock);
++    if (error)
++        return error;
++
+     drv->invert_x = device_property_present(&serdev->dev, "invert-x");
+     drv->invert_y = device_property_present(&serdev->dev, "invert-y");
+     drv->invert_rx = device_property_present(&serdev->dev, "invert-rx");
+@@ -774,6 +862,7 @@ static struct serdev_device_driver rsinput_driver = {
+     .driver = {
+         .name = "rsinput",
+         .of_match_table = rsinput_of_match,
++        .dev_groups = rsinput_groups,
+         .pm = pm_sleep_ptr(&rsinput_pm_ops),
+     },
+ };

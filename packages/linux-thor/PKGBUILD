@@ -26,7 +26,7 @@ _armada=664da8c6d73c05b3dc55d7c7286dee33f61124a5
 # (Armada's commit's time: the version after the kernel's, so that their newer commit is a newer package.)
 _armada_time=202610291947
 pkgver=$_kver.$_armada_time
-pkgrel=8
+pkgrel=9
 pkgdesc="Armada's Linux kernel for the AYN Thor (SM8550), with its modules and device trees"
 arch=(aarch64)
 url=https://github.com/armada-os/armada
@@ -50,10 +50,13 @@ source=("https://cdn.kernel.org/pub/linux/kernel/v${_kver%%.*}.x/linux-$_kver.ta
         # GEM's fault handler honouring the mmap offset, for Turnip's dma-buf mappings at an offset
         # (0611, at 55c2d28f76, tried on a Retroid Pocket 6, not yet on a Thor).
         # thor-*: the body's motor as an LRA (PB-OS's device tree lines, tried on a Thor), the gamepad
-        # MCU's joystick frame settable, the sensor hub's process types and PDR (PB-OS's), FastRPC's legacy
-        # mappings refused without a session, ath12k's TWT not enabled for a station with firmware power
-        # save (thor-0007: with it, power save on held the Thor's Wi-Fi to TWT service periods, ~60
-        # Mbit/s, and kept it there after power save was turned off; tried on a Thor), the DSI PHYs'
+        # MCU's joystick frame settable, and its report interval slower while idle (thor-0009: an
+        # attribute ClamShell sets while the screens are off; the rates measured on a Thor by rebinding
+        # with the interval in the frame, and the switch as a module), the sensor hub's process
+        # types and PDR (PB-OS's), FastRPC's legacy mappings refused without a session, ath12k's TWT
+        # not enabled for a station with firmware power save (thor-0007: with it, power save on held
+        # the Thor's Wi-Fi to TWT service periods, ~60 Mbit/s, and kept it there after power save was
+        # turned off; tried on a Thor), the DSI PHYs'
         # iface clock prepared only while they are runtime active (thor-0008: kept prepared, it held
         # the display clock controller, and MMCX's vote, on with the screens off; tried on a Thor),
         # a ramoops region so the kernel's log survives a reset (thor-0006, applied last: the crash
@@ -101,6 +104,7 @@ source=("https://cdn.kernel.org/pub/linux/kernel/v${_kver%%.*}.x/linux-$_kver.ta
         pbos-0630-input-edt-ft5x06-release-contacts-the-controller-drops.patch
         pbos-0546-power-supply-qcom_battmgr-power-now.patch
         thor-0002-rsinput-mcu-frame-settable.patch
+        thor-0009-rsinput-slower-report-interval-while-idle.patch
         pbos-0560-misc-fastrpc-adsp-sensors-pd-routing-and-legacy-ioctl.patch
         thor-0003-dts-thor-adsp-sensors.patch
         pbos-0505-mailbox-qcom-ipcc-let-a-doorbell-wake-the-system-once-it-is-down.patch
@@ -153,6 +157,7 @@ sha256sums=(039aef84f2b0994aeda3f4fcfc3d02ec9d7a9bbb9020ea264c43f446c860f606
             c013993c636a58b53ac13e79f2e3cc053e2b2dbf4be2c4bbdc3c72a8ab30cc82
             659f5142f8e34fcaf9dc970b9ff612a23ce766a5e40e6750cc4762001fc63be6
             28a66e81b378e90d2dd996a750d3bd3da64cd8ce8f40c873fd98d3b7ac289ba0
+            9cc09868f4d74c489653563200d47f07e4514595042d29e5119bb599cd15214c
             c5c3784a3a6330813a1fb1bf0b5e1017e48262918b8903da867ba4bf9161c801
             b065edfcc841075261dcc63573b9875cadd74f216d36167630f9d398c22c7365
             57ea5d13bcb9b00609bb02da07ba0b38398960f4ba17f9fadbdd79ae9677d966
