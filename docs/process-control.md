@@ -203,7 +203,25 @@ Left: the main thread (the events it is sent: the clock's tick every second, the
 (about 1.5 ms of CPU a reading, the GPU's load walking every process's DRM clients): every second while
 the sysinfo or Power tab can be seen (open, ClamShell's view on the bottom screen, the screens on),
 every five seconds otherwise, the graphs' history kept, coarser. Every tab's watch (Wi-Fi, Bluetooth,
-audio, time) stops the same way while its tab can't be seen. D-Bus is libdbus without async: each thread
+audio, time) stops the same way while its tab can't be seen.
+
+On the Thor with the screens off (2026-11-13; context switches per thread over 120 s, the Library in
+front, nothing running), where every wakeup keeps the CPU cluster from its deep idle:
+
+| Thread | Before | Now |
+|---|---|---|
+| metrics | 1.1–1.7/s (a reading every 5 s; the battery's and thermal zones' files block) | none (`Watch(Status)`: nothing read with the screens off) |
+| clock | 1/s | 0.1/s (a tick every 10 s with the screens off; the UI times events by the clocks read as it takes them) |
+| compositor (main) | 1.4/s (the events above) | about 0.15/s (the clock's ticks, the status) |
+| bluetooth | 0.4–0.5/s (BlueZ read every 5 s, waking bluetoothd and the bus too) | none |
+| control | 0.2/s (a look at the pipe every 5 s) | none (inotify) |
+| input watch | 0.2/s (the lid read every 5 s) | the same |
+| tuning | 0.2/s (the charge limit seen to every 30 s) | the same |
+| status | 0.05–0.1/s (the battery every 60 s, for its warnings) | the same |
+| total | 4.6–5.3/s | about 0.6/s |
+
+The GPU and the display controller are runtime-suspended with the screens off (no active time over the
+window). "Now" is worked out from the code; it wants measuring on the device. D-Bus is libdbus without async: each thread
 that talks to a service has its own connection and waits on it itself (before, zbus' executor threads
 woke about 8 times a second between them).
 
