@@ -59,6 +59,8 @@ pub(crate) struct Pipeline {
 /// screen's colour, at `dst` on it. Made when the screen comes, for the scene's primaries then.
 pub(crate) struct Encoding {
     program: GlesTexProgram,
+    /// Its `encode_k` (see [`encode_uniform`]).
+    k: [f32; 2],
     dst: Rectangle<i32, Physical>,
 }
 
@@ -167,6 +169,8 @@ struct Converted {
     /// For an SDR or HDR surface's shader: its curve's uniforms (see [`curve_uniforms`]) and its clarity's
     /// (see [`clarity_uniform`]).
     curve: Option<[[f32; 4]; 3]>,
+    /// Drawn straight onto the screen, the screen's `encode_k` (see [`encode_uniform`]).
+    encode: Option<[f32; 2]>,
     /// Its colour's uniforms (see [`decode_uniforms`]).
     decode: Decode,
     /// SMAA's blending weights, when its blending is done in this pass: bound to the second texture unit
@@ -235,6 +239,9 @@ impl RenderElement<GlesRenderer> for Converted {
             uniforms.extend([Uniform::new("curve_a", a), Uniform::new("curve_b", b), Uniform::new("clarity", c), Uniform::new("smaa_blend_tex", second)]);
             self.decode.push(&mut uniforms);
         }
+        if let Some(k) = self.encode {
+            uniforms.push(Uniform::new("encode_k", k));
+        }
         if let Some(weights) = &self.smaa_blend {
             bind_second(frame, Some(weights.tex_id()))?;
         }
@@ -302,18 +309,28 @@ impl Pipeline {
         })
     }
 
-    /// Each screen's encoding: the top's, then the second's.
-    pub(crate) fn set_outputs(&mut self, renderer: &mut GlesRenderer, outputs: [ColourDescription; 2]) -> Result<(), Error> {
+    /// Each screen's encoding: the top's, then the second's. A program is compiled only for a new kind of
+    /// encoding (see [`encode_colour`]); a change of luminances alone (the headroom mode's steps) is a
+    /// uniform. A screen whose encoding changed is drawn whole at its next compose. Returns whether any
+    /// changed.
+    pub(crate) fn set_outputs(&mut self, renderer: &mut GlesRenderer, outputs: [ColourDescription; 2]) -> Result<bool, Error> {
+        let mut changed = false;
         for (scene, output) in self.scenes.iter_mut().zip(outputs) {
-            if scene.output.0 != output {
-                // A scene is in its screen's primaries: with new ones, what it holds is wrong.
-                if scene.output.0.primaries != output.primaries {
-                    scene.redraw();
-                }
-                scene.output = (output, encode_shader(renderer, output.primaries, output)?);
+            if scene.output.0 == output {
+                continue;
             }
+            changed = true;
+            let program = if encode_colour(scene.output.0) == encode_colour(output) {
+                scene.output.1.clone()
+            } else {
+                encode_shader(renderer, output.primaries, output)?
+            };
+            scene.output = (output, program);
+            // A scene is in its screen's primaries, and a direct draw's picture is encoded whole: either way
+            // the screen shows something else.
+            scene.redraw();
         }
-        Ok(())
+        Ok(changed)
     }
 
     /// Screen `down`'s encoding (the second's, or the top's).
@@ -427,6 +444,7 @@ impl Pipeline {
             let caches = (&mut *shaders, &mut *direct_shaders);
             let (colour, program, decode) =
                 final_program(renderer, caches, failed, direct.then_some(scene.output.0), scene.output.0.primaries, inner.id(), own)?;
+            let encode = direct.then(|| encode_uniform(scene.output.0));
             let look = scene.last_curves.iter().find(|(id, _)| id == inner.id()).map(|(_, look)| *look);
             let (curve, headroom) = look.as_ref().map_or((None, 1.0), |look| (look.curve.as_ref(), look.headroom));
             let peak = hdr_peak(colour, look.map_or(0, |look| look.hdr_peak));
@@ -448,7 +466,7 @@ impl Pipeline {
                 Some(super::chain::Chained::Weights(weights)) => Some(weights.clone()),
                 _ => None,
             };
-            let converted = Converted { inner, offset: part.loc, shader: program, curve, decode, smaa_blend, uniforms: scene.uniforms.clone() };
+            let converted = Converted { inner, offset: part.loc, shader: program, curve, encode, decode, smaa_blend, uniforms: scene.uniforms.clone() };
             if direct {
                 scene.direct = Some(converted);
             } else {
@@ -554,27 +572,28 @@ impl Pipeline {
     /// one window.
     pub(crate) fn present(&self, renderer: &mut GlesRenderer, target: &mut GlesTarget<'_>, size: (i32, i32)) -> Result<SyncPoint, Error> {
         let [top, bottom] = &self.scenes;
-        self.present_with(renderer, target, size, [&top.output.1, &bottom.output.1])
+        self.present_with(renderer, target, size, [(&top.output.1, encode_uniform(top.output.0)), (&bottom.output.1, encode_uniform(bottom.output.0))])
     }
 
     /// Both scenes side by side into `target`, of the layout's `size`, the top's encoded by the first of
-    /// `programs` and the second's by the other.
+    /// `programs` and the second's by the other, each with its `encode_k` (see [`encode_uniform`]).
     fn present_with(
         &self,
         renderer: &mut GlesRenderer,
         target: &mut GlesTarget<'_>,
         size: (i32, i32),
-        programs: [&GlesTexProgram; 2],
+        programs: [(&GlesTexProgram, [f32; 2]); 2],
     ) -> Result<SyncPoint, Error> {
         let mut frame = renderer.render(target, size.into(), Transform::Flipped180)?;
         let rectangle = Rectangle::from_size(size.into());
         frame.clear([0.0, 0.0, 0.0, 1.0].into(), &[rectangle])?;
-        for (scene, program) in self.scenes.iter().zip(programs) {
+        for (scene, (program, k)) in self.scenes.iter().zip(programs) {
             let Some(texture) = &scene.texture else { continue };
             let whole = Rectangle::from_size(texture.size()).to_f64();
             // The damage is relative to the destination: the second scene's part is off the origin.
             let all = Rectangle::from_size(scene.part.size);
-            frame.render_texture_from_to(texture, whole, scene.part, &[all], &[], Transform::Normal, 1.0, Some(program), &[])?;
+            let uniforms = [Uniform::new("encode_k", k)];
+            frame.render_texture_from_to(texture, whole, scene.part, &[all], &[], Transform::Normal, 1.0, Some(program), &uniforms)?;
         }
         Ok(frame.finish()?)
     }
@@ -587,7 +606,7 @@ impl Pipeline {
         output: ColourDescription,
         dst: Rectangle<i32, Physical>,
     ) -> Result<Encoding, Error> {
-        Ok(Encoding { program: encode_shader(renderer, self.scene(down).output.0.primaries, output)?, dst })
+        Ok(Encoding { program: encode_shader(renderer, self.scene(down).output.0.primaries, output)?, k: encode_uniform(output), dst })
     }
 
     /// Draws screen `down`'s scene onto its framebuffer (the second, or the top) in its encoding, `size`
@@ -606,7 +625,8 @@ impl Pipeline {
         let mut frame = renderer.render(target, size, transform)?;
         let whole = Rectangle::from_size(transform.transform_size(size));
         frame.clear([0.0, 0.0, 0.0, 1.0].into(), &[whole])?;
-        let (program, dst) = encoding.map_or((&scene.output.1, whole), |encoding| (&encoding.program, encoding.dst));
+        let (program, k, dst) =
+            encoding.map_or((&scene.output.1, encode_uniform(scene.output.0), whole), |encoding| (&encoding.program, encoding.k, encoding.dst));
         match &scene.direct {
             // The screen's one surface, decoded and encoded for it in one pass.
             Some(element) if encoding.is_none() => {
@@ -618,7 +638,8 @@ impl Pipeline {
                     let all = Rectangle::from_size(texture.size()).to_f64();
                     // The damage is relative to the destination, which bars put off the origin.
                     let damage = Rectangle::from_size(dst.size);
-                    frame.render_texture_from_to(texture, all, dst, &[damage], &[], Transform::Normal, 1.0, Some(program), &[])?;
+                    let uniforms = [Uniform::new("encode_k", k)];
+                    frame.render_texture_from_to(texture, all, dst, &[damage], &[], Transform::Normal, 1.0, Some(program), &uniforms)?;
                 }
             }
         }
@@ -647,7 +668,8 @@ impl Pipeline {
         let result = (|| {
             let mut target = renderer.bind(&mut capture.texture).map_err(|error| error.to_string())?;
             let [(_, top), (_, bottom)] = &capture.programs;
-            drop(self.present_with(renderer, &mut target, size, [top, bottom]).map_err(|error| error.to_string())?);
+            let srgb = encode_uniform(ColourDescription::default());
+            drop(self.present_with(renderer, &mut target, size, [(top, srgb), (bottom, srgb)]).map_err(|error| error.to_string())?);
             let mapping = smithay::backend::renderer::ExportMem::copy_framebuffer(renderer, &target, Rectangle::from_size(size.into()), Fourcc::Abgr8888)
                 .map_err(|e| e.to_string())?;
             drop(target);
@@ -786,7 +808,7 @@ fn final_program(
         let decode = decode_uniforms(colour)?;
         let kind = program_colour(colour);
         let program = match straight {
-            Some(output) => cached(direct_shaders, (kind, output), || direct_shader(renderer, kind, output))?,
+            Some(output) => cached(direct_shaders, (kind, encode_colour(output)), || direct_shader(renderer, kind, encode_colour(output)))?,
             None => cached(shaders, (kind, scene), || decode_shader(renderer, kind, scene))?,
         };
         Ok((program, decode))
@@ -846,18 +868,24 @@ pub(crate) fn decode_uniforms(colour: ColourDescription) -> Result<Decode, Error
 
 /// The shader drawing a surface of `colour` straight onto a screen of `output` (see [`Pipeline::compose`]).
 fn direct_shader(renderer: &mut GlesRenderer, colour: ColourDescription, output: ColourDescription) -> Result<GlesTexProgram, Error> {
-    final_shader(renderer, colour, |curved| super::shaders::direct(colour, output, curved))
+    final_shader(renderer, colour, true, |curved| super::shaders::direct(colour, output, curved))
 }
 
 /// The shader drawing a surface of `colour` into a scene in `scene`'s primaries.
 fn decode_shader(renderer: &mut GlesRenderer, colour: ColourDescription, scene: ColourPrimaries) -> Result<GlesTexProgram, Error> {
-    final_shader(renderer, colour, |curved| super::shaders::decode(colour, scene, curved))
+    final_shader(renderer, colour, false, |curved| super::shaders::decode(colour, scene, curved))
 }
 
 /// A final pass's shader for a surface of `colour`, from its `source` given whether it takes a curve, and
-/// then the curve's uniforms.
-fn final_shader(renderer: &mut GlesRenderer, colour: ColourDescription, source: impl FnOnce(bool) -> Result<String, Error>) -> Result<GlesTexProgram, Error> {
+/// then the curve's uniforms, and with `encodes` (drawn straight onto a screen) the encoding's.
+fn final_shader(
+    renderer: &mut GlesRenderer,
+    colour: ColourDescription,
+    encodes: bool,
+    source: impl FnOnce(bool) -> Result<String, Error>,
+) -> Result<GlesTexProgram, Error> {
     let curved = sdr(colour) || hdr(colour);
+    let encode = [UniformName::new("encode_k", UniformType::_2f)];
     let names = [
         UniformName::new("curve_a", UniformType::_4f),
         UniformName::new("curve_b", UniformType::_4f),
@@ -867,8 +895,15 @@ fn final_shader(renderer: &mut GlesRenderer, colour: ColourDescription, source: 
         UniformName::new("decode_m1", UniformType::_3f),
         UniformName::new("decode_m2", UniformType::_3f),
         UniformName::new("decode_k", UniformType::_4f),
+        UniformName::new("encode_k", UniformType::_2f),
     ];
-    Ok(renderer.compile_custom_texture_shader(source(curved)?, if curved { &names } else { &[] })?)
+    let names: &[UniformName<'_>] = match (curved, encodes) {
+        (true, true) => &names,
+        (true, false) => names.split_last().map_or(&[], |(_, rest)| rest),
+        (false, true) => &encode,
+        (false, false) => &[],
+    };
+    Ok(renderer.compile_custom_texture_shader(source(curved)?, names)?)
 }
 
 /// How many final pass shaders are kept of each kind, the oldest dropped for a new one.
@@ -889,7 +924,33 @@ fn cached<K: PartialEq>(cache: &mut Vec<(K, GlesTexProgram)>, key: K, make: impl
 
 /// The shader encoding a scene in `scene`'s primaries for a screen of `output`.
 fn encode_shader(renderer: &mut GlesRenderer, scene: ColourPrimaries, output: ColourDescription) -> Result<GlesTexProgram, Error> {
-    Ok(renderer.compile_custom_texture_shader(super::shaders::encode(scene, output)?, &[])?)
+    let names = [UniformName::new("encode_k", UniformType::_2f)];
+    Ok(renderer.compile_custom_texture_shader(super::shaders::encode(scene, encode_colour(output))?, &names)?)
+}
+
+/// The description an encoding's program is made for, standing for all that differ only in what the
+/// program takes as its uniform (see [`encode_uniform`]): a gamma or sRGB screen's luminances. A PQ
+/// screen's reference white is in its program; its target, which nothing encodes, is left out too.
+pub(crate) fn encode_colour(output: ColourDescription) -> ColourDescription {
+    let luminance = (output.transfer == TransferFunction::Pq).then(|| output.luminances());
+    ColourDescription { luminance, target: None, ..output }
+}
+
+/// The levels of a screen's signal the final pass dithers to while it draws the light at a fraction of the
+/// panel's: 8 bits a channel, the Thor's links (both panels' DSI, at 8 bits with DSC). A framebuffer
+/// deeper than its link is given the link's levels exactly, whichever way the display engine then takes
+/// it down.
+const DITHER_LEVELS: f32 = 255.0;
+
+/// A screen's encoding as its uniform `encode_k`: the scaling from light (one unit at reference white) to
+/// the signal's range, its peak over its reference white (1 for PQ, whose signal is absolute); and the
+/// levels to dither to while that scaling is above 1, the light drawn at a fraction of what the panel
+/// gives (the headroom mode, a screen described with its SDR white below its peak), where an 8-bit signal
+/// would otherwise band; else 0, not dithered.
+pub(crate) fn encode_uniform(output: ColourDescription) -> [f32; 2] {
+    let luminances = output.luminances();
+    let scaling = if output.transfer == TransferFunction::Pq { 1.0 } else { f64::from(luminances.max) / f64::from(luminances.reference.max(1)) };
+    [scaling as f32, if scaling > 1.0 + 1e-6 { DITHER_LEVELS } else { 0.0 }]
 }
 
 #[cfg(test)]
@@ -1255,6 +1316,42 @@ pub(super) mod direct_tests {
         assert_eq!(failed, [id], "logged once");
     }
 
+    /// A screen drawn at a fraction of its panel's light (the headroom mode at 3.2) is dithered to its 8-bit
+    /// levels: a flat grey comes out as the two levels nearest its exact signal, in the share that makes
+    /// their average that signal, and black stays black. At its whole light
+    /// it is not dithered, and the luminances' steps share the program, which only their uniform changes.
+    #[test]
+    fn a_screen_drawn_at_a_fraction_of_its_light_is_dithered_to_its_levels() {
+        let mut renderer = renderer();
+        let panel = ColourDescription::from(clamshell_device::DeviceProfile::thor().top.colour);
+        let mode = panel.with_headroom(3.2);
+        assert_eq!(encode_uniform(panel), [1.0, 0.0], "its whole light: not dithered");
+        let [scaling, levels] = encode_uniform(mode);
+        assert!((scaling - 650.0 / 203.0).abs() < 1e-6 && levels == 255.0);
+        for headroom in [1.0, 1.5, 2.0, 3.2, 4.0] {
+            assert_eq!(encode_colour(panel.with_headroom(headroom)), encode_colour(panel), "one program for every step");
+        }
+        let encode = encode_shader(&mut renderer, mode.primaries, mode).unwrap();
+        let uniforms = [Uniform::new("encode_k", encode_uniform(mode))];
+        let (w, h) = (64, 64);
+        for (byte, light) in [(128u8, 128.0 / 255.0), (0, 0.0), (255, 1.0)] {
+            // Light in units of reference white, as a scene holds it: 255 is white, which the mode puts
+            // at 1/3.2 of the panel; 3.2 would be its peak.
+            let picture = vec![[byte, byte, byte, 255]; usize::try_from(w * h).unwrap()].concat();
+            let texture = renderer.import_memory(&picture, Fourcc::Abgr8888, (w, h).into(), false).unwrap();
+            let out = draw(&mut renderer, &texture, &encode, &uniforms, Fourcc::Abgr8888);
+            let drawn = pixels(&mut renderer, &out);
+            let exact = super::super::math::encode(light, mode).unwrap() * 255.0;
+            let reds: Vec<f64> = drawn.as_chunks::<4>().0.iter().map(|px| f64::from(px[0])).collect();
+            assert!(reds.iter().all(|r| (r - exact).abs() < 1.0), "{byte}: every pixel at a level next to {exact:.2}");
+            let mean = reds.iter().sum::<f64>() / reds.len() as f64;
+            assert!((mean - exact).abs() < 0.05, "{byte}: on average {mean:.3}, the exact {exact:.3}");
+            if byte == 128 {
+                assert!(reds.iter().any(|r| *r < exact) && reds.iter().any(|r| *r > exact), "both levels: {exact:.2}");
+            }
+        }
+    }
+
     /// Both scenes are drawn where they go side by side, the second's off the origin too (as the nested
     /// window and screenshots show them): each screen white, every pixel of the layout is.
     #[test]
@@ -1269,7 +1366,8 @@ pub(super) mod direct_tests {
         {
             let mut target = renderer.bind(&mut out).unwrap();
             let [top, bottom] = &pipeline.scenes;
-            drop(pipeline.present_with(&mut renderer, &mut target, (14, 4), [&top.output.1, &bottom.output.1]).unwrap());
+            let programs = [(&top.output.1, encode_uniform(top.output.0)), (&bottom.output.1, encode_uniform(bottom.output.0))];
+            drop(pipeline.present_with(&mut renderer, &mut target, (14, 4), programs).unwrap());
         }
         let drawn = pixels(&mut renderer, &out);
         for (i, px) in drawn.as_chunks::<4>().0.iter().enumerate() {
@@ -1336,14 +1434,17 @@ pub(super) mod direct_tests {
                 Uniform::new("smaa_blend_tex", smithay::backend::renderer::gles::UniformValue::_1i(1)),
             ];
             decode_uniforms(surface).unwrap().push(&mut uniforms);
+            let encoded = [Uniform::new("encode_k", encode_uniform(output))];
             let transform = super::super::scanout::Transform::new(surface, curve, output).unwrap();
             // Straight onto the screen, and through its scene in half floats.
-            let program = direct_shader(&mut renderer, program_colour(surface), output).unwrap();
+            let program = direct_shader(&mut renderer, program_colour(surface), encode_colour(output)).unwrap();
+            let decoded = uniforms.clone();
+            uniforms.extend(encoded.clone());
             let straight = draw(&mut renderer, &texture, &program, &uniforms, Fourcc::Abgr8888);
             let decode = decode_shader(&mut renderer, program_colour(surface), output.primaries).unwrap();
             let encode = encode_shader(&mut renderer, output.primaries, output).unwrap();
-            let scene = draw(&mut renderer, &texture, &decode, &uniforms, Fourcc::Abgr16161616f);
-            let through = draw(&mut renderer, &scene, &encode, &[], Fourcc::Abgr8888);
+            let scene = draw(&mut renderer, &texture, &decode, &decoded, Fourcc::Abgr16161616f);
+            let through = draw(&mut renderer, &scene, &encode, &encoded, Fourcc::Abgr8888);
             for (path, drawn) in [("straight", straight), ("through the scene", through)] {
                 let drawn = pixels(&mut renderer, &drawn);
                 for (i, px) in picture.as_chunks::<4>().0.iter().enumerate() {
@@ -1357,8 +1458,8 @@ pub(super) mod direct_tests {
             // Translucent, it is over black either way, composed in linear light: the same straight as
             // through the scene (which the opaque picture above pins to the CPU's).
             let straight = draw(&mut renderer, &translucent, &program, &uniforms, Fourcc::Abgr8888);
-            let scene = draw(&mut renderer, &translucent, &decode, &uniforms, Fourcc::Abgr16161616f);
-            let through = draw(&mut renderer, &scene, &encode, &[], Fourcc::Abgr8888);
+            let scene = draw(&mut renderer, &translucent, &decode, &decoded, Fourcc::Abgr16161616f);
+            let through = draw(&mut renderer, &scene, &encode, &encoded, Fourcc::Abgr8888);
             let (straight, through) = (pixels(&mut renderer, &straight), pixels(&mut renderer, &through));
             for (i, (a, b)) in straight.iter().zip(&through).enumerate() {
                 assert!(a.abs_diff(*b) <= 1, "{surface:?} on {output:?} translucent: byte {i} straight {a}, through the scene {b}");

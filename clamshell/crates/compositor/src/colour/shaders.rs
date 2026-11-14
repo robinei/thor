@@ -181,22 +181,29 @@ fn decoding(description: ColourDescription, scene: Option<ColourPrimaries>) -> R
 
 /// The encoding of linear light in `from`'s primaries for a screen of `description`: its GLSL functions
 /// (`encode`, `to_screen`) and the statements on `v`. From the screen's own primaries (its scene's), no
-/// matrix.
+/// matrix. What a screen's luminances make of it is the uniform `encode_k` (see `render::encode_uniform`):
+/// the light's scaling to the signal's range (its peak over its reference white, 1 for PQ), and the
+/// signal's levels to dither to, 0 for none. So a screen's luminances changing (the headroom mode's steps)
+/// compile nothing.
 fn encoding(description: ColourDescription, from: ColourPrimaries) -> Result<(String, String), Error> {
     let matrix = super::math::matrix(from, description.primaries).ok_or("unsupported colour primary matrix")?;
     let same = from.coordinates() == description.primaries.coordinates();
     super::math::encode(1.0, description).ok_or("unsupported output transfer")?;
     let expression = transfer(description, false)?;
-    let reference = f64::from(description.luminances().reference);
-    let scaling = if description.transfer == TransferFunction::Pq { 1.0 } else { f64::from(description.luminances().max) / reference };
     let to_screen = if same { "" } else { "v = to_screen * v; " };
-    let conversion = if description.transfer == TransferFunction::Pq {
-        format!("{to_screen}v /= {scaling:.12}; v = encode(v);")
-    } else {
-        // Above the screen's peak, each pixel is brought down whole, keeping its hue.
-        format!("{to_screen}v /= {scaling:.12}; float m = max(max(v.r, v.g), v.b); if (m > 1.0) {{ v /= m; }} v = encode(v);")
-    };
-    Ok((format!("vec3 encode(vec3 v) {{ return {expression}; }}\nconst mat3 to_screen = {};", mat3(matrix)), conversion))
+    // Above the screen's peak, each pixel is brought down whole, keeping its hue (a PQ signal has room).
+    let peak = if description.transfer == TransferFunction::Pq { "" } else { "float m = max(max(v.r, v.g), v.b); if (m > 1.0) { v /= m; } " };
+    // Dithered, the signal is rounded to one of its two nearest levels, by a noise of even spread
+    // (interleaved gradient noise, Jimenez 2014) fixed to the pixel: on average the exact signal, and a
+    // level the screen shows exactly is left as it is.
+    let conversion = format!(
+        "{to_screen}v /= encode_k.x; {peak}v = encode(v);
+    if (encode_k.y > 0.0) {{
+        float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        v = floor(clamp(v, 0.0, 1.0) * encode_k.y + n) / encode_k.y;
+    }}"
+    );
+    Ok((format!("uniform vec2 encode_k;\nvec3 encode(vec3 v) {{ return {expression}; }}\nconst mat3 to_screen = {};", mat3(matrix)), conversion))
 }
 
 /// FSR 1's upscale (EASU) of a picture, with the GLSL it needs, on the texture `tex` whose texel size is
