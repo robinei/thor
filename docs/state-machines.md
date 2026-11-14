@@ -1116,7 +1116,7 @@ per-screen shares are ClamShell's; the slider; the brightness save. Tests:
 the slider tests. A finger on a level row in a list that scrolls (the Apps, the screens' backlights) waits
 for its first move: up or down drags the list and sets nothing, sideways sets the level and follows,
 let go still it sets the level where it came down (ui
-`a_level_row_in_a_list_scrolls_with_a_vertical_swipe_and_sets_with_a_sideways_one`). Setting a muted stream's level unmutes it, as the output volume does:
+`a_level_row_in_a_list_scrolls_with_a_vertical_swipe_and_sets_with_a_sideways_one`). A level row's target is the part of the row between its name and its number, over the row's whole height, and level rows that follow each other leave no gap; a finger on it never points (views `a_level_row_takes_a_finger_over_its_whole_height`). Setting a muted stream's level unmutes it, as the output volume does:
 `setting_a_muted_streams_level_unmutes_it`. Dimming takes a third of the brightness, at least 1 but
 never more than it was: `dimming_never_raises_the_brightness`. The Mute key shows the volume's notice
 only when the mute changed (not while the volume is unknown):

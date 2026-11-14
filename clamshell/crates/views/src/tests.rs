@@ -714,3 +714,51 @@ fn the_bottom_screen_is_never_drawn_dimmed() {
     state.apply(Event::Idle(IdleEvent::DeviceInput), &mut Vec::new());
     assert!(state.bottom_dimmed() && !drawn_dim(&state), "the pad in use");
 }
+
+/// A level row takes a finger anywhere over its height along its track, up to its top and bottom
+/// edges, and the finger sets the level and never points; rows that follow each other leave no gap
+/// between them. On the brightness tab (the level and each screen's backlight) and the volume tab (the
+/// output and each app).
+#[test]
+fn a_level_row_takes_a_finger_over_its_whole_height() {
+    use clamshell_state::levels::{Audio, Stream};
+    use clamshell_ui::input::press::POINT_START;
+    use clamshell_ui::input::{Action, Input, Source};
+    use clamshell_ui::toolkit::Drag;
+    let mut cache = DrawCache::load();
+    for (tab, levels) in [(Tab::Brightness, 3), (Tab::Volume, 3)] {
+        let mut state = demo();
+        state.apply(Event::Reading(Reading::Backlights(vec!["top".into(), "bottom".into()])), &mut Vec::new());
+        let streams = (0..2).map(|i| Stream { id: i, app: format!("app {i}"), title: String::new(), volume: 50, muted: false }).collect();
+        state.apply(Event::Reading(Reading::Audio(Audio { outputs: vec![], streams, seen: 0 })), &mut Vec::new());
+        state.apply(Event::Pointer(clamshell_state::PointerEvent::Activate(Id::Tab(tab))), &mut Vec::new());
+        let (targets, _) = draw_bottom(&state, (620, 540), &mut cache);
+        let rows: Vec<&Target> = targets.iter().filter(|t| matches!(t.drag, Some(Drag::Level(..)))).collect();
+        assert_eq!(rows.len(), levels, "{tab:?}: its level rows");
+        for row in &rows {
+            let Some(Drag::Level(level, track)) = row.drag else { continue };
+            let x = track.x0 + track.w / 4.0;
+            for y in [row.rect.y + 0.5, row.rect.bottom() - 0.5] {
+                let found = targets.iter().rev().find(|t| t.rect.contains(x, y));
+                assert_eq!(found.map(|t| &t.id), Some(&row.id), "{tab:?} {level:?} at y {y}: the row's own target");
+                let (mut input, mut out, now) = (Input::default(), Vec::new(), std::time::Instant::now());
+                input.touch(Source::Touch(1), found, true, (x, y), now, &mut out);
+                assert!(
+                    out.contains(&Action::Emit(clamshell_state::LevelEvent::Set(level, track.value_at(x)).into())),
+                    "{tab:?} {level:?} at y {y}: sets the level"
+                );
+                for dy in [-POINT_START, POINT_START] {
+                    input.moved(Source::Touch(1), (x + POINT_START, y + dy), now, &mut out);
+                }
+                assert!(!out.iter().any(|a| matches!(a, Action::Point(..))), "{tab:?} {level:?} at y {y}: doesn't point");
+            }
+        }
+        // Where one level row ends, the next begins.
+        for pair in rows.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            if b.rect.y - a.rect.bottom() < a.rect.h / 2.0 {
+                assert!((b.rect.y - a.rect.bottom()).abs() < 0.01, "{tab:?}: no gap between {:?} and {:?}", a.id, b.id);
+            }
+        }
+    }
+}
