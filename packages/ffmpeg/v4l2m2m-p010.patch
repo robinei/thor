@@ -1,0 +1,169 @@
+avcodec/v4l2_m2m_dec: decode 10-bit streams to P010
+
+A stateful decoder that decodes a 10-bit stream (Qualcomm's Iris: HEVC Main 10) offers P010 on its
+capture queue only once it has parsed the stream's headers, and substitutes P010 when NV12 is asked
+for. Map V4L2_PIX_FMT_P010 to AV_PIX_FMT_P010LE; refuse a format the driver substituted; when the
+capture queue can't be set up before the source change event, set it up after the event from the new
+format (a change of pixel format counts as a change); take the visible size from the compose target
+when the driver can't crop.
+
+Against FFmpeg n9.0.2. Checked on an AYN Thor (SM8550): bit-exact with software decoding on 8-bit and
+10-bit HEVC and 8-bit H.264.
+
+diff --git a/libavcodec/v4l2_buffers.c b/libavcodec/v4l2_buffers.c
+index f96c267..30ac2c2 100644
+--- a/libavcodec/v4l2_buffers.c
++++ b/libavcodec/v4l2_buffers.c
+@@ -338,6 +338,7 @@ static int v4l2_buffer_buf_to_swframe(AVFrame *frame, V4L2Buffer *avbuf)
+     switch (avbuf->context->av_pix_fmt) {
+     case AV_PIX_FMT_NV12:
+     case AV_PIX_FMT_NV21:
++    case AV_PIX_FMT_P010LE:
+         if (avbuf->num_planes > 1)
+             break;
+         frame->linesize[1] = avbuf->plane_info[0].bytesperline;
+diff --git a/libavcodec/v4l2_context.c b/libavcodec/v4l2_context.c
+index be1df37..40e71c0 100644
+--- a/libavcodec/v4l2_context.c
++++ b/libavcodec/v4l2_context.c
+@@ -87,16 +87,22 @@ static inline unsigned int v4l2_resolution_changed(V4L2Context *ctx, struct v4l2
+     struct v4l2_format *fmt1 = &ctx->format;
+     int ret =  V4L2_TYPE_IS_MULTIPLANAR(ctx->type) ?
+         fmt1->fmt.pix_mp.width != fmt2->fmt.pix_mp.width ||
+-        fmt1->fmt.pix_mp.height != fmt2->fmt.pix_mp.height
++        fmt1->fmt.pix_mp.height != fmt2->fmt.pix_mp.height ||
++        fmt1->fmt.pix_mp.pixelformat != fmt2->fmt.pix_mp.pixelformat
+         :
+         fmt1->fmt.pix.width != fmt2->fmt.pix.width ||
+-        fmt1->fmt.pix.height != fmt2->fmt.pix.height;
++        fmt1->fmt.pix.height != fmt2->fmt.pix.height ||
++        fmt1->fmt.pix.pixelformat != fmt2->fmt.pix.pixelformat;
+ 
+     if (ret)
+-        av_log(logger(ctx), AV_LOG_DEBUG, "%s changed (%dx%d) -> (%dx%d)\n",
++        av_log(logger(ctx), AV_LOG_DEBUG, "%s changed (%dx%d %s) -> (%dx%d %s)\n",
+             ctx->name,
+             v4l2_get_width(fmt1), v4l2_get_height(fmt1),
+-            v4l2_get_width(fmt2), v4l2_get_height(fmt2));
++            av_fourcc2str(V4L2_TYPE_IS_MULTIPLANAR(ctx->type) ?
++                          fmt1->fmt.pix_mp.pixelformat : fmt1->fmt.pix.pixelformat),
++            v4l2_get_width(fmt2), v4l2_get_height(fmt2),
++            av_fourcc2str(V4L2_TYPE_IS_MULTIPLANAR(ctx->type) ?
++                          fmt2->fmt.pix_mp.pixelformat : fmt2->fmt.pix.pixelformat));
+ 
+     return ret;
+ }
+@@ -195,13 +201,17 @@ static int v4l2_handle_event(V4L2Context *ctx)
+     if (evt.type != V4L2_EVENT_SOURCE_CHANGE)
+         return 0;
+ 
++    s->source_change_seen = 1;
++
+     ret = ioctl(s->fd, VIDIOC_G_FMT, &cap_fmt);
+     if (ret) {
+         av_log(logger(ctx), AV_LOG_ERROR, "%s VIDIOC_G_FMT\n", s->capture.name);
+         return 0;
+     }
+ 
+-    if (v4l2_resolution_changed(&s->capture, &cap_fmt)) {
++    /* a capture queue without buffers (its early setup failed) is
++     * configured from the new format like after a resolution change */
++    if (!s->capture.buffers || v4l2_resolution_changed(&s->capture, &cap_fmt)) {
+         s->capture.height = v4l2_get_height(&cap_fmt);
+         s->capture.width = v4l2_get_width(&cap_fmt);
+         s->capture.sample_aspect_ratio = v4l2_get_sar(&s->capture);
+@@ -485,6 +495,12 @@ static inline int v4l2_try_raw_format(V4L2Context* ctx, enum AVPixelFormat pixfm
+     if (ret)
+         return AVERROR(EINVAL);
+ 
++    /* the driver may substitute another format (e.g. P010 for NV12 on a
++     * 10-bit stream) instead of failing */
++    if ((V4L2_TYPE_IS_MULTIPLANAR(ctx->type) ?
++         fmt->fmt.pix_mp.pixelformat : fmt->fmt.pix.pixelformat) != v4l2_fmt)
++        return AVERROR(EINVAL);
++
+     return 0;
+ }
+ 
+@@ -746,7 +762,11 @@ int ff_v4l2_context_init(V4L2Context* ctx)
+         ctx->buffers[i].context = ctx;
+         ret = ff_v4l2_buffer_initialize(&ctx->buffers[i], i);
+         if (ret < 0) {
+-            av_log(logger(ctx), AV_LOG_ERROR, "%s buffer[%d] initialization (%s)\n", ctx->name, i, av_err2str(ret));
++            /* (expected for a capture queue set up before the source change
++             * event, which the decoder retries after the event) */
++            int level = V4L2_TYPE_IS_OUTPUT(ctx->type) || s->source_change_seen ?
++                        AV_LOG_ERROR : AV_LOG_VERBOSE;
++            av_log(logger(ctx), level, "%s buffer[%d] initialization (%s)\n", ctx->name, i, av_err2str(ret));
+             goto error;
+         }
+     }
+diff --git a/libavcodec/v4l2_fmt.c b/libavcodec/v4l2_fmt.c
+index 6df47e3..a2d0e19 100644
+--- a/libavcodec/v4l2_fmt.c
++++ b/libavcodec/v4l2_fmt.c
+@@ -62,6 +62,9 @@ static const struct fmt_conversion {
+ #ifdef V4L2_PIX_FMT_Y16
+     { AV_FMT(GRAY16LE),    AV_CODEC(RAWVIDEO),    V4L2_FMT(Y16) },
+ #endif
++#ifdef V4L2_PIX_FMT_P010
++    { AV_FMT(P010LE),      AV_CODEC(RAWVIDEO),    V4L2_FMT(P010) },
++#endif
+ #ifdef V4L2_PIX_FMT_NV12M
+     { AV_FMT(NV12),        AV_CODEC(RAWVIDEO),    V4L2_FMT(NV12M) },
+ #endif
+diff --git a/libavcodec/v4l2_m2m.h b/libavcodec/v4l2_m2m.h
+index 4ba33dc..2d8b113 100644
+--- a/libavcodec/v4l2_m2m.h
++++ b/libavcodec/v4l2_m2m.h
+@@ -54,6 +54,9 @@ typedef struct V4L2m2mContext {
+     atomic_uint refcount;
+     int reinit;
+ 
++    /* a V4L2_EVENT_SOURCE_CHANGE has been received */
++    int source_change_seen;
++
+     /* null frame/packet received */
+     int draining;
+     AVPacket buf_pkt;
+diff --git a/libavcodec/v4l2_m2m_dec.c b/libavcodec/v4l2_m2m_dec.c
+index ba1fe76..7e19d9c 100644
+--- a/libavcodec/v4l2_m2m_dec.c
++++ b/libavcodec/v4l2_m2m_dec.c
+@@ -81,11 +81,36 @@ static int v4l2_try_start(AVCodecContext *avctx)
+             capture->height = selection.r.height;
+             capture->width  = selection.r.width;
+         }
++    } else {
++        /* a stateful decoder that can't crop (Iris) still reports the visible
++         * rectangle as the compose target: the capture format's size is the
++         * padded one (e.g. 1088 lines for 1080) */
++        memset(&selection, 0, sizeof(selection));
++        selection.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
++        selection.target = V4L2_SEL_TGT_COMPOSE;
++        ret = ioctl(s->fd, VIDIOC_G_SELECTION, &selection);
++        if (!ret && selection.r.width && selection.r.height &&
++            (selection.r.width != capture->width || selection.r.height != capture->height)) {
++            av_log(avctx, AV_LOG_DEBUG, "visible %dx%d of %dx%d\n",
++                   selection.r.width, selection.r.height, capture->width, capture->height);
++            capture->height = selection.r.height;
++            capture->width  = selection.r.width;
++            avctx->width    = selection.r.width;
++            avctx->height   = selection.r.height;
++        }
+     }
+ 
+     /* 4. init the capture context now that we have the capture format */
+     if (!capture->buffers) {
+         ret = ff_v4l2_context_init(capture);
++        if (ret && !s->source_change_seen) {
++            /* the driver may change the capture format (e.g. NV12 -> P010)
++             * once it has parsed the stream headers; set the capture queue
++             * up again after V4L2_EVENT_SOURCE_CHANGE */
++            av_log(avctx, AV_LOG_VERBOSE, "capture setup before the source change "
++                   "event failed, waiting for the event\n");
++            return 0;
++        }
+         if (ret) {
+             av_log(avctx, AV_LOG_ERROR, "can't request capture buffers\n");
+             return AVERROR(ENOMEM);

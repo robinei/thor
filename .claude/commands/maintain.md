@@ -23,6 +23,8 @@ repository):
 - `clamshell`: ClamShell and the fan daemon.
 - `thor-ucm`: the Thor's sound profiles.
 - `thor-sensors`: the motion sensors' services (hexagonrpcd), for ClamShell's gyro.
+- `ffmpeg`: Arch Linux ARM's, rebuilt with our patch (10-bit HEVC in the video decoder) until FFmpeg has
+  it; [thor] comes first, so pacman takes ours.
 - `dethrace` (when installed): Carmageddon reimplemented; its config is the user's
   (`~/.local/share/dethrace/dethrace.ini`), the package's `/usr/share/dethrace/dethrace.ini` only a start.
 - `thor-firmware`: the Thor's firmware from ROCKNIX's release, and the motion sensors' configuration

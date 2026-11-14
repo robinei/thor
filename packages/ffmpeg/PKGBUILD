@@ -1,0 +1,24 @@
+# Arch Linux ARM's ffmpeg with one patch of ours, until FFmpeg has it: v4l2m2m decoding 10-bit streams to
+# P010 (v4l2m2m-p010.patch), so that the Thor's video decoder (Iris) decodes 10-bit HEVC (HDR films) in
+# hardware. Their PKGBUILD is PKGBUILD.alarm, unchanged, with its patch and keys beside it, from their
+# PKGBUILDs repository at the commit of their package's release; this one reads it and changes only the
+# release, the architecture and the patch applied after theirs: their configure flags, dependencies and
+# version are theirs. The release is theirs with .1 (theirs 3: ours 3.1), newer than theirs of the same
+# release and older than their next (a release of theirs with a dot already has no .1: makepkg refuses
+# it). How it is kept in step with theirs: docs/thor-gameplan.md, "ffmpeg".
+. "$(dirname "${BASH_SOURCE[0]}")/PKGBUILD.alarm"
+
+pkgrel=$pkgrel.1
+arch=(aarch64)
+# (PKGBUILD.alarm a source too, so that the source package has it; it is in this repository.)
+source+=(v4l2m2m-p010.patch PKGBUILD.alarm)
+b2sums+=('da839274759b69d780d4263fb0558f2ce3d4357031b8d52a6f35eea7bea2ee18c8bfafd69f374cfe5aa74ca2b2f627f78f8d7d8ecbc1c813cfdab05e9481134e'
+         SKIP)
+
+eval "_alarm_$(declare -f prepare)"
+prepare() {
+  _alarm_prepare
+  # (Not -3: a patch that no longer applies as it is fails the build.)
+  cd "$srcdir/ffmpeg"
+  git apply "$srcdir/v4l2m2m-p010.patch"
+}

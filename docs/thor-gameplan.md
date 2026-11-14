@@ -159,7 +159,21 @@ with the others but kept out of the published repository. Nothing in either is a
 | `thor-keyring` | the repository's signing key (`pacman-key --populate thor`); its private half on the publishing PC only (`~/.config/thor-repo/gnupg`) |
 | `thor-sensors` | the motion sensors' services: hexagonrpcd (linux-msm's hexagonrpc with PB-OS's patches) serving the ADSP's sensors process its files (thor-firmware's sensor configuration, the registry sscregistrygen makes once in `/var/lib/thor-sensors`), Thor only; ClamShell then reads the gyro from the sensor hub. GPL-3.0: its source package published beside it |
 | `dethrace` | not in `thor`: installed with `pacman -S dethrace`. Carmageddon reimplemented (github.com/robinei/dethrace and its BRender submodule, each pinned to a commit), cross-built with CMake; SDL 2 (sdl2-compat) and OpenGL through Mesa's Freedreno. The program, a starting config for the Thor in `/usr/share/dethrace/dethrace.ini` (copied to `~/.local/share/dethrace/`, `[Games] c1` set to the game's own files, which aren't in the package) and a desktop file, so the Library lists it among the games. GPL-3.0: its source package published beside it |
+| `ffmpeg` | Arch Linux ARM's ffmpeg rebuilt with one patch of ours, for 10-bit HEVC (HDR films) in the video decoder: see "ffmpeg" below. GPL-3.0: its source package (the PKGBUILDs and patches; FFmpeg's source is their signed tag) published beside it |
 | `thor-firmware` | the Thor's firmware from ROCKNIX's SM8550 release (20261001: the GPU's zap shader, ADSP/CDSP, the audio topology, Wi-Fi and Bluetooth, the video decoder's): AYN's and Qualcomm's, for this device only, so never published: built with the others, installed by the image build from `~/.cache/thor-vm/repo/local`, rebuilt on the device by maintenance after a ROCKNIX release; and the motion sensors' configuration (Qualcomm's sensor JSON, AYN's `sns_tppe.so`) from PB-OS's repository at a pinned commit, in `/usr/share/thor/sensors` |
+
+### ffmpeg
+
+FFmpeg's v4l2m2m decoders take only NV12 from a V4L2 decoder, so the Thor's video decoder (Iris) can't
+give them a 10-bit stream, and mpv decodes 10-bit HEVC in software (a 4K HDR film: 1.3 cores, 4.2 W,
+against 0.24 cores and 2.7 W in hardware). `packages/ffmpeg/v4l2m2m-p010.patch` adds P010 (and the
+format change after the source change event it needs). The package is Arch Linux ARM's PKGBUILD
+(`PKGBUILD.alarm`, unchanged, with its files) read by ours, which sets the release to theirs with `.1`
+(theirs 3: ours 3.1, newer than theirs and older than their next) and applies the patch after theirs;
+their configure flags and dependencies are theirs. It is built natively in a root of Arch Linux ARM's on
+the PC through qemu-user (`tools/repo/native.sh`, bubblewrap, no root): their compiler, their
+makepkg.conf, their current libraries, nothing cross-compiled; about half an hour (`build.sh ffmpeg`;
+not in the default list).
 
 The repository's key: ed25519, made for this alone (fingerprint 6C4C5B7FB11D609B739FDAC30BB252FF8CA9B43F).
 Its private half is only on the publishing PC (`~/.config/thor-repo/gnupg`, without a passphrase so that
