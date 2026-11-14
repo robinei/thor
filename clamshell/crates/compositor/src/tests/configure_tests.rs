@@ -186,3 +186,75 @@ fn a_client_is_told_server_side_decorations() {
     });
     assert_eq!(checked, 1);
 }
+
+/// A window enters the output of its screen once it shows a buffer, not before, and leaves it when it
+/// takes its buffer away. mpv chooses an output itself while it has none (the first listed, the bottom
+/// screen) and ignores an enter that comes before; one sent at its initial commit left it on the bottom
+/// screen's refresh rate while its window was on the top screen.
+#[test]
+fn a_window_enters_its_output_once_mapped() {
+    use wayland_client::protocol::wl_output;
+    #[derive(Debug)]
+    enum Step {
+        Configured(Vec<(u32, bool)>),
+        Mapped(Vec<(u32, bool)>),
+        Unmapped(Vec<(u32, bool)>),
+    }
+    let (mut display, mut server) = ServerBuilder::new().started();
+    let client = spawn_client(&mut display, launched(), |globals, mut queue, steps| {
+        let qh = queue.handle();
+        let mut client = Client::default();
+        let _outputs = globals.contents().with_list(|list| {
+            list.iter()
+                .filter(|g| g.interface == "wl_output")
+                .map(|g| globals.registry().bind::<wl_output::WlOutput, _, _>(g.name, 4, &qh, ()))
+                .collect::<Vec<_>>()
+        });
+        let compositor: wl_compositor::WlCompositor = globals.bind(&qh, 1..=6, ()).unwrap();
+        let shell: xdg_wm_base::XdgWmBase = globals.bind(&qh, 1..=6, ()).unwrap();
+        let surface = compositor.create_surface(&qh, ());
+        let xdg = shell.get_xdg_surface(&surface, &qh, ());
+        let top = xdg.get_toplevel(&qh, ());
+        top.set_app_id("mpv".into());
+        surface.commit();
+        while client.sizes.is_empty() {
+            queue.roundtrip(&mut client).unwrap();
+        }
+        // (Anything the configure's turn sent has come by the next roundtrip's end.)
+        queue.roundtrip(&mut client).unwrap();
+        steps.step(Step::Configured(std::mem::take(&mut client.surface_outputs)));
+        let size = *client.sizes.last().unwrap();
+        let buffer = shm_buffer(&globals, &qh, size);
+        surface.attach(Some(&buffer), 0, 0);
+        surface.damage_buffer(0, 0, size.0, size.1);
+        surface.commit();
+        while client.surface_outputs.is_empty() {
+            queue.roundtrip(&mut client).unwrap();
+        }
+        queue.roundtrip(&mut client).unwrap();
+        steps.step(Step::Mapped(std::mem::take(&mut client.surface_outputs)));
+        surface.attach(None, 0, 0);
+        surface.commit();
+        while client.surface_outputs.is_empty() {
+            queue.roundtrip(&mut client).unwrap();
+        }
+        steps.step(Step::Unmapped(std::mem::take(&mut client.surface_outputs)));
+    });
+    let peer = client.peer.clone();
+    let top_output = |server: &Server, id: u32| {
+        let output: smithay::reexports::wayland_server::protocol::wl_output::WlOutput = peer.object_from_protocol_id(&server.dh, id).unwrap();
+        server.screens.outputs[0].owns(&output)
+    };
+    let checked = client.serve(&mut display, &mut server, Server::frame, |_, server, step| match step {
+        Step::Configured(events) => assert_eq!(events, [], "no output is entered before a buffer"),
+        Step::Mapped(events) => {
+            let [(id, true)] = events[..] else { panic!("one enter once mapped, got {events:?}") };
+            assert!(top_output(server, id), "the top screen's output is entered");
+        }
+        Step::Unmapped(events) => {
+            let [(id, false)] = events[..] else { panic!("one leave once unmapped, got {events:?}") };
+            assert!(top_output(server, id), "the top screen's output is left");
+        }
+    });
+    assert_eq!(checked, 3);
+}

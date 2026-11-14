@@ -60,6 +60,9 @@ pub(crate) struct Client {
     constraints: Vec<&'static str>,
     /// The pointer's scroll events, as words (see `pointer_tests`).
     scrolls: Vec<String>,
+    /// The outputs the surfaces entered (true) and left (false), by the outputs' protocol ids, in the
+    /// order they came.
+    surface_outputs: Vec<(u32, bool)>,
 }
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Client {
@@ -111,7 +114,15 @@ impl Dispatch<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, ()> for Cli
 }
 delegate_noop!(Client: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);
 delegate_noop!(Client: ignore wl_compositor::WlCompositor);
-delegate_noop!(Client: ignore wl_surface::WlSurface);
+impl Dispatch<wl_surface::WlSurface, ()> for Client {
+    fn event(state: &mut Self, _: &wl_surface::WlSurface, event: wl_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            wl_surface::Event::Enter { output } => state.surface_outputs.push((output.id().protocol_id(), true)),
+            wl_surface::Event::Leave { output } => state.surface_outputs.push((output.id().protocol_id(), false)),
+            _ => {}
+        }
+    }
+}
 delegate_noop!(Client: ignore wl_shm::WlShm);
 delegate_noop!(Client: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(Client: ignore wl_buffer::WlBuffer);

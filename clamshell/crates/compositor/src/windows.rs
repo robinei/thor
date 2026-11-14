@@ -211,7 +211,9 @@ impl Server {
 
     /// Tells each window its configure (its size, bounds, maximized or fullscreen and activated states;
     /// Smithay sends nothing when they are unchanged) and the output it is on, when the state, the windows
-    /// or the areas changed since it last did.
+    /// or the areas changed since it last did. A window enters its output once it is mapped, and leaves it
+    /// when unmapped: mpv ignores an enter that comes before it chose an output of its own, which it does
+    /// only before its first buffer, and then takes the refresh rate of the output it chose.
     fn configure_windows(&mut self) {
         let from = ConfiguredFrom { revision: self.core.state_revision(), windows: self.windows_epoch, areas: [self.area(false), self.area(true)] };
         if self.configured_from == Some(from) {
@@ -224,6 +226,16 @@ impl Server {
         }
         let focus = self.core.state().session().keyboard_focus();
         for client in &self.windows {
+            if let Some(root) = client.window.root() {
+                let output = if self.core.state().session().below(client.id) { &self.screens.outputs[1] } else { &self.screens.outputs[0] };
+                for candidate in &self.screens.outputs {
+                    if client.mapped && candidate == output {
+                        candidate.enter(&root);
+                    } else {
+                        candidate.leave(&root);
+                    }
+                }
+            }
             let Some(window) = self.core.state().session().window(client.id) else { continue };
             if let Some(surface) = client.window.toplevel() {
                 let area = self.area(self.core.state().session().below(client.id));
@@ -251,15 +263,6 @@ impl Server {
                 });
                 if surface.is_initial_configure_sent() {
                     surface.send_pending_configure();
-                }
-            }
-            let Some(root) = client.window.root() else { continue };
-            let output = if self.core.state().session().below(client.id) { &self.screens.outputs[1] } else { &self.screens.outputs[0] };
-            for candidate in &self.screens.outputs {
-                if candidate == output {
-                    candidate.enter(&root);
-                } else {
-                    candidate.leave(&root);
                 }
             }
         }
