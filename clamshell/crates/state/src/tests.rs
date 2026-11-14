@@ -463,7 +463,7 @@ fn what_the_outside_starts_without_goes_out_at_the_first_event() {
     assert_eq!(
         sent,
         [
-            &Effect::Brightness { level: 40, bottom: 40, shares: Vec::new() },
+            &Effect::Brightness { level: 40, bottom: 40, shares: Vec::new(), headroom: false },
             &Effect::Compositor(Compositor::Refresh(90)),
             &Effect::Keymap(crate::device_view::controllers::Player::ONE, keymap),
             &Effect::PadRoute(PadRoute::Ui),

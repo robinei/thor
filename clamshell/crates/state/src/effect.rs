@@ -135,11 +135,14 @@ pub enum Effect {
     },
     /// Set the screens' brightness. Each backlight is set to `level` times its share, the second screen's
     /// (the profile's bottom backlight) to `bottom` times its share, which is `level` but while that screen
-    /// is dimmed alone. All are 0-100, and a backlight without a share counts as 100.
+    /// is dimmed alone. All are 0-100, and a backlight without a share counts as 100. With `headroom` (see
+    /// [`crate::State::headroom_wanted`]) the top screen's backlight is driven brighter than its level and
+    /// the picture drawn dimmer to match, and the thread reports each step as [`crate::Reading::Headroom`].
     Brightness {
         level: u8,
         bottom: u8,
         shares: Vec<Share>,
+        headroom: bool,
     },
     /// What the stick lights show, left then right (see [`crate::lights`]). Sent when it changes, and
     /// again after sleep, which turns them off.

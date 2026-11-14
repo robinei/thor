@@ -57,6 +57,7 @@ impl State {
             Reading::Battery(battery) => self.sys.read_battery(battery),
             Reading::Audio(audio) => self.levels.read_audio(audio),
             Reading::Backlights(backlights) => self.levels.read_backlights(crate::levels::in_screen_order(&self.profile, backlights)),
+            Reading::Headroom(headroom) => self.levels.read_headroom(headroom),
             Reading::Time(time) => self.sys.read_time(time),
             Reading::Account(account) => self.setup.read_account(account, self.clock.mono()),
         }

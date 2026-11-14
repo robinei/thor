@@ -130,7 +130,7 @@ impl Handles {
             }
             Effect::Files(op) => self.files.send(op.clone()),
             Effect::Sound { sound, number } => self.sound.send((sound.clone(), *number)),
-            Effect::Brightness { level, bottom, shares } => {
+            Effect::Brightness { level, bottom, shares, .. } => {
                 self.brightness.send(brightness::Command { level: *level, bottom: *bottom, shares: shares.clone() })
             }
             Effect::Wifi(command) => {

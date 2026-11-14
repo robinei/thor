@@ -224,6 +224,10 @@ pub enum Reading {
     Audio(Audio),
     /// The backlight names, while the brightness tab is open.
     Backlights(Vec<String>),
+    /// The top screen's backlight as the brightness thread sets it, after each brightness command and
+    /// at each step of the headroom mode's ramp, just before the step's value is written (see
+    /// [`crate::levels::Headroom`]).
+    Headroom(crate::levels::Headroom),
     /// The time zone and the ones to choose from. Sent while the time tab is open and after setting one.
     Time(crate::status::time::TimeZones),
     /// The account, while the Device view is open and after a change (see [`crate::setup::account`]).

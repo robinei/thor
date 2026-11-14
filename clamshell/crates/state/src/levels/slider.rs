@@ -172,8 +172,11 @@ mod tests {
         assert!((slider.length - 310.0).abs() < 0.01);
         assert!((slider.track_start() + 0.8 * slider.length - 300.0).abs() < 0.01, "80% under the finger");
         assert!(slider.track_start() >= 0.0 && slider.track_start() + slider.length <= 620.0, "on screen");
-        assert_eq!(slide(&mut s, Slide::To { x: 300.0 + 0.1 * slider.length }), vec![Effect::Brightness { level: 90, bottom: 90, shares: vec![] }]);
-        assert_eq!(slide(&mut s, Slide::To { x: 2000.0 }), vec![Effect::Brightness { level: 100, bottom: 100, shares: vec![] }], "clamped");
+        assert_eq!(
+            slide(&mut s, Slide::To { x: 300.0 + 0.1 * slider.length }),
+            vec![Effect::Brightness { level: 90, bottom: 90, shares: vec![], headroom: false }]
+        );
+        assert_eq!(slide(&mut s, Slide::To { x: 2000.0 }), vec![Effect::Brightness { level: 100, bottom: 100, shares: vec![], headroom: false }], "clamped");
         assert_eq!(slide(&mut s, Slide::To { x: 2100.0 }), vec![], "no change, nothing sent");
         slide(&mut s, Slide::End);
         assert_eq!((s.held_slider(), s.control(Control::Brightness)), (None, Some(100)));

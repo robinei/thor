@@ -53,8 +53,10 @@ pub fn effect(effect: &Effect) -> String {
         Effect::Keymap(p, k) => format!("Keymap of player {} {} {:?}", p.number(), k.id, k.name),
         Effect::Save(save) => format!("Save {}", self::save(save)),
         Effect::Touchpad(contacts) => format!("Touchpad {} contacts", contacts.len()),
-        Effect::Brightness { level, bottom, shares } if bottom == level => format!("Brightness {level} over {} shares", shares.len()),
-        Effect::Brightness { level, bottom, shares } => format!("Brightness {level}, the bottom {bottom}, over {} shares", shares.len()),
+        Effect::Brightness { level, bottom, shares, headroom } => {
+            let bottom = if bottom == level { String::new() } else { format!(", the bottom {bottom},") };
+            format!("Brightness {level}{bottom} over {} shares{}", shares.len(), if *headroom { ", the top in headroom" } else { "" })
+        }
         Effect::Watch(watch, on) => format!("Watch {watch:?} {}", if *on { "on" } else { "off" }),
         Effect::PadRoute(route) => format!("PadRoute {route:?}"),
         Effect::FetchFirst(ids) => format!("FetchFirst {} entries, {} first", ids.len(), ids.first().map_or("none", |id| id)),

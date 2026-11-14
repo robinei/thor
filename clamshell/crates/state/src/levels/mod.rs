@@ -143,6 +143,31 @@ impl Brightness {
     }
 }
 
+/// The top screen's backlight in raw values as the brightness thread has it (see
+/// [`crate::Reading::Headroom`]): `user`, what the brightness sets (the level times the top's share);
+/// `set`, what it is set to, above `user` in the headroom mode, where the compositor draws the top
+/// screen's light at `user / set` of the panel's so that white looks as at `user`; `available`, what the
+/// headroom mode would set it to, `user` where the mode has too little room to be worth it. The panel's
+/// light goes with the raw value (measured on the Thor), so these ratios are ratios of light.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Headroom {
+    pub user: u32,
+    pub set: u32,
+    pub available: u32,
+}
+
+impl Headroom {
+    /// How much brighter than the brightness the top's backlight is set: the light drawn at 1 over it.
+    pub fn scale(self) -> f64 {
+        f64::from(self.set) / f64::from(self.user.max(1))
+    }
+
+    /// How much brighter the headroom mode would set it: the room above white it would give.
+    pub fn available(self) -> f64 {
+        f64::from(self.available) / f64::from(self.user.max(1))
+    }
+}
+
 /// What the sound side is asked to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sound {
@@ -212,6 +237,8 @@ pub struct Levels {
     unsaved: Debounce,
     /// The brightness changed during [`Levels::change`].
     brightness_changed: bool,
+    /// The top screen's backlight as the brightness thread last reported it, if it did.
+    headroom: Option<Headroom>,
 }
 
 impl Levels {
@@ -292,9 +319,19 @@ impl Levels {
         Some((top, bottom))
     }
 
-    /// The screens at brightness `level`, the second at `bottom`, each scaled by its share.
-    pub(crate) fn brightness_at(&self, level: u8, bottom: u8) -> Effect {
-        Effect::Brightness { level, bottom, shares: self.brightness.shares.clone() }
+    /// The screens at brightness `level`, the second at `bottom`, each scaled by its share, the top in the
+    /// headroom mode with `headroom`.
+    pub(crate) fn brightness_at(&self, level: u8, bottom: u8, headroom: bool) -> Effect {
+        Effect::Brightness { level, bottom, shares: self.brightness.shares.clone(), headroom }
+    }
+
+    /// The top screen's backlight as the brightness thread last reported it (see [`Headroom`]).
+    pub fn headroom(&self) -> Option<Headroom> {
+        self.headroom
+    }
+
+    pub(crate) fn read_headroom(&mut self, headroom: Headroom) {
+        self.headroom = Some(headroom);
     }
 
     /// A status reading of the volume, mute and brightness, and of the last sound command carried out when
@@ -603,7 +640,10 @@ mod tests {
         read(&mut s, Reading::Backlights(vec!["top".into(), "bottom".into()]));
         assert_eq!(s.levels().level(Level::Backlight(1)), Some(100));
         let share = |backlight: &str, share| Share { backlight: backlight.into(), share };
-        assert_eq!(set(&mut s, Level::Backlight(1), 70), vec![Effect::Brightness { level: 60, bottom: 60, shares: vec![share("bottom", 70)] }]);
+        assert_eq!(
+            set(&mut s, Level::Backlight(1), 70),
+            vec![Effect::Brightness { level: 60, bottom: 60, shares: vec![share("bottom", 70)], headroom: false }]
+        );
         // The bar keeps the screens the same relative to each other.
         s.applied(Slide::Start { control: Control::Brightness, x: 300.0, width: 620.0 }.into());
         let fx = s.applied(Slide::To { x: 360.0 }.into());
@@ -705,6 +745,6 @@ mod tests {
         s.applied(Event::tick(1100));
         assert_eq!(s.idle().stage(), crate::idle::Stage::Dimmed);
         let fx = s.applied(LevelEvent::Set(Level::Brightness, 90).into());
-        assert!(fx.contains(&Effect::Brightness { level: 30, bottom: 30, shares: vec![] }), "{fx:?}");
+        assert!(fx.contains(&Effect::Brightness { level: 30, bottom: 30, shares: vec![], headroom: false }), "{fx:?}");
     }
 }

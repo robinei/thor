@@ -782,6 +782,7 @@ impl State {
             stage: self.idle.stage(),
             levels: &self.levels,
             bottom_dimmed: self.bottom_dimmed(),
+            headroom: self.headroom_wanted(),
             program,
             settings: applied,
             refresh: self.refresh_wanted(&applied),

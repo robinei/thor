@@ -1136,6 +1136,33 @@ sent dimmed. Tests:
 `what_the_outside_starts_without_goes_out_at_the_first_event`,
 `the_screens_come_back_from_dimming_at_the_brightness_they_had`, `a_level_set_while_dimmed_is_sent_dimmed`.
 
+### The headroom mode (shown.rs, levels/; system/display/brightness.rs; compositor/drm)
+
+The top screen's backlight driven brighter than the brightness, and its picture drawn dimmer to match,
+while a window with light above white is in front on it (`docs/picture.md`, "The headroom mode"). The
+state decides whether it is wanted; the brightness thread whether the panel has the room, and how its
+backlight goes there; the compositor draws what the thread reports.
+
+States: off; wanted (`State::headroom_wanted`, sent as `Brightness{headroom: true}`); on, as the thread
+reports it (`Reading::Headroom` with `set` above `user`).
+
+- `off --a window above white (ColourDescription::above_white) comes in front on the top screen, the
+  screens on--> wanted [Brightness{headroom: true}]`; sent once while that holds; before ClamShell set a
+  brightness, at the level read (`the_headroom_mode_is_wanted_while_a_window_above_white_is_in_front_on_the_top_screen`,
+  `the_headroom_mode_sets_the_brightness_read_when_none_was_set`).
+- `wanted --its colour turns SDR / another window in front / ClamShell's app in front / the screens off
+  (idle, the lid) / the window closes--> off [Brightness{headroom: false}]`; coming back wants it again
+  (the same test). A window above white on the bottom screen wants nothing
+  (`an_hdr_window_on_the_bottom_screen_wants_no_headroom`).
+- `--Reading::Headroom{user, set, available}--> kept` (`State::headroom`, read by the compositor each
+  turn: `the_top_backlights_report_is_kept_for_the_compositor`).
+- `--Restarted(Brightness)--> [Brightness{..., headroom}]` as any brightness (restart.rs): the new
+  thread reads where the backlight is and goes on from there.
+
+Invariant 2 of the randomized test: once a brightness was sent, the last asks for the headroom mode
+exactly while it is wanted; it is wanted only with a window in front on the top and the screens on. The
+generator gives windows PQ colours and sends `Reading::Headroom`.
+
 ## Status (status/)
 
 - Battery warning: a notification of ClamShell's own (`NotificationId::Battery`, see Notifications) at

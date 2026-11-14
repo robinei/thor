@@ -537,6 +537,7 @@ Pointer(Activate(Row { list: Curves, i: 2, part: Main }))
 Slide(End)
   Save Curves(..)
 activate 30
+  Brightness 70 over 0 shares, the top in headroom
   PadRoute Game
 -- curve-edit-hdr.png
 Slide(To { x: 1116.0 })
@@ -592,6 +593,7 @@ Reading Screens
 Tick 1760000005
   Save Resume
 activate 30
+  Brightness 70 over 0 shares, the top in headroom
   PadRoute Game
 -- curve-edit-scrgb.png
 == group keymaps-chosen.png

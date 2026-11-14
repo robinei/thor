@@ -213,6 +213,8 @@ struct Sent {
     watched: Vec<Watch>,
     /// The last Brightness's level.
     brightness: Option<(u8, u8)>,
+    /// Whether the last Brightness asked for the headroom mode.
+    headroom: bool,
     /// The last SizeTouchpad.
     touchpad: Option<crate::bottom::touch::TouchLayout>,
     /// Each slice's last Freeze.
@@ -760,6 +762,10 @@ fn draw_once(rng: &mut Rng, s: &State, w: &mut World, clock: &mut u64) -> Option
                 }
             }),
             5 => Reading::Clipboard(rng.one_in(2).then(|| "pasted".into())),
+            6 if rng.one_in(2) => {
+                let user = 1 + rng.below(4096) as u32;
+                Reading::Headroom(crate::levels::Headroom { user, set: user + rng.below(4096) as u32, available: user + rng.below(4096) as u32 })
+            }
             _ => Reading::Installed(crate::status::Installed { mesa: Some("26.2.6".into()), turnip_devel: rng.one_in(2).then(|| "27.0-devel".into()) }),
         }),
         // The device's keys and buttons; the power key down, or up after a press, a hold or a long press.
@@ -962,9 +968,8 @@ fn draw_once(rng: &mut Rng, s: &State, w: &mut World, clock: &mut u64) -> Option
                     use crate::presentation::{WindowLimits, WindowRole};
                     let mut window = window;
                     window.limits = if rng.one_in(2) { WindowLimits { min: (640, 480), max: (640, 480) } } else { WindowLimits::default() };
-                    window.colour = rng
-                        .one_in(2)
-                        .then(|| Arc::new(crate::colour::ColourDescription { transfer: crate::colour::TransferFunction::Gamma(22000), ..Default::default() }));
+                    let transfer = if rng.one_in(2) { crate::colour::TransferFunction::Pq } else { crate::colour::TransferFunction::Gamma(22000) };
+                    window.colour = rng.one_in(2).then(|| Arc::new(crate::colour::ColourDescription { transfer, ..Default::default() }));
                     window.role = if rng.one_in(2) { WindowRole::Utility } else { WindowRole::Normal };
                     WindowEvent::Changed(window).into()
                 }
@@ -1090,7 +1095,10 @@ fn check(s: &mut State, sent: &mut Sent, w: &World, effects: &[Effect], before: 
             Effect::Compositor(Compositor::Outputs { top, bottom }) => sent.outputs = (*top, *bottom),
             Effect::Compositor(Compositor::Refresh(hz)) => sent.refresh = *hz,
             Effect::Compositor(Compositor::Scrolling(d)) => sent.scrolling = *d,
-            Effect::Brightness { level, bottom, .. } => sent.brightness = Some((*level, *bottom)),
+            Effect::Brightness { level, bottom, headroom, .. } => {
+                sent.brightness = Some((*level, *bottom));
+                sent.headroom = *headroom;
+            }
             Effect::SizeTouchpad(layout) => sent.touchpad = *layout,
             Effect::Players(players) => sent.players.clone_from(players),
             Effect::Lights(lit) => sent.lights = Some(*lit),
@@ -1173,6 +1181,14 @@ fn check(s: &mut State, sent: &mut Sent, w: &World, effects: &[Effect], before: 
         let third = (level / 3).max(1).min(level);
         let want = (if dimmed { third } else { level }, if dimmed || s.bottom_dimmed() { third } else { level });
         ensure!(sent.brightness == Some(want), "2: brightness sent {:?}, level {level}, dimmed {dimmed}", sent.brightness);
+    }
+    // Once a brightness was sent, the last asks for the headroom mode exactly while it is wanted: a
+    // window above white in front on the top screen, the screens on.
+    if sent.brightness.is_some() {
+        ensure!(sent.headroom == s.headroom_wanted(), "2: headroom sent {}, wanted {}", sent.headroom, s.headroom_wanted());
+    }
+    if s.headroom_wanted() {
+        ensure!(matches!(s.top(), crate::Top::Window { .. }) && screens_on, "2: headroom wanted with {:?}, screens on {screens_on}", s.top());
     }
     // The refresh, from the rates the model told: the calibration's while it runs; else the settings' (the
     // entry waited for to come in front, else in force) Refresh if set; else, under a
