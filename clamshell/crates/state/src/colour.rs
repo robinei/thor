@@ -74,6 +74,35 @@ impl ColourDescription {
         self.peak().max(1.0)
     }
 
+    /// Whether content of this description has light above its reference white: HDR, or a description
+    /// that declares a peak above its white. A window of it in front on a panel that can be driven brighter
+    /// brings the headroom mode.
+    pub fn above_white(self) -> bool {
+        self.hdr() || self.peak() > 1.0
+    }
+
+    /// For a screen's description: the same screen with its reference white at 1/`headroom` of what it
+    /// is, the light it shows unchanged (the headroom mode: the panel driven `headroom` times brighter, and
+    /// everything drawn that much dimmer, so that what was white looks the same and highlights have room
+    /// above it). Anchored as clients take a screen's description, every luminance scaled so that its
+    /// reference white is [`crate::curve::REFERENCE_NITS`]: a 650-nit panel at 2 is described as 203 nits
+    /// white, 406 peak. Its headroom is then its own times `headroom`, to the nit.
+    pub fn with_headroom(self, headroom: f64) -> Self {
+        let luminance = self.luminances();
+        let reference = crate::curve::REFERENCE_NITS;
+        let factor = reference * headroom.max(1.0) / f64::from(luminance.reference.max(1));
+        let scaled = |value: u32| (f64::from(value) * factor).round().clamp(0.0, 10000.0) as u32;
+        // (The minimum is in 1/10000 nit, its range wider.)
+        let min = (f64::from(luminance.min) * factor).round().clamp(0.0, f64::from(u32::MAX)) as u32;
+        let target = self.target.map(|target| ColourTarget {
+            primaries: target.primaries,
+            luminance: target.luminance.map(|(low, high)| ((f64::from(low) * factor).round().clamp(0.0, f64::from(u32::MAX)) as u32, scaled(high))),
+            max_cll: target.max_cll.map(scaled),
+            max_fall: target.max_fall.map(scaled),
+        });
+        Self { luminance: Some(ColourLuminance { min, max: scaled(luminance.max), reference: reference as u32 }), target, ..self }
+    }
+
     pub fn luminances(self) -> ColourLuminance {
         self.luminance.unwrap_or(match self.transfer {
             TransferFunction::Pq => ColourLuminance { min: 50, max: 10000, reference: 203 },
@@ -134,4 +163,49 @@ pub struct Histogram {
     pub window: i64,
     pub hdr: bool,
     pub bins: [u16; HISTOGRAM_BINS],
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The Thor's top panel (650 nits, white at its peak) in the headroom mode at 3.2: described as clients
+    /// take it, white at 203 nits and the peak 3.2 times it, each luminance of the panel's scaled alike;
+    /// at 1 it shows what it did, anchored.
+    #[test]
+    fn a_screen_with_headroom_keeps_its_light_with_white_at_a_fraction() {
+        let panel = ColourDescription::from(clamshell_device::DeviceProfile::thor().top.colour);
+        assert_eq!(panel.headroom(), 1.0);
+        let mode = panel.with_headroom(3.2);
+        assert_eq!(mode.luminance, Some(ColourLuminance { min: 20, max: 650, reference: 203 }));
+        let target = mode.target.unwrap_or_default();
+        assert_eq!((target.luminance, target.max_cll, target.max_fall), (Some((20, 650)), Some(650), Some(650)));
+        assert_eq!((mode.primaries, mode.transfer), (panel.primaries, panel.transfer));
+        assert!((mode.headroom() - 650.0 / 203.0).abs() < 1e-9);
+        let two = panel.with_headroom(2.0);
+        assert_eq!(two.luminances().max, 406);
+        assert!((two.headroom() - 2.0).abs() < 1e-9);
+        assert_eq!(panel.with_headroom(1.0).luminances().max, 203);
+        assert_eq!(panel.with_headroom(1.0).headroom(), 1.0);
+        // A screen with headroom of its own (the vm-hdr profile's: white at 203 of 650) keeps it, times the
+        // mode's; one with no luminances given (an unprofiled panel) is given them.
+        let vm = ColourDescription::from(clamshell_device::DeviceProfile::vm_hdr().top.colour);
+        assert!((vm.with_headroom(1.0).headroom() - vm.headroom()).abs() < 1e-9);
+        assert!((vm.with_headroom(1.5).headroom() - vm.headroom() * 1.5).abs() < 0.01);
+        let plain = ColourDescription::from(clamshell_device::colour::PanelColour::srgb()).with_headroom(4.0);
+        assert_eq!(plain.luminances().max, 812);
+        assert_eq!(plain.headroom(), 4.0);
+    }
+
+    #[test]
+    fn content_above_white_is_hdr_or_declares_a_peak_above_its_white() {
+        let srgb = ColourDescription::default();
+        assert!(!srgb.above_white());
+        assert!(ColourDescription { transfer: TransferFunction::Pq, ..srgb }.above_white());
+        assert!(ColourDescription { transfer: TransferFunction::Linear, ..srgb }.above_white());
+        let bright = ColourDescription { luminance: Some(ColourLuminance { min: 0, max: 400, reference: 203 }), ..srgb };
+        assert!(bright.above_white(), "a gamma signal whose peak is above its white");
+        let dim = ColourDescription { luminance: Some(ColourLuminance { min: 0, max: 203, reference: 203 }), ..srgb };
+        assert!(!dim.above_white());
+    }
 }
