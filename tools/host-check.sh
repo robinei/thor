@@ -2,10 +2,11 @@
 # What this PC needs for each step from a checkout of this repository, and the one command that installs
 # what is missing (Arch Linux; the rest of the steps download what they need into ~/.cache/thor-vm).
 #
-#   host-check.sh STEP...    packages | image | vm-image | vm-run
+#   host-check.sh STEP...    packages | native | image | vm-image | vm-run
 #
 # packages: tools/repo/build.sh (makepkg; ClamShell cross-compiled with rustup's aarch64 target, clang and
-# lld; linux-thor, Armada's kernel, with LLVM). image: tools/image/image.sh (the
+# lld; linux-thor, Armada's kernel, with LLVM). native: a package built natively for aarch64
+# (tools/repo/native.sh: bubblewrap and qemu-user's binfmt). image: tools/image/image.sh (the
 # Thor's: pacstrap through qemu-user's binfmt, as root). vm-image: tools/image/image.sh vm. vm-run:
 # tools/vm/vm.py thor-image (QEMU with UEFI).
 set -u
@@ -35,11 +36,15 @@ for step in "$@"; do
             [ "$step" = vm-image ] || [ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ] \
                 || missing+=(qemu-user-static qemu-user-static-binfmt)
             ;;
+        native)
+            need bwrap bubblewrap
+            [ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ] || missing+=(qemu-user-static qemu-user-static-binfmt)
+            ;;
         vm-run)
             need qemu-system-x86_64 qemu-system-x86
             [ -f /usr/share/edk2/x64/OVMF_CODE.4m.fd ] || missing+=(edk2-ovmf)
             ;;
-        *) echo "host-check.sh packages|image|vm-image|vm-run ..."; exit 2 ;;
+        *) echo "host-check.sh packages|native|image|vm-image|vm-run ..."; exit 2 ;;
     esac
 done
 [ ${#missing[@]} -eq 0 ] && [ ${#notes[@]} -eq 0 ] && exit 0

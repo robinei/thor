@@ -10,7 +10,9 @@
 # also: the GPL's corresponding source, published beside them); dethrace is cross-compiled with CMake
 # (its source package too); thor-firmware unpacks ROCKNIX's release
 # (kept in ~/.cache/thor-vm/rocknix: downloaded there if missing) and goes to the repository's local/,
-# never published; the rest are files.
+# never published; a package whose PKGBUILD is Arch Linux ARM's (PKGBUILD.alarm, which ours reads) is
+# built natively in a root of theirs through qemu-user (tools/repo/native.sh), only when named; the rest
+# are files.
 #
 #   build.sh [PACKAGE...]     (default all)
 #
@@ -25,6 +27,9 @@ ARCH=${THOR_ARCH:-aarch64}
 SYSROOT=$CACHE/sysroot
 PACKAGES=("$@")
 "$HERE/../host-check.sh" packages || exit 1
+for p in "${PACKAGES[@]}"; do
+    [ ! -f "$CHECKOUT/packages/$p/PKGBUILD.alarm" ] || { "$HERE/../host-check.sh" native || exit 1; break; }
+done
 if [ "$ARCH" = aarch64 ]; then
     export THOR_REPO_DIR=$CACHE/repo
     [ ${#PACKAGES[@]} -gt 0 ] || PACKAGES=(thor-keyring thor-ucm linux-thor thor-sensors turnip-devel clamshell thor-system thor-session thor thor-firmware dethrace)
@@ -122,13 +127,26 @@ for p in "${PACKAGES[@]}"; do
     mk() { (cd "$work/$p" && env "${nocross[@]}" THOR_REPO=$work/src PKGDEST=$OUT SRCDEST=$src SRCPKGDEST=$OUT BUILDDIR=$work/.build \
         makepkg --config "$work/makepkg.conf" --nodeps --noconfirm --noprogressbar "$@" >> "$work/$p.log" 2>&1) \
         || { tail -30 "$work/$p.log"; exit 1; }; }
-    mk -f
+    if [ -f "$work/$p/PKGBUILD.alarm" ]; then
+        # Arch Linux ARM's PKGBUILD with a patch of ours: built as they build it, natively in a root of
+        # theirs through qemu-user.
+        SRCDEST=$src "$HERE/native.sh" "$work/$p" "$OUT" "$work/.build" >> "$work/$p.log" 2>&1 || { tail -30 "$work/$p.log"; exit 1; }
+    else
+        mk -f
+    fi
     for name in "${made[@]}"; do ls "$OUT"/"$name"-[0-9r]*.pkg.tar.*; done
     # The GPL's corresponding source of what we build from others' GPL code (the kernel, hexagonrpc, dethrace):
     # its source package with every source in it.
     if [ "$p" = linux-thor ] || [ "$p" = thor-sensors ] || [ "$p" = dethrace ]; then
         rm -f "$OUT"/"$p"-[0-9]*.src.tar.gz
         mk --allsource -f
+        ls "$OUT"/"$p"-[0-9]*.src.tar.gz
+    elif [ -f "$work/$p/PKGBUILD.alarm" ]; then
+        # (Others' GPL code too, ffmpeg: the PKGBUILDs and the patches, theirs and ours; the program's own
+        # source is the signed tag the PKGBUILD names. Its git repository, which --allsource would take,
+        # is a quarter of a GB.)
+        rm -f "$OUT"/"$p"-[0-9]*.src.tar.gz
+        mk --source -f
         ls "$OUT"/"$p"-[0-9]*.src.tar.gz
     fi
     rm -rf "$work/.build/$p"
