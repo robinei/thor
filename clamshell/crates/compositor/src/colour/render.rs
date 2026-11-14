@@ -1352,6 +1352,60 @@ pub(super) mod direct_tests {
         }
     }
 
+    /// mpv's PQ on the Thor's top screen in the headroom mode at 4 (as it describes it there: the panel's
+    /// primaries, white at 203, its target the 812 nits it was told): a PQ grey of 406 nits, twice white,
+    /// lands at half the panel's light, 203 nits at a quarter, 812 at the whole; straight onto the screen
+    /// and through its scene alike.
+    #[test]
+    fn pq_in_the_headroom_mode_lands_above_white_by_its_nits() {
+        use clamshell_state::colour::{ColourLuminance, ColourTarget};
+        let mut renderer = renderer();
+        let panel = ColourDescription::from(clamshell_device::DeviceProfile::thor().top.colour);
+        let output = panel.with_headroom(4.0);
+        let surface = ColourDescription {
+            primaries: panel.primaries,
+            transfer: TransferFunction::Pq,
+            luminance: Some(ColourLuminance { min: 0, max: 812, reference: 203 }),
+            target: Some(ColourTarget { primaries: Some(panel.primaries), luminance: Some((0, 812)), max_cll: Some(812), max_fall: None }),
+        };
+        let pq = |nits: f64| {
+            let p = (nits / 10000.0).powf(2610.0 / 16384.0);
+            ((3424.0 / 4096.0 + 2413.0 / 128.0 * p) / (1.0 + 2392.0 / 128.0 * p)).powf(2523.0 / 32.0)
+        };
+        let nits = [0.0, 50.0, 203.0, 406.0, 812.0];
+        let picture: Vec<u8> = nits.iter().flat_map(|n| [(pq(*n) * 255.0).round() as u8; 3].into_iter().chain([255])).collect();
+        let texture = renderer.import_memory(&picture, Fourcc::Abgr8888, (5, 1).into(), false).unwrap();
+        let [a, b] = curve_uniforms(None, output.headroom() as f32, hdr_peak(surface, 0));
+        let mut uniforms = vec![
+            Uniform::new("curve_a", a),
+            Uniform::new("curve_b", b),
+            Uniform::new("clarity", [0.0f32; 4]),
+            Uniform::new("smaa_blend_tex", smithay::backend::renderer::gles::UniformValue::_1i(1)),
+        ];
+        decode_uniforms(surface).unwrap().push(&mut uniforms);
+        let decoded = uniforms.clone();
+        let encoded = [Uniform::new("encode_k", encode_uniform(output))];
+        uniforms.extend(encoded.clone());
+        let program = direct_shader(&mut renderer, program_colour(surface), encode_colour(output)).unwrap();
+        let straight = draw(&mut renderer, &texture, &program, &uniforms, Fourcc::Abgr8888);
+        let decode = decode_shader(&mut renderer, program_colour(surface), output.primaries).unwrap();
+        let encode = encode_shader(&mut renderer, output.primaries, output).unwrap();
+        let scene = draw(&mut renderer, &texture, &decode, &decoded, Fourcc::Abgr16161616f);
+        let through = draw(&mut renderer, &scene, &encode, &encoded, Fourcc::Abgr8888);
+        for (path, drawn) in [("straight", straight), ("through the scene", through)] {
+            let drawn = pixels(&mut renderer, &drawn);
+            for (i, n) in nits.iter().enumerate() {
+                // The 8-bit PQ signal's own rounding, decoded back: the light it stands for.
+                let signal = (pq(*n) * 255.0).round() / 255.0;
+                let light = super::super::math::decode(signal, surface).unwrap();
+                let panel_share = (light / 4.0).min(1.0);
+                let want = panel_share.powf(1.0 / 2.2) * 255.0;
+                let got = f64::from(drawn[i * 4]);
+                assert!((got - want).abs() <= 2.0, "{path}: {n} nits at {got}, not {want:.1} ({panel_share:.3} of the panel)");
+            }
+        }
+    }
+
     /// Both scenes are drawn where they go side by side, the second's off the origin too (as the nested
     /// window and screenshots show them): each screen white, every pixel of the layout is.
     #[test]
