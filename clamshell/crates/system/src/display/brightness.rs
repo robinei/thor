@@ -179,16 +179,19 @@ struct Ramp {
     due: Instant,
 }
 
-/// The top screen's backlight in the headroom mode: the profile's, the mode as last asked, what was
-/// last written, and the ramp under way.
+/// The top screen's backlight in the headroom mode: the profile's, the mode as last asked and as it is
+/// (on only with the room for it), what was last written, and the ramp under way.
 struct Top {
     name: Option<&'static str>,
+    wanted: bool,
     on: bool,
     /// The raw value last written (or read, before one was).
     set: Option<u32>,
-    /// The brightness and the mode's value as of the last command.
+    /// The brightness and the mode's value as of the last command, and the cap in hundredths (see
+    /// [`Headroom::room`]).
     user: u32,
     available: u32,
+    room: u16,
     ramp: Option<Ramp>,
     reported: Changed<Headroom>,
     /// The picture was last reported drawn at a fraction of the panel's light.
@@ -252,29 +255,32 @@ impl Backlights {
         };
         let user = raw(level, share, min, max);
         let available = available(user, max, tuning.cap);
-        let to = if *headroom { available } else { user };
+        // On while wanted and the brightness leaves room: a brightness lowered or raised during the mode
+        // brings it in or out as wanting it does.
+        let on = *headroom && available > user;
+        let to = if on { available } else { user };
         let from = top.set.or_else(|| sys::read::<u32>(dir.join("brightness"))).unwrap_or(user);
-        let changed = *headroom != top.on;
-        if changed {
-            if !*headroom {
-                log::info!("headroom: off, the top backlight from raw {from} back to {user} of {max}");
-            } else if available > user {
-                let h = f64::from(available) / f64::from(user);
-                log::info!(
-                    "headroom: on, H {h:.2}, the top backlight from raw {user} to {available} of {max} (cap {}), in {} ms",
-                    tuning.cap,
-                    tuning.ramp.as_millis()
-                );
-            } else {
-                let room = f64::from(max) / f64::from(user.max(1));
-                log::info!(
-                    "headroom: wanted, but the top's brightness (raw {user} of {max}) leaves {room:.2}, with the cap {}: under {LEAST_HEADROOM}, off",
-                    tuning.cap
-                );
-            }
+        let changed = on != top.on;
+        if on && changed {
+            let h = f64::from(available) / f64::from(user);
+            log::info!(
+                "headroom: on, H {h:.2}, the top backlight from raw {from} to {available} of {max} (cap {}), in {} ms",
+                tuning.cap,
+                tuning.ramp.as_millis()
+            );
+        } else if changed {
+            log::info!("headroom: off, the top backlight from raw {from} back to {user} of {max}");
         }
-        top.on = *headroom;
+        if *headroom && !on && (changed || !top.wanted) {
+            let room = f64::from(max) / f64::from(user.max(1));
+            log::info!(
+                "headroom: wanted, but the top's brightness (raw {user} of {max}) leaves {room:.2}, with the cap {}: under {LEAST_HEADROOM}, off",
+                tuning.cap
+            );
+        }
+        (top.wanted, top.on) = (*headroom, on);
         (top.user, top.available) = (user, available);
+        top.room = if tuning.cap >= LEAST_HEADROOM { (tuning.cap * 100.0).round().min(f64::from(u16::MAX)) as u16 } else { 100 };
         // Into the mode and out of it in steps; a change within it (the brightness slid) at once.
         if (changed || top.ramp.is_some()) && from != to && tuning.steps() > 1 {
             top.ramp = Some(Ramp { from, to, next: 1, steps: tuning.steps(), due: Instant::now() });
@@ -324,13 +330,25 @@ impl Backlights {
 impl Top {
     /// The top screen's backlight `name`, as the profile names it, with nothing known of it yet.
     fn new(name: Option<&'static str>) -> Top {
-        Top { name, on: false, set: None, user: 0, available: 0, ramp: None, reported: Changed::default(), scaled: false, told_none: false }
+        Top {
+            name,
+            wanted: false,
+            on: false,
+            set: None,
+            user: 0,
+            available: 0,
+            room: 100,
+            ramp: None,
+            reported: Changed::default(),
+            scaled: false,
+            told_none: false,
+        }
     }
 
     /// Tells the state the top's backlight is set to `set` (see [`Headroom`]), if that is news.
     fn report(&mut self, set: u32, sink: &impl Sink) {
         self.scaled = set != self.user;
-        if let Some(reading) = self.reported.offer(Headroom { user: self.user, set, available: self.available }) {
+        if let Some(reading) = self.reported.offer(Headroom { user: self.user, set, available: self.available, room: self.room }) {
             // (Closed only as ClamShell ends.)
             let _ = sink.send(clamshell_state::Event::Reading(clamshell_state::Reading::Headroom(reading)));
         }
@@ -540,7 +558,7 @@ mod tests {
                 assert!((f64::from(b) / f64::from(a)).ln().abs() <= ratio + 0.002, "even ratios: {a} to {b}");
             }
             for set in steps {
-                let scale = Headroom { user, set, available: to.max(from) }.scale();
+                let scale = Headroom { user, set, available: to.max(from), room: 400 }.scale();
                 assert!((f64::from(set) / scale - f64::from(user)).abs() < 1e-9, "white at the brightness's light");
             }
         }
@@ -584,7 +602,7 @@ mod tests {
         let mut setter = Setter::default();
         let command = |level, headroom| Command { level, bottom: level, shares: Vec::new(), headroom };
         backlights.set(&mut setter, &mut top, &command(60, false), tuning, false, &sink);
-        assert_eq!(headrooms(&readings), [Headroom { user: 1331, set: 1331, available: 4096 }], "out of the mode: the mode's room told");
+        assert_eq!(headrooms(&readings), [Headroom { user: 1331, set: 1331, available: 4096, room: 400 }], "out of the mode: the mode's room told");
         backlights.set(&mut setter, &mut top, &command(60, true), tuning, false, &sink);
         while top.ramp.is_some() {
             backlights.step(&mut setter, &mut top, tuning, false, &sink);
@@ -598,7 +616,7 @@ mod tests {
         // The brightness slid in the mode: the scale, not the backlight.
         backlights.set(&mut setter, &mut top, &command(80, true), tuning, false, &sink);
         let slid = headrooms(&readings);
-        assert_eq!(slid, [Headroom { user: raw(80, 100, 0, 4096), set: 4096, available: 4096 }]);
+        assert_eq!(slid, [Headroom { user: raw(80, 100, 0, 4096), set: 4096, available: 4096, room: 400 }]);
         assert_eq!(read(), 4096);
         assert!(top.ramp.is_none());
         // Out, in steps back to the brightness.
@@ -612,6 +630,41 @@ mod tests {
         assert!(down.windows(2).all(|pair| pair[0].set > pair[1].set), "{down:?}");
         let bottom = std::fs::read_to_string(tmp.path().join("ae94000.dsi.0").join("brightness")).unwrap();
         assert_eq!(bottom.trim(), raw(80, 100, DeviceProfile::thor().bottom.backlight_minimum, 4096).to_string());
+    }
+
+    /// Wanted at the top brightness the mode has no room and sets nothing above it; the brightness then
+    /// lowered with the mode still wanted brings it in, in steps, as wanting it would (as on the device:
+    /// an HDR film started at 100, the brightness slid to 50); raised to the top again, it goes out.
+    #[test]
+    fn a_brightness_lowered_while_the_mode_is_wanted_brings_it_in_steps() {
+        let (tmp, backlights) = thor_backlights(4096, 4096);
+        let top_file = tmp.path().join("ae96000.dsi.0").join("brightness");
+        let read = || std::fs::read_to_string(&top_file).unwrap().trim().parse::<u32>().unwrap();
+        let tuning = Tuning { cap: 4.0, ramp: Duration::from_millis(40), step: Duration::from_millis(10), lead: Duration::ZERO };
+        let (sink, readings) = std::sync::mpsc::channel();
+        let mut top = Top::new(DeviceProfile::thor().top.backlight);
+        let mut setter = Setter::default();
+        let command = |level| Command { level, bottom: level, shares: Vec::new(), headroom: true };
+        backlights.set(&mut setter, &mut top, &command(100), tuning, false, &sink);
+        assert_eq!(headrooms(&readings), [Headroom { user: 4096, set: 4096, available: 4096, room: 400 }], "no room: told, set nothing above");
+        assert!(!top.on && top.ramp.is_none());
+        backlights.set(&mut setter, &mut top, &command(50), tuning, false, &sink);
+        assert!(top.on && top.ramp.is_some(), "in, in steps");
+        while top.ramp.is_some() {
+            backlights.step(&mut setter, &mut top, tuning, false, &sink);
+        }
+        let user = raw(50, 100, 0, 4096);
+        let up = headrooms(&readings);
+        assert_eq!(up.len(), 4, "{up:?}");
+        assert!(up.iter().all(|h| h.user == user && h.set > user), "drawn to match from the first step: {up:?}");
+        assert_eq!((up.last().map(|h| h.set), read()), (Some(available(user, 4096, 4.0)), available(user, 4096, 4.0)));
+        backlights.set(&mut setter, &mut top, &command(100), tuning, false, &sink);
+        assert!(!top.on);
+        while top.ramp.is_some() {
+            backlights.step(&mut setter, &mut top, tuning, false, &sink);
+        }
+        assert_eq!(read(), 4096);
+        assert_eq!(headrooms(&readings).last(), Some(&Headroom { user: 4096, set: 4096, available: 4096, room: 400 }));
     }
 
     /// A command during a ramp ends it, going on from where the backlight is: the mode asked off halfway
@@ -653,7 +706,7 @@ mod tests {
         backlights.set(&mut Setter::default(), &mut top, &command, tuning, false, &sink);
         let told = headrooms(&readings);
         let user = raw(100, 53, 0, 4096);
-        assert_eq!(told.last(), Some(&Headroom { user, set: user, available: available(user, 4096, 4.0) }), "{told:?}");
+        assert_eq!(told.last(), Some(&Headroom { user, set: user, available: available(user, 4096, 4.0), room: 400 }), "{told:?}");
     }
 
     /// The thread runs a ramp's steps between commands, a step apart, to its end.

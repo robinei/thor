@@ -148,12 +148,16 @@ impl Brightness {
 /// `set`, what it is set to, above `user` in the headroom mode, where the compositor draws the top
 /// screen's light at `user / set` of the panel's so that white looks as at `user`; `available`, what the
 /// headroom mode would set it to, `user` where the mode has too little room to be worth it. The panel's
-/// light goes with the raw value (measured on the Thor), so these ratios are ratios of light.
+/// light goes with the raw value (measured on the Thor), so these ratios are ratios of light. `room` is
+/// the most the mode gives over white at any brightness (its cap), in hundredths, 100 where the mode is
+/// off by its tuning: what clients are told, so that what they draw doesn't hang on the brightness when
+/// they started (a player reads it once), the compositor compressing what is above the room there is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Headroom {
     pub user: u32,
     pub set: u32,
     pub available: u32,
+    pub room: u16,
 }
 
 impl Headroom {
@@ -165,6 +169,11 @@ impl Headroom {
     /// How much brighter the headroom mode would set it: the room above white it would give.
     pub fn available(self) -> f64 {
         f64::from(self.available) / f64::from(self.user.max(1))
+    }
+
+    /// The most room above white the mode gives at any brightness, which clients are told.
+    pub fn room(self) -> f64 {
+        f64::from(self.room) / 100.0
     }
 }
 

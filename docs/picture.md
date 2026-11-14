@@ -165,9 +165,10 @@ turned SDR, the window closed, the screens off).
 
 **How far** (the brightness thread, `system/display/brightness.rs`): `user` is the top's raw value at
 the level times its share (along the curve of `raw`), and the mode sets `available`, `user` times the cap
-(4) and at most the maximum, so H = `available / user`. Below 1.2 the mode is skipped (logged): at a
-brightness near the top there is no room. A brightness slid during the mode changes `user` and so H; the
-backlight stays at its value.
+(4) and at most the maximum, so H = `available / user`. Below 1.2 the mode is off (logged): at a
+brightness near the top there is no room. It is on while it is wanted and has the room, so a brightness
+lowered while it is wanted brings it in (in steps, as below) and one raised to the top takes it out. A
+brightness slid within the mode changes `user` and so H; the backlight stays at its value.
 
 **Steps:** into the mode and out, the thread steps the backlight from where it is to where it goes in
 even ratios, 25 steps over 400 ms, and reports each (`Reading::Headroom{user, set, available}`) before
@@ -193,11 +194,15 @@ screen in one pass, which takes the encoding's uniform. Scaling the plane LUTs p
 alternative: 17^3 nodes made again and committed at every step, and the CRTC's for the UI, for a mode that
 is on only while a video or game plays.
 
-**Clients** are told the room the mode gives whenever it could (H above 1), whether or not it is on:
-the top output's description and the preferred one are its panel's with white at 203 nits and the
-peak at 203 times H (an HDR desktop monitor as KWin describes it), so that a player tone-maps to it before
-it sends PQ, which then brings the mode. mpv takes it as `target-peak=auto` (the package's mpv.conf, its
-`hdr-out` profile: PQ for HDR video, SDR video sent as SDR so that it brings no mode).
+**Clients** are told the most room the mode gives, its cap, whatever the brightness and whether or not
+it is on: the top output's description and the preferred one are its panel's with white at 203 nits and
+the peak at 203 times the cap (812 at 4; an HDR desktop monitor as KWin describes it), so that a player
+tone-maps to it before it sends PQ, which then brings the mode. It doesn't follow the brightness: a
+player reads it as it starts (mpv does), and one started at the top brightness, told no room, tone-mapped
+everything to white and kept doing so after the brightness was lowered (on the device). What is above
+the room there is now is compressed into it by the final pass (`curve_uniforms`' headroom). mpv takes it
+as `target-peak=auto` (the package's mpv.conf, its `hdr-out` profile: PQ for HDR video, SDR video sent as
+SDR so that it brings no mode).
 
 **Timing:** a step is reported, the state passes it on, and the compositor composes the top screen at
 once and commits it for the next refresh (at most a refresh, 8 to 17 ms, plus the composition). The

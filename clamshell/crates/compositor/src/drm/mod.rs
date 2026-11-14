@@ -1101,8 +1101,8 @@ fn step(
 }
 
 /// The top screen's colour in the headroom mode (`docs/picture.md`, "The headroom mode"), as the brightness
-/// thread last reported its backlight (`State::headroom`): clients are told the room the mode gives
-/// ([`ColourDescription::with_headroom`] of what it would set), and the screen is drawn at `user / set` of
+/// thread last reported its backlight (`State::headroom`): clients are told the most room the mode gives
+/// ([`ColourDescription::with_headroom`] of its cap), and the screen is drawn at `user / set` of
 /// its panel's light, with its curves and HDR surfaces within that, composed meanwhile (see
 /// [`Screen::scaled`]). A change composes the screen whole.
 fn headroom(drawing: &mut Drawing, server: &mut Server) {
@@ -1128,11 +1128,12 @@ fn headroom(drawing: &mut Drawing, server: &mut Server) {
 }
 
 /// The top panel's description told to clients and the one it is drawn with, from the brightness thread's
-/// report (none: the panel's own): told with the room the mode would give, drawn at `user / set` of its
-/// light.
+/// report (none: the panel's own): told with the most room the mode gives, whatever the brightness now (a
+/// player reads it once, as it starts, and a brightness changed later would leave it tone-mapping to the
+/// room there was), drawn at `user / set` of its light, an HDR surface compressed into the room there is.
 fn headroom_colours(panel: ColourDescription, report: Option<clamshell_state::levels::Headroom>) -> (ColourDescription, ColourDescription) {
-    let (scale, available) = report.map_or((1.0, 1.0), |report| (report.scale(), report.available()));
-    let told = if available > 1.0 { panel.with_headroom(available) } else { panel };
+    let (scale, room) = report.map_or((1.0, 1.0), |report| (report.scale(), report.room()));
+    let told = if room > 1.0 { panel.with_headroom(room) } else { panel };
     let drawn = if scale > 1.0 { panel.with_headroom(scale) } else { panel };
     (told, drawn)
 }
@@ -1301,15 +1302,16 @@ mod tests {
         assert_eq!(shows(Facts { own: true, scaled: false, ..none }), Shows::Own);
     }
 
-    /// The top panel as told to clients and as drawn, from the brightness thread's report: told the room
-    /// the mode would give (white at 203 nits, the peak that many times it) whether or not it is on, drawn at
-    /// `user / set` of its light; with no report, or no room, as the profile has it.
+    /// The top panel as told to clients and as drawn, from the brightness thread's report: told the most
+    /// room the mode gives (white at 203 nits, the peak the cap times it) whatever the brightness and
+    /// whether or not the mode is on, drawn at `user / set` of its light; with no report, or the mode off
+    /// by its tuning, as the profile has it.
     #[test]
     fn the_top_panel_is_told_the_modes_room_and_drawn_at_its_scale() {
         use clamshell_state::levels::Headroom;
         let panel = ColourDescription::from(clamshell_device::DeviceProfile::thor().top.colour);
         assert_eq!(super::headroom_colours(panel, None), (panel, panel));
-        let off = Headroom { user: 1024, set: 1024, available: 4096 };
+        let off = Headroom { user: 1024, set: 1024, available: 4096, room: 400 };
         let (told, drawn) = super::headroom_colours(panel, Some(off));
         assert_eq!((told.luminances().max, told.luminances().reference), (812, 203));
         assert_eq!(drawn, panel, "off: drawn as the panel");
@@ -1320,8 +1322,13 @@ mod tests {
         assert_eq!(crate::colour::render::encode_uniform(drawn), [2.0, 255.0], "half the panel's light, dithered");
         let on = Headroom { set: 4096, ..off };
         assert_eq!(super::headroom_colours(panel, Some(on)).1.headroom(), 4.0);
-        let no_room = Headroom { user: 3500, set: 3500, available: 3500 };
-        assert_eq!(super::headroom_colours(panel, Some(no_room)), (panel, panel));
+        // At the top brightness the mode has no room now, but clients are still told its most: a player
+        // started then tone-maps for the room a lower brightness gives later.
+        let no_room = Headroom { user: 4096, set: 4096, available: 4096, room: 400 };
+        let (told, drawn) = super::headroom_colours(panel, Some(no_room));
+        assert_eq!((told.luminances().max, drawn), (812, panel));
+        let tuned_off = Headroom { room: 100, ..no_room };
+        assert_eq!(super::headroom_colours(panel, Some(tuned_off)), (panel, panel));
     }
 
     /// Leaving its own buffers clears their colour and composes; going to them commits them whole; leaving

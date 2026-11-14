@@ -148,9 +148,9 @@ mod tests {
     fn the_top_backlights_report_is_kept_for_the_compositor() {
         let mut s = state();
         assert_eq!(s.headroom(), None);
-        let report = crate::levels::Headroom { user: 1024, set: 2048, available: 4096 };
+        let report = crate::levels::Headroom { user: 1024, set: 2048, available: 3072, room: 400 };
         s.applied(Reading::Headroom(report).into());
         assert_eq!(s.headroom(), Some(report));
-        assert_eq!((report.scale(), report.available()), (2.0, 4.0));
+        assert_eq!((report.scale(), report.available(), report.room()), (2.0, 3.0, 4.0));
     }
 }

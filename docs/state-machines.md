@@ -1161,15 +1161,19 @@ reports it (`Reading::Headroom` with `set` above `user`).
 
 The brightness thread (system/display/brightness.rs), for the profile's top backlight: `user` is what the
 level and the top's share set (`raw`), `available` the mode's value (`available`: `user` times the cap,
-at most the maximum; `user` when that leaves less than 1.2). Each value goes out as `Reading::Headroom`
+at most the maximum; `user` when that leaves less than 1.2), `room` the cap (what clients are told). Each
+value goes out as `Reading::Headroom`
 (when it is news) and is written `lead` later where the picture changes with it.
 
 - `--Brightness, the mode as before, no ramp--> [report, the top at user or available at once]`: in the
   mode a new level changes `user` and the picture's scale, the backlight staying at its maximum
   (`the_headroom_mode_steps_the_top_backlight_and_reports_each_step`).
-- `--Brightness{headroom} other than before--> ramp [the steps, a step apart, in even ratios, each
-  reported then written; the last exactly the end]`, logged once at info with H and the raw values; a
-  mode with too little room is logged as such and sets nothing above `user` (the same test,
+- `--Brightness, the mode coming on or going off--> ramp [the steps, a step apart, in even ratios, each
+  reported then written; the last exactly the end]`, logged once at info with H and the raw values. The
+  mode is on while wanted and with room (`available` above `user`), so a brightness lowered while it is
+  wanted brings it in and one raised to the top takes it out
+  (`a_brightness_lowered_while_the_mode_is_wanted_brings_it_in_steps`); wanted with too little room it
+  is logged as such and sets nothing above `user` (the same tests,
   `a_ramp_keeps_white_where_the_brightness_puts_it`, `the_headroom_is_the_cap_within_the_panels_maximum_and_none_below_the_least`,
   `the_thread_runs_the_ramp_to_its_end`).
 - `ramp --Brightness--> ramp again from where the backlight is` (`a_command_during_a_ramp_goes_on_from_where_the_backlight_is`).

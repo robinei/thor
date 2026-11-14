@@ -764,7 +764,12 @@ fn draw_once(rng: &mut Rng, s: &State, w: &mut World, clock: &mut u64) -> Option
             5 => Reading::Clipboard(rng.one_in(2).then(|| "pasted".into())),
             6 if rng.one_in(2) => {
                 let user = 1 + rng.below(4096) as u32;
-                Reading::Headroom(crate::levels::Headroom { user, set: user + rng.below(4096) as u32, available: user + rng.below(4096) as u32 })
+                Reading::Headroom(crate::levels::Headroom {
+                    user,
+                    set: user + rng.below(4096) as u32,
+                    available: user + rng.below(4096) as u32,
+                    room: 100 + rng.below(400) as u16,
+                })
             }
             _ => Reading::Installed(crate::status::Installed { mesa: Some("26.2.6".into()), turnip_devel: rng.one_in(2).then(|| "27.0-devel".into()) }),
         }),
