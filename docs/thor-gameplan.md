@@ -787,7 +787,11 @@ Each subsystem, then hibernate with each in use (hibernate matters more to me th
       content at about 200 (about 1.7 stops of headroom), the panel at the top of its brightness: do the
       highlights look better, without banding, heat or burn-in worries (a cap or time limit on highlights
       if needed). Only if it pays: a headroom output mode in ClamShell's compositor
-      (`docs/history/compositor-mvp.md`, 4h).
+      (`docs/history/compositor-mvp.md`, 4h). Built, to try on the device (`docs/picture.md`, "The
+      headroom mode"): with PQ in front on the top screen, its backlight goes up to 4 times the
+      brightness (at most its maximum) and everything on it is drawn that much dimmer, in steps over
+      0.4 s; mpv's `hdr-out` profile sends PQ tone-mapped to that room. To check: no flash entering or
+      leaving (`CLAMSHELL_HEADROOM_LEAD_MS`), the highlights' peak, banding with the dithering, heat.
 - [ ] Wi-Fi from the Wi-Fi mode (NetworkManager): scan, join with a password, forget; polkit lets the
       session's user do it (tested in the VM as an autologin session user, not on the device).
 - [ ] Bluetooth: does the chip work with ROCKNIX's kernel and firmware? Then the Bluetooth mode: pair

@@ -152,7 +152,7 @@ impl Server {
             return Err("anti-aliasing, sharpening or nearest-neighbour scaling on");
         }
         let colour = self.colour.surfaces.get(&Id::from_wayland_resource(&surface)).map(|colour| **colour).unwrap_or_default();
-        let headroom = self.colour.screen(down).headroom() as f32;
+        let headroom = self.colour.screen_headroom(down) as f32;
         let curve = curve_uniforms(client.shown.curve.as_ref(), headroom, hdr_peak(colour, client.shown.hdr_peak));
         let plain = colour.matches_output(output) && curve[1][3] <= 0.5;
         let src = Rectangle::new((view.src.loc.x, view.src.loc.y).into(), (view.src.size.w, view.src.size.h).into());

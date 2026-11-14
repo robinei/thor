@@ -43,17 +43,21 @@ pub(super) struct Facts {
     /// Its part of the scene is mirrored on an external display, or it is that display: composed whole
     /// every frame, which the other shows too.
     pub(super) mirroring: bool,
+    /// Its light is drawn at a fraction of its panel's (see `Screen::scaled`): neither its own buffers nor
+    /// a window's, whose colour isn't scaled with it; a lone window is drawn straight.
+    pub(super) scaled: bool,
 }
 
 /// What a screen shows by its `facts`: its own buffers while it can; the window alone on it from its own
 /// buffer while that can be, else drawn straight; else a frame composed. For a screenshot a lone window
-/// is composed, the scene being what it is taken of; while mirroring, everything.
+/// is composed, the scene being what it is taken of; while mirroring, everything; while its light is
+/// scaled, neither its own buffers nor a window's.
 pub(super) fn shows(facts: Facts) -> Shows {
     match facts.lone {
         _ if facts.mirroring => Shows::Composed,
-        _ if facts.own => Shows::Own,
+        _ if facts.own && !facts.scaled => Shows::Own,
         Some(_) if facts.screenshot => Shows::Composed,
-        Some(id) if facts.on && facts.buffer == Some(Ok(())) => Shows::Window(id),
+        Some(id) if facts.on && !facts.scaled && facts.buffer == Some(Ok(())) => Shows::Window(id),
         Some(id) => Shows::Straight(id),
         None => Shows::Composed,
     }
@@ -145,7 +149,8 @@ pub(super) fn shows_decide(drawing: &mut Drawing, server: &mut Server) {
         let mut candidate = None;
         let mut buffer = None;
         if let Some(scanout) = &screen.window {
-            let alone = lone.filter(|_| !own && screen.on && !mirroring);
+            // (Its light scaled, the window isn't told the plane's formats: see `Screen::scaled`.)
+            let alone = lone.filter(|_| !own && screen.on && !mirroring && !screen.scaled);
             if alone.map(|(id, _)| id) != screen.fed {
                 if let (Some(id), Some(default)) = (screen.fed, &server.protocols.dmabuf_feedback) {
                     server.dmabuf_feedback(id, default);
@@ -170,7 +175,8 @@ pub(super) fn shows_decide(drawing: &mut Drawing, server: &mut Server) {
             buffer = Some(chosen.as_ref().map_or(Err("no window alone"), |chosen| chosen.as_ref().map(|_| ()).map_err(|why| *why)));
             candidate = chosen.and_then(Result::ok);
         }
-        let facts = Facts { on: screen.on, own, lone: lone.map(|(id, _)| id), buffer, screenshot: server.screenshot_requested, mirroring };
+        let facts =
+            Facts { on: screen.on, own, lone: lone.map(|(id, _)| id), buffer, screenshot: server.screenshot_requested, mirroring, scaled: screen.scaled };
         let to = shows(facts);
         if let Shows::Window(_) = to
             && screen.candidate.as_ref().zip(candidate.as_ref()).is_none_or(|(shown, now)| shown.commit != now.commit || shown.shape() != now.shape())

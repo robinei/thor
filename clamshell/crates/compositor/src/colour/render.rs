@@ -383,8 +383,8 @@ impl Pipeline {
             let Some(client) = server.windows.iter().find(|client| client.id == placed.id) else { continue };
             let curve = client.shown.curve;
             // What the screen shows, as clients are told: nested, the host's real peak rather than the
-            // PQ signal we send it.
-            let headroom = server.colour.screen(placed.below).headroom() as f32;
+            // PQ signal we send it; on the DRM host the top's as drawn (the headroom mode).
+            let headroom = server.colour.screen_headroom(placed.below) as f32;
             let mut clarity = client.shown.clarity;
             let hdr_peak = client.shown.hdr_peak;
             // The picture's surface (see `Surface::picture_surface`), and whether it shows its buffer unscaled.

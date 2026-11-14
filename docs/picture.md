@@ -148,6 +148,80 @@ Resolution and Scaling replace it. The curve profiles stay as they are, as the c
 **Licences:** FSR 1 (EASU, RCAS) and CAS are MIT; SMAA is MIT with its lookup textures; the filters are
 ours.
 
+## The headroom mode
+
+The Thor's panels take no HDR signal (no PQ, no metadata; an 8-bit DSI link with DSC), so HDR is done
+as on phones: while HDR content is in front on the top screen, its backlight is driven above what the
+brightness sets and everything on it is drawn that much dimmer, so that SDR white looks as before and
+HDR highlights have room above it. The panel's light goes with the backlight's raw value (measured on
+the top panel: white at raw 1300 matched grey at linear 1300/4096 with the backlight at 4096), so a
+ratio of raw values is a ratio of light. The bottom screen takes no part.
+
+**When:** a window whose content has light above white (`ColourDescription::above_white`: PQ, linear
+light, or a description declaring a peak above its white) is in front on the top screen, and the screens
+are on (`State::headroom_wanted`). The state sends it with the brightness (`Effect::Brightness{headroom}`),
+and the mode ends when that no longer holds (another window or ClamShell's own app in front, the colour
+turned SDR, the window closed, the screens off).
+
+**How far** (the brightness thread, `system/display/brightness.rs`): `user` is the top's raw value at
+the level times its share (along the curve of `raw`), and the mode sets `available`, `user` times the cap
+(4) and at most the maximum, so H = `available / user`. Below 1.2 the mode is skipped (logged): at a
+brightness near the top there is no room. A brightness slid during the mode changes `user` and so H; the
+backlight stays at its value.
+
+**Steps:** into the mode and out, the thread steps the backlight from where it is to where it goes in
+even ratios, 25 steps over 400 ms, and reports each (`Reading::Headroom{user, set, available}`) before
+writing it. The compositor draws the top screen at `user / set` of the panel's light, so that `set` times
+that is `user` at every step: white stays where the brightness put it. A write that fails is warned of
+and the backlight read back and reported as it is, so the picture is never dimmed for a backlight that
+didn't rise. Entering and leaving are logged at info with H and the raw values.
+
+**Drawing** (the DRM host, `drm::headroom`): the top screen's encoding is its panel's description with
+its reference white at 1/S (`ColourDescription::with_headroom`, S = `set / user`), which the final pass
+takes as a uniform (`render::encode_uniform`: the light's scaling to the signal, S here), so no step
+compiles a program. Everything on the top screen goes through it: the UI, overlays, SDR windows at 1/S,
+and an HDR surface's compression into the screen (`curve_uniforms`' headroom) works within S, as do the
+curves (`colour::State::screen_headroom`). While S is above 1 the final pass dithers its signal to 8-bit
+levels (`shaders::encoding`: each pixel rounded up or down by a noise fixed to the pixel, which keeps the
+average and leaves exact levels as they are), as SDR drawn at a fraction of an 8-bit signal bands. The
+drawn description's peak is rounded to the nit, so its scale is within 0.25 % of the backlight's.
+
+**Direct scanout** is off for the top screen while S is above 1 (`Screen::scaled`): neither ClamShell's
+own buffers (their colour is the CRTC's, unscaled) nor a window's buffer on a plane (its LUTs are made
+for one description) nor the overlay and cursor planes. A window alone is still drawn straight onto the
+screen in one pass, which takes the encoding's uniform. Scaling the plane LUTs per step was the
+alternative: 17^3 nodes made again and committed at every step, and the CRTC's for the UI, for a mode that
+is on only while a video or game plays.
+
+**Clients** are told the room the mode gives whenever it could (H above 1), whether or not it is on:
+the top output's description and the preferred one are its panel's with white at 203 nits and the
+peak at 203 times H (an HDR desktop monitor as KWin describes it), so that a player tone-maps to it before
+it sends PQ, which then brings the mode. mpv takes it as `target-peak=auto` (the package's mpv.conf, its
+`hdr-out` profile: PQ for HDR video, SDR video sent as SDR so that it brings no mode).
+
+**Timing:** a step is reported, the state passes it on, and the compositor composes the top screen at
+once and commits it for the next refresh (at most a refresh, 8 to 17 ms, plus the composition). The
+backlight goes through logind (about a millisecond) and the panel's DCS command on the DSI link, so the
+thread writes it a lead (8 ms) after the report, about when the picture flips. A step a frame off its
+picture shows white off by one step's ratio (H^(1/25): 6 % at H 4) for a frame. Tuned by the environment
+(`CLAMSHELL_HEADROOM_CAP`, `_RAMP_MS`, `_STEP_MS`, `_LEAD_MS`; a cap below 1.2 turns the mode off),
+which ClamShell reads at start: on the device, a drop-in for the user's `clamshell.service`
+(`systemctl --user edit clamshell.service`, `[Service]` `Environment=CLAMSHELL_HEADROOM_LEAD_MS=12`),
+then `systemctl --user restart clamshell.service`.
+
+**Tests:** H from the level, share, cap and the least room (system
+`the_headroom_is_the_cap_within_the_panels_maximum_and_none_below_the_least`); the ramp keeping white
+(`a_ramp_keeps_white_where_the_brightness_puts_it`, `the_headroom_mode_steps_the_top_backlight_and_reports_each_step`,
+`the_thread_runs_the_ramp_to_its_end`); when it is wanted (state, `docs/state-machines.md`, "The headroom
+mode"); the descriptions told and drawn (`the_top_panel_is_told_the_modes_room_and_drawn_at_its_scale`,
+state `a_screen_with_headroom_keeps_its_light_with_white_at_a_fraction`); the scaling and dithering on the
+GPU against the CPU's encoding (`a_screen_drawn_at_a_fraction_of_its_light_is_dithered_to_its_levels`);
+no scanout while scaled (`a_screen_whose_light_is_scaled_composes`). On the device: whether a step's
+backlight and its frame meet (no flash entering or leaving), the panel's peak, banding, and heat.
+
+Not done: an SDR game with an HDR curve (inverse tone mapping) brings no mode, so on the Thor its curve
+still has no room; the bottom screen's white matched to the top's (the gameplan's HDR item).
+
 ## Smithay
 
 Where Smithay (the commit `clamshell/crates/compositor/Cargo.toml` pins, 1ca7f76 when this was last checked) is

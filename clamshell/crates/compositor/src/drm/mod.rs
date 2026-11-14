@@ -73,6 +73,10 @@ struct Screen {
     /// whether an external display mirrors it, which paces it instead.
     paces: bool,
     mirrored: bool,
+    /// Its light drawn at a fraction of its panel's (the headroom mode, see [`headroom`]): composed, its
+    /// overlay and cursor composed too, as neither its own buffers' CRTC colour nor a plane's LUT is scaled
+    /// with it.
+    scaled: bool,
     /// The parts of the scene whose windows it paces, while it does, as the server's pacing takes them: its
     /// own (`Some(down)`), or both (None) while no screen shows the other part (see [`paced`]).
     paced: Option<bool>,
@@ -159,6 +163,7 @@ impl Screen {
             crtc,
             paces: external.is_none(),
             mirrored: false,
+            scaled: false,
             paced: Some(role == ScreenRole::Bottom),
             external,
             surface,
@@ -364,6 +369,8 @@ struct Drawing {
     drm: DrmDevice,
     gbm: GbmDevice<DrmDeviceFd>,
     panels: [&'static str; 2],
+    /// The panels' colour, the top's then the second's, from the device profile.
+    colours: [ColourDescription; 2],
     renderer: GlesRenderer,
     pipeline: Pipeline,
     screens: Vec<Screen>,
@@ -515,6 +522,7 @@ pub fn run(
         drm,
         gbm,
         panels: [profile.top.connector, profile.bottom.connector],
+        colours: panels,
         renderer,
         pipeline,
         screens,
@@ -976,6 +984,7 @@ fn step(
     let before = server.core.state_revision();
     let ui_changed = render::record_ui(server);
     let reported = before != server.core.state_revision();
+    headroom(drawing, server);
     layers_decide(drawing, server);
     shows_decide(drawing, server);
     // Each screen composes for what changed on its part of the scene: the cursor's changes not while the
@@ -1089,6 +1098,43 @@ fn step(
     }
     drawing.pipeline.let_go();
     after_compose(earlier(due, reported.then_some(now)), composed, server.pacing.commits, now)
+}
+
+/// The top screen's colour in the headroom mode (`docs/picture.md`, "The headroom mode"), as the brightness
+/// thread last reported its backlight (`State::headroom`): clients are told the room the mode gives
+/// ([`ColourDescription::with_headroom`] of what it would set), and the screen is drawn at `user / set` of
+/// its panel's light, with its curves and HDR surfaces within that, composed meanwhile (see
+/// [`Screen::scaled`]). A change composes the screen whole.
+fn headroom(drawing: &mut Drawing, server: &mut Server) {
+    let [panel, second] = drawing.colours;
+    let report = server.core.state().headroom();
+    let scale = report.map_or(1.0, |report| report.scale());
+    let (told, drawn) = headroom_colours(panel, report);
+    server.colour.drawn_headroom = Some(drawn.headroom());
+    server.describe_screens([told, second]);
+    match drawing.pipeline.set_outputs(&mut drawing.renderer, [drawn, second]) {
+        Ok(false) => {}
+        Ok(true) => {
+            for screen in drawing.screens.iter_mut().filter(|screen| !screen.down()) {
+                screen.needs_compose = true;
+            }
+        }
+        // (A new program only for a new kind of encoding, which this never is.)
+        Err(error) => log::warn!("drm: the top screen's encoding at {scale:.2} of its panel's light: {error}"),
+    }
+    for screen in &mut drawing.screens {
+        screen.scaled = !screen.down() && drawn != panel;
+    }
+}
+
+/// The top panel's description told to clients and the one it is drawn with, from the brightness thread's
+/// report (none: the panel's own): told with the room the mode would give, drawn at `user / set` of its
+/// light.
+fn headroom_colours(panel: ColourDescription, report: Option<clamshell_state::levels::Headroom>) -> (ColourDescription, ColourDescription) {
+    let (scale, available) = report.map_or((1.0, 1.0), |report| (report.scale(), report.available()));
+    let told = if available > 1.0 { panel.with_headroom(available) } else { panel };
+    let drawn = if scale > 1.0 { panel.with_headroom(scale) } else { panel };
+    (told, drawn)
 }
 
 /// Turns each screen off or on, as the state last asked of its panel, and the top panel to the refresh
@@ -1218,7 +1264,7 @@ mod tests {
     #[test]
     fn a_screen_shows_its_own_buffers_a_lone_windows_or_a_frame_composed() {
         use super::{Facts, Shows, shows};
-        let none = Facts { on: true, own: false, lone: None, buffer: None, screenshot: false, mirroring: false };
+        let none = Facts { on: true, own: false, lone: None, buffer: None, screenshot: false, mirroring: false, scaled: false };
         let lone = Facts { lone: Some(7), buffer: Some(Ok(())), ..none };
         assert_eq!(shows(none), Shows::Composed);
         assert_eq!(shows(Facts { own: true, ..none }), Shows::Own);
@@ -1235,11 +1281,47 @@ mod tests {
     #[test]
     fn a_mirrored_screen_and_its_mirror_compose_whatever_is_on_them() {
         use super::{Facts, Shows, shows};
-        let none = Facts { on: true, own: false, lone: None, buffer: None, screenshot: false, mirroring: true };
+        let none = Facts { on: true, own: false, lone: None, buffer: None, screenshot: false, mirroring: true, scaled: false };
         assert_eq!(shows(Facts { own: true, ..none }), Shows::Composed, "not its own buffers");
         assert_eq!(shows(Facts { lone: Some(7), buffer: Some(Ok(())), ..none }), Shows::Composed, "nor a window's, nor drawn straight");
         assert_eq!(shows(Facts { lone: Some(7), buffer: Some(Ok(())), mirroring: false, ..none }), Shows::Window(7), "unplugged: back");
         assert_eq!(shows(Facts { own: true, mirroring: false, ..none }), Shows::Own);
+    }
+
+    /// While the top screen's light is scaled (the headroom mode), it is composed, a lone window drawn
+    /// straight: neither its own buffers' CRTC colour nor a window's plane LUT is scaled with it. Back at
+    /// its panel's light, both are back.
+    #[test]
+    fn a_screen_whose_light_is_scaled_composes() {
+        use super::{Facts, Shows, shows};
+        let none = Facts { on: true, own: false, lone: None, buffer: None, screenshot: false, mirroring: false, scaled: true };
+        assert_eq!(shows(Facts { own: true, ..none }), Shows::Composed, "not its own buffers");
+        assert_eq!(shows(Facts { lone: Some(7), buffer: Some(Ok(())), ..none }), Shows::Straight(7), "a window drawn straight, not scanned out");
+        assert_eq!(shows(Facts { lone: Some(7), buffer: Some(Ok(())), scaled: false, ..none }), Shows::Window(7));
+        assert_eq!(shows(Facts { own: true, scaled: false, ..none }), Shows::Own);
+    }
+
+    /// The top panel as told to clients and as drawn, from the brightness thread's report: told the room
+    /// the mode would give (white at 203 nits, the peak that many times it) whether or not it is on, drawn at
+    /// `user / set` of its light; with no report, or no room, as the profile has it.
+    #[test]
+    fn the_top_panel_is_told_the_modes_room_and_drawn_at_its_scale() {
+        use clamshell_state::levels::Headroom;
+        let panel = ColourDescription::from(clamshell_device::DeviceProfile::thor().top.colour);
+        assert_eq!(super::headroom_colours(panel, None), (panel, panel));
+        let off = Headroom { user: 1024, set: 1024, available: 4096 };
+        let (told, drawn) = super::headroom_colours(panel, Some(off));
+        assert_eq!((told.luminances().max, told.luminances().reference), (812, 203));
+        assert_eq!(drawn, panel, "off: drawn as the panel");
+        let ramping = Headroom { set: 2048, ..off };
+        let (told, drawn) = super::headroom_colours(panel, Some(ramping));
+        assert_eq!(told.luminances().max, 812, "told the mode's room throughout");
+        assert_eq!((drawn.luminances().max, drawn.luminances().reference), (406, 203));
+        assert_eq!(crate::colour::render::encode_uniform(drawn), [2.0, 255.0], "half the panel's light, dithered");
+        let on = Headroom { set: 4096, ..off };
+        assert_eq!(super::headroom_colours(panel, Some(on)).1.headroom(), 4.0);
+        let no_room = Headroom { user: 3500, set: 3500, available: 3500 };
+        assert_eq!(super::headroom_colours(panel, Some(no_room)), (panel, panel));
     }
 
     /// Leaving its own buffers clears their colour and composes; going to them commits them whole; leaving

@@ -12,7 +12,8 @@ pub(super) fn layers_decide(drawing: &mut Drawing, server: &mut Server) {
     });
     // (Not for a screen that is off: nothing is planed there until it is on.)
     for screen in screens.iter_mut().filter(|screen| screen.on) {
-        let (down, mirrored) = (screen.down(), screen.mirrored);
+        // (Its light scaled, its layers are composed with it: see `Screen::scaled`.)
+        let (down, mirrored) = (screen.down(), screen.mirrored || screen.scaled);
         let Some(layers) = &mut screen.layers else { continue };
         let at = at.filter(|at| server.screens.below(at.x) == down);
         let origin = smithay::utils::Point::<i32, Logical>::from((screen.part.loc.x, screen.part.loc.y));

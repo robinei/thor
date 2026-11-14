@@ -32,6 +32,10 @@ pub(crate) struct State {
     pub next_identity: u32,
     pub outputs: Vec<WpColorManagementOutputV1>,
     pub feedback: Vec<WpColorManagementSurfaceFeedbackV1>,
+    /// The top screen's headroom as it is drawn, where that isn't its description's: on the DRM host, whose
+    /// top description tells clients the room the headroom mode gives while the mode may be off or ramping
+    /// (`docs/picture.md`, "The headroom mode").
+    pub drawn_headroom: Option<f64>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -45,6 +49,7 @@ impl Default for State {
             next_identity: 2,
             outputs: Vec::new(),
             feedback: Vec::new(),
+            drawn_headroom: None,
         }
     }
 }
@@ -83,6 +88,16 @@ impl State {
     pub fn screen(&self, down: bool) -> ColourDescription {
         let [top, bottom] = self.descriptions;
         if down { bottom } else { top }
+    }
+
+    /// What screen `down` shows above its reference white as it is drawn now, which a window's curve and
+    /// an HDR surface's compression work within: its description's, but the top's as drawn where that
+    /// differs (see [`State::drawn_headroom`]).
+    pub fn screen_headroom(&self, down: bool) -> f64 {
+        match self.drawn_headroom {
+            Some(headroom) if !down => headroom,
+            _ => self.screen(down).headroom(),
+        }
     }
 }
 

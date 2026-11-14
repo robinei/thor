@@ -236,3 +236,16 @@ fn each_screen_is_described_as_its_panel_and_the_top_is_preferred() {
     assert_eq!(ready, [server.colour.identities[0], server.colour.identities[1], server.colour.identities[0]]);
     assert_eq!(preferred, server.colour.identities[0]);
 }
+
+/// The top screen's curves and HDR surfaces work within its headroom as drawn where that differs from its
+/// description's (the headroom mode, its description telling clients the mode's room); the second
+/// screen's is its description's.
+#[test]
+fn the_top_screens_headroom_as_drawn_stands_for_its_descriptions() {
+    let mut colour = super::State::default();
+    let panel = ColourDescription::from(clamshell_device::DeviceProfile::thor().top.colour);
+    colour.set_outputs([panel.with_headroom(4.0), panel]);
+    assert_eq!((colour.screen_headroom(false), colour.screen_headroom(true)), (4.0, 1.0), "as described");
+    colour.drawn_headroom = Some(2.0);
+    assert_eq!((colour.screen_headroom(false), colour.screen_headroom(true)), (2.0, 1.0), "the top as drawn");
+}
