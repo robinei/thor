@@ -1159,6 +1159,28 @@ reports it (`Reading::Headroom` with `set` above `user`).
 - `--Restarted(Brightness)--> [Brightness{..., headroom}]` as any brightness (restart.rs): the new
   thread reads where the backlight is and goes on from there.
 
+The brightness thread (system/display/brightness.rs), for the profile's top backlight: `user` is what the
+level and the top's share set (`raw`), `available` the mode's value (`available`: `user` times the cap,
+at most the maximum; `user` when that leaves less than 1.2). Each value goes out as `Reading::Headroom`
+(when it is news) and is written `lead` later where the picture changes with it.
+
+- `--Brightness, the mode as before, no ramp--> [report, the top at user or available at once]`: in the
+  mode a new level changes `user` and the picture's scale, the backlight staying at its maximum
+  (`the_headroom_mode_steps_the_top_backlight_and_reports_each_step`).
+- `--Brightness{headroom} other than before--> ramp [the steps, a step apart, in even ratios, each
+  reported then written; the last exactly the end]`, logged once at info with H and the raw values; a
+  mode with too little room is logged as such and sets nothing above `user` (the same test,
+  `a_ramp_keeps_white_where_the_brightness_puts_it`, `the_headroom_is_the_cap_within_the_panels_maximum_and_none_below_the_least`,
+  `the_thread_runs_the_ramp_to_its_end`).
+- `ramp --Brightness--> ramp again from where the backlight is` (`a_command_during_a_ramp_goes_on_from_where_the_backlight_is`).
+- `--a write fails--> [warned; the backlight read back and reported as it is]`, so the picture is not
+  dimmed for a backlight that didn't rise (`a_top_backlight_not_set_is_reported_as_it_is`).
+- No top backlight: the mode wanted is logged once at info and nothing more (desktops, the VM).
+
+The compositor's side (drawing at `user / set`, telling clients the room, no scanout meanwhile) is in
+`docs/picture.md`, "The headroom mode", with its tests; the timing between a step's backlight and its
+frame is checked on the device.
+
 Invariant 2 of the randomized test: once a brightness was sent, the last asks for the headroom mode
 exactly while it is wanted; it is wanted only with a window in front on the top and the screens on. The
 generator gives windows PQ colours and sends `Reading::Headroom`.

@@ -46,7 +46,13 @@ pub struct Config {
     pub backlights: PathBuf,
     /// How the charge limit is held, if not as detected (see `power::tuning::spawn`).
     pub charge_limit: Option<String>,
+    /// The headroom mode's tuning (see [`HeadroomTuning`]).
+    pub headroom: HeadroomTuning,
 }
+
+/// The headroom mode's tuning: how far the top screen's backlight goes above the brightness, and how its
+/// steps meet the picture's.
+pub use crate::display::brightness::Tuning as HeadroomTuning;
 
 /// A thread with commands, or a stand-in that takes none if it couldn't be started.
 fn started<C>(name: &'static str, result: io::Result<Worker<C>>) -> Worker<C> {
@@ -215,6 +221,7 @@ pub fn start<S: Sink + Clone>(env: &Config, paths: &Paths, sources: &Sources, gl
     let wifi = started("wifi", wifi::spawn(sink.clone()));
     let tuning = Tuning { hardware: started("tuning", tuning::spawn(env.profile.charge, env.charge_limit.clone())), pad: pad.clone() };
     tuning.apply(global);
+    let brightness = started("brightness", brightness::spawn(backlights, env.headroom, sink.clone()));
     let store = paths.state_dir.as_deref().and_then(|dir| Writer::spawn(Store::open(dir), sink).map_err(|e| log::error!("store thread: {e}")).ok());
     Handles {
         paths: paths.clone(),
@@ -240,7 +247,7 @@ pub fn start<S: Sink + Clone>(env: &Config, paths: &Paths, sources: &Sources, gl
         freezer: started("freezer", freezer::spawn()),
         sound: started("sound", sound::spawn(carried)),
         system,
-        brightness: started("brightness", brightness::spawn(backlights)),
+        brightness,
         lights: crate::lights::Lights::start(PathBuf::from("/sys"), env.profile.lights),
         tuning,
         browse,

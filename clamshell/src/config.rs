@@ -31,6 +31,9 @@ pub struct Env {
     /// CLAMSHELL_CHARGE_LIMIT: how the charge limit is held (threshold, firmware, current), when not as
     /// detected.
     pub charge_limit: Option<String>,
+    /// CLAMSHELL_HEADROOM_CAP, _RAMP_MS, _STEP_MS, _LEAD_MS: the headroom mode's tuning, for trying it on
+    /// the device (see `HeadroomTuning`; a cap below 1.2 turns the mode off).
+    pub headroom: clamshell_system::wiring::HeadroomTuning,
     /// HOME and the XDG base directories, where ClamShell's files go (see [`clamshell_system::paths`]).
     pub base: Base,
 }
@@ -51,6 +54,7 @@ impl Env {
             backlights: path("CLAMSHELL_BACKLIGHTS").unwrap_or_else(|| PathBuf::from("/sys/class/backlight")),
             scanout: flag("CLAMSHELL_SCANOUT", "1"),
             charge_limit: var("CLAMSHELL_CHARGE_LIMIT"),
+            headroom: clamshell_system::wiring::HeadroomTuning::from_env(var),
             base: Base::from_env(),
         })
     }
