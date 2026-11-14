@@ -104,6 +104,17 @@ pub fn backlight_label<'a>(profile: &crate::DeviceProfile, name: &'a str) -> &'a
     }
 }
 
+/// The backlights in the screens' order, as the Brightness tab lists them: the top screen's, any the
+/// profile doesn't name, then the bottom screen's.
+pub(crate) fn in_screen_order(profile: &crate::DeviceProfile, mut backlights: Vec<String>) -> Vec<String> {
+    backlights.sort_by_key(|name| match name.as_str() {
+        n if profile.top.backlight == Some(n) => 0,
+        n if profile.bottom.backlight == Some(n) => 2,
+        _ => 1,
+    });
+    backlights
+}
+
 /// A backlight's share of the brightness (0-100), by its name in /sys/class/backlight.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Share {
@@ -633,6 +644,12 @@ mod tests {
         assert_eq!(backlight_label(&crate::DeviceProfile::thor(), "ae96000.dsi.0"), "Top screen");
         assert_eq!(backlight_label(&crate::DeviceProfile::thor(), "ae94000.dsi.0"), "Bottom screen");
         assert_eq!(backlight_label(&crate::DeviceProfile::thor(), "intel_backlight"), "intel_backlight");
+        let names = |v: &[&str]| v.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            in_screen_order(&crate::DeviceProfile::thor(), names(&["ae94000.dsi.0", "other", "ae96000.dsi.0"])),
+            names(&["ae96000.dsi.0", "other", "ae94000.dsi.0"]),
+            "the top screen's first, the bottom's last"
+        );
         assert_eq!(backlight_label(&crate::DeviceProfile::generic(), "ae96000.dsi.0"), "ae96000.dsi.0");
     }
 

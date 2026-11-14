@@ -56,7 +56,7 @@ impl State {
             Reading::Bluetooth(bluetooth) => self.radios.read_bluetooth(bluetooth),
             Reading::Battery(battery) => self.sys.read_battery(battery),
             Reading::Audio(audio) => self.levels.read_audio(audio),
-            Reading::Backlights(backlights) => self.levels.read_backlights(backlights),
+            Reading::Backlights(backlights) => self.levels.read_backlights(crate::levels::in_screen_order(&self.profile, backlights)),
             Reading::Time(time) => self.sys.read_time(time),
             Reading::Account(account) => self.setup.read_account(account, self.clock.mono()),
         }
