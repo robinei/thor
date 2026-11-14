@@ -296,7 +296,9 @@ impl Server {
             let Some(old) = self.core.state().session().window(facts.id) else { continue };
             let (changed, title_changed) = differ(old, &facts);
             if old.colour != facts.colour {
-                let shown = facts.colour.as_ref().map(|c| format!("{:?} {:?}", c.primaries, c.transfer));
+                // (Its luminances and target too: what an HDR window's light is decoded and compressed by.)
+                let shown =
+                    facts.colour.as_ref().map(|c| format!("{:?} {:?}, luminances {:?}, target {:?}", c.primaries, c.transfer, c.luminances(), c.target));
                 log::info!("compositor: window {}'s colour is now {}", facts.id, shown.as_deref().unwrap_or("unspecified"));
             }
             let title = title_changed.then(|| WindowEvent::Title { window: facts.id, title: std::mem::take(&mut facts.title) });
