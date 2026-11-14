@@ -184,8 +184,20 @@ decoding, nothing else) with the next `pacman -Syu`. Between their release and o
 device can still be refused: thor-selftest says so, and maintenance takes theirs
 (`sudo pacman -Syu extra/ffmpeg`).
 
+Following theirs: `tools/repo/follow-ffmpeg.sh`, by hand or daily (`tools/repo/follow-ffmpeg.sh --timer`
+installs a systemd user timer on the PC). When the repository lacks ours of their current release, it
+takes their PKGBUILD and files from their PKGBUILDs repository at the commit of that release, commits
+that on the branch `follow-ffmpeg` (its own worktree, `~/.cache/thor-vm/follow-ffmpeg`), builds, and
+checks the package on the Thor when it is reachable (`tools/repo/test-ffmpeg.sh`: unpacked in
+/var/tmp, not installed, under the device's lock; 10-bit and 8-bit HEVC and 8-bit H.264 decoded by v4l2m2m
+and in software, every frame the same). Any failure (our patch no longer applying, the build, the
+check) takes ours out of the repository here, so the next publish leaves devices on theirs. It never
+merges or publishes: it says (notify-send, `~/.cache/thor-vm/follow-ffmpeg.log`) when there is a
+`follow-ffmpeg` to merge and publish.
+
 The package goes once FFmpeg has P010 for v4l2m2m and Arch Linux ARM ships that release: delete
-`packages/ffmpeg`, `repo.sh remove ffmpeg`, publish (devices take theirs).
+`packages/ffmpeg`, `repo.sh remove ffmpeg`, publish (devices take theirs), and stop the timer
+(`systemctl --user disable --now thor-follow-ffmpeg.timer`).
 
 The repository's key: ed25519, made for this alone (fingerprint 6C4C5B7FB11D609B739FDAC30BB252FF8CA9B43F).
 Its private half is only on the publishing PC (`~/.config/thor-repo/gnupg`, without a passphrase so that

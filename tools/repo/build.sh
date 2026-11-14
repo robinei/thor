@@ -10,9 +10,9 @@
 # also: the GPL's corresponding source, published beside them); dethrace is cross-compiled with CMake
 # (its source package too); thor-firmware unpacks ROCKNIX's release
 # (kept in ~/.cache/thor-vm/rocknix: downloaded there if missing) and goes to the repository's local/,
-# never published; a package whose PKGBUILD is Arch Linux ARM's (PKGBUILD.alarm, which ours reads) is
-# built natively in a root of theirs through qemu-user (tools/repo/native.sh), only when named; the rest
-# are files.
+# never published; a package whose PKGBUILD is Arch Linux ARM's (PKGBUILD.alarm, which ours reads: ffmpeg)
+# is built natively in a root of theirs through qemu-user (tools/repo/native.sh), only when named
+# (tools/repo/follow-ffmpeg.sh builds ffmpeg when theirs moves on); the rest are files.
 #
 #   build.sh [PACKAGE...]     (default all)
 #
