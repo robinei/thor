@@ -996,7 +996,7 @@ class Publish(unittest.TestCase):
     # The database's entries: each package's name and what it depends on.
     PACKAGES = {'thor': ['thor-system>=1', 'turnip-devel', 'glibc'], 'thor-system': ['bash'], 'turnip-devel': []}
 
-    def machine(self, released, packages=PACKAGES):
+    def machine(self, released, packages=PACKAGES, versions={}):
         m = Machine()
         self.addCleanup(m.close)
         repo = m.root / 'cache/thor-vm/repo/thor'
@@ -1006,8 +1006,9 @@ class Publish(unittest.TestCase):
             m.file(f'cache/thor-vm/repo/thor/{name}', text)
         with tarfile.open(repo / 'thor.db', 'w:gz') as db:
             for name, depends in packages.items():
-                desc = f'%NAME%\n{name}\n\n' + (f'%DEPENDS%\n' + ''.join(f'{d}\n' for d in depends) + '\n' if depends else '')
-                info = tarfile.TarInfo(f'{name}-1-1/desc')
+                version = versions.get(name, '1-1')
+                desc = f'%NAME%\n{name}\n\n%VERSION%\n{version}\n\n' + (f'%DEPENDS%\n' + ''.join(f'{d}\n' for d in depends) + '\n' if depends else '')
+                info = tarfile.TarInfo(f'{name}-{version}/desc')
                 info.size = len(desc.encode())
                 db.addfile(info, io.BytesIO(desc.encode()))
         (repo / 'thor.db.tar.zst').symlink_to('thor.db')
@@ -1020,8 +1021,8 @@ class Publish(unittest.TestCase):
 esac''')
         return m
 
-    def publish(self, m):
-        env = {**m.env, 'XDG_CACHE_HOME': str(m.root / 'cache'), 'HOME': str(m.root)}
+    def publish(self, m, **extra):
+        env = {**m.env, 'XDG_CACHE_HOME': str(m.root / 'cache'), 'HOME': str(m.root), **extra}
         env.pop('THOR_REPO_DIR', None)
         return subprocess.run(['bash', REPO / 'tools/repo/repo.sh', 'publish'], env=env, capture_output=True, text=True, timeout=15)
 
@@ -1054,6 +1055,43 @@ esac''')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('lacks packages of ours that others depend on: turnip-devel', result.stdout)
         self.assertFalse((m.root / 'calls').exists(), 'nothing uploaded')
+
+    @unittest.skipUnless(shutil.which('vercmp'), 'no vercmp here')
+    def test_ours_standing_in_for_arch_linux_arms_and_older_than_theirs_is_taken_out_first(self):
+        # (ffmpeg: packages/ffmpeg is Arch Linux ARM's PKGBUILD, PKGBUILD.alarm, with our patch.)
+        for theirs, removed in [('2:9.0.2-4', True), ('2:9.0.2-3', False), (None, True)]:
+            with self.subTest(theirs=theirs):
+                m = self.machine([], {**self.PACKAGES, 'ffmpeg': ['glibc']}, {'ffmpeg': '2:9.0.2-3.1'})
+                repo = m.root / 'cache/thor-vm/repo/thor'
+                # (As repo-add leaves them: files, not links.)
+                (repo / 'thor.db.tar.zst').unlink()
+                for name in ['thor.db', 'thor.db.sig', 'thor.files', 'thor.files.sig']:
+                    shutil.copy(repo / name, repo / name.replace('.db', '.db.tar.zst').replace('.files', '.files.tar.zst'))
+                m.file('cache/thor-vm/repo/thor/ffmpeg-2_9.0.2-3.1-aarch64.pkg.tar.zst', 'ffmpeg')
+                m.command('repo-remove', f'echo "repo-remove $*" >> {m.root}/calls')
+                mirror = m.root / 'alarm'
+                for r in ['core', 'extra', 'alarm']:
+                    (mirror / r).mkdir(parents=True)
+                    with tarfile.open(mirror / r / f'{r}.db', 'w:gz') as db:
+                        if r == 'extra' and theirs:
+                            info = tarfile.TarInfo(f'ffmpeg-{theirs}')
+                            info.type = tarfile.DIRTYPE
+                            db.addfile(info)
+                if theirs is None:
+                    shutil.rmtree(mirror / 'alarm')
+                result = self.publish(m, THOR_ALARM_MIRROR=f'file://{mirror}')
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                calls = (m.root / 'calls').read_text().splitlines()
+                if removed:
+                    self.assertIn('repo-remove -q -s -k 6C4C5B7FB11D609B739FDAC30BB252FF8CA9B43F', calls[0])
+                    self.assertTrue(calls[0].endswith(' ffmpeg'), calls)
+                    self.assertTrue(calls[1].startswith('upload '), calls)
+                    self.assertFalse((repo / 'ffmpeg-2_9.0.2-3.1-aarch64.pkg.tar.zst').exists())
+                    self.assertIn('ffmpeg: ', result.stdout)
+                else:
+                    self.assertFalse(any(c.startswith('repo-remove') for c in calls), calls)
+                    self.assertIn('ffmpeg-2_9.0.2-3.1-aarch64.pkg.tar.zst', calls[0].split())
+
 
 class SteamSetup(unittest.TestCase):
     """steam-setup's client install with stub downloads: taken as installed only once complete."""

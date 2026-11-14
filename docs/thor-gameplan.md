@@ -175,6 +175,16 @@ the PC through qemu-user (`tools/repo/native.sh`, bubblewrap, no root): their co
 makepkg.conf, their current libraries, nothing cross-compiled; about half an hour (`build.sh ffmpeg`;
 not in the default list).
 
+[thor] comes first in a device's pacman.conf, and pacman takes a package from the first repository that
+has it, whatever its version: while [thor] has ffmpeg, devices keep ours, even once theirs is newer, and
+when a library it links changes soname, `pacman -Syu` is refused ("breaks dependency"). So ours is in
+[thor] only while it is of their current release: `repo.sh publish` takes it out first when theirs is
+newer (or their repository can't be read), and devices then take theirs (losing 10-bit hardware
+decoding, nothing else) with the next `pacman -Syu`.
+
+The package goes once FFmpeg has P010 for v4l2m2m and Arch Linux ARM ships that release: delete
+`packages/ffmpeg`, `repo.sh remove ffmpeg`, publish (devices take theirs).
+
 The repository's key: ed25519, made for this alone (fingerprint 6C4C5B7FB11D609B739FDAC30BB252FF8CA9B43F).
 Its private half is only on the publishing PC (`~/.config/thor-repo/gnupg`, without a passphrase so that
 publishing asks nothing): back that folder up, offline. If it is lost: a new key, a new thor-keyring

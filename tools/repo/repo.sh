@@ -10,7 +10,12 @@
 #                     removed); thor-firmware, if one was built, into local/ instead: never published
 #                     (AYN's and Qualcomm's firmware)
 #   repo.sh publish   thor/ uploaded to the release (made if missing): the packages it lacks, then the
-#                     database; the files of the version before them deleted (one publish late)
+#                     database; the files of the version before them deleted (one publish late). First,
+#                     a package of ours that stands in for one of Arch Linux ARM's (ffmpeg) and is older
+#                     than theirs is removed, so that devices take theirs
+#   repo.sh remove NAME...   those packages taken out of the repository
+#   repo.sh version NAME     NAME's version in the repository (nothing if it isn't there)
+#   repo.sh theirs NAME      Arch Linux ARM's version of NAME (core, extra, alarm: the first that has it)
 #
 # Signing: the key in ~/.config/thor-repo/gnupg (made for this, without a passphrase; its public half is
 # thor-keyring's), when it is there; without it (a checkout elsewhere) the repository is indexed unsigned,
@@ -25,6 +30,8 @@ GITHUB=robinei/thor
 RELEASE=packages
 # Our packages, by their folders here.
 PACKAGES=$(cd "$(dirname "$0")/../../packages" && pwd)
+# (THOR_ALARM_MIRROR: another, as the tests' file:// one.)
+ALARM_MIRROR=${THOR_ALARM_MIRROR:-http://mirror.archlinuxarm.org/aarch64}
 
 # The signing key is here.
 signing() { gpg --list-secret-keys "$KEY" > /dev/null 2>&1; }
@@ -66,15 +73,75 @@ index() {
     local sign=()
     ! signing || sign=(-s -k "$KEY")
     repo-add -q -R "${sign[@]}" "$REPO/thor/thor.db.tar.zst" "${new[@]}"
+    databases
+    echo "indexed: ${new[*]##*/}"
+}
+
+# (GitHub serves no links: the names pacman asks for, as files.)
+databases() {
     rm -f "$REPO"/thor/*.old "$REPO"/thor/*.old.sig
-    # (GitHub serves no links: the names pacman asks for, as files.)
     local f
     for f in thor.db thor.files; do
         cp --remove-destination "$(readlink -f "$REPO/thor/$f.tar.zst")" "$REPO/thor/$f"
         rm -f "$REPO/thor/$f.sig"
         ! signing || cp --remove-destination "$(readlink -f "$REPO/thor/$f.tar.zst.sig")" "$REPO/thor/$f.sig"
     done
-    echo "indexed: ${new[*]##*/}"
+}
+
+remove() {
+    [ -f "$REPO/thor/thor.db" ] || { echo "no repository yet"; return 0; }
+    local name sign=()
+    ! signing || sign=(-s -k "$KEY")
+    for name in "$@"; do
+        [ -n "$(version "$name")" ] || continue
+        repo-remove -q "${sign[@]}" "$REPO/thor/thor.db.tar.zst" "$name"
+        rm -f "$REPO"/thor/"$name"-[0-9]*-[0-9]*-*.pkg.tar.* "$REPO"/thor/"$name"-[0-9]*-[0-9]*.src.tar.gz
+        echo "removed: $name"
+    done
+    databases
+}
+
+# NAME's version in thor.db (empty if it isn't there).
+version() {
+    bsdtar -xOf "$REPO/thor/thor.db" '*/desc' 2> /dev/null | awk -v name="$1" '
+        /^%.*%$/ { section = $0; next }
+        /^$/ { next }
+        section == "%NAME%" { found = ($0 == name) }
+        section == "%VERSION%" && found { print; exit }'
+}
+
+theirs() {
+    local r db
+    db=$(mktemp)
+    for r in core extra alarm; do
+        curl -fsSL -o "$db" "$ALARM_MIRROR/$r/$r.db" || { rm -f "$db"; echo "can't read Arch Linux ARM's $r repository" >&2; return 1; }
+        local v
+        v=$(bsdtar -tf "$db" | sed -n "s|^$1-\([^-]*-[^-/]*\)/\$|\1|p" | head -1)
+        [ -z "$v" ] || { rm -f "$db"; echo "$v"; return 0; }
+    done
+    rm -f "$db"
+}
+
+# Ours that stand in for one of Arch Linux ARM's (the PKGBUILD is theirs: PKGBUILD.alarm beside it) and
+# are older than theirs, or theirs can't be read: removed, so that devices take theirs (pacman takes a
+# package from the first repository that has it, [thor], whatever its version, and an older one of ours
+# would hold back the libraries it links).
+stale() {
+    local f name ours them
+    for f in "$PACKAGES"/*/PKGBUILD.alarm; do
+        [ -f "$f" ] || continue
+        name=$(cd "$(dirname "$f")" && bash -c 'source ./PKGBUILD && echo "$pkgname"')
+        ours=$(version "$name")
+        [ -n "$ours" ] || continue
+        if ! them=$(theirs "$name"); then
+            echo "$name: Arch Linux ARM's version unknown, ours ($ours) taken out"
+        elif [ -n "$them" ] && [ "$(vercmp "$ours" "$them")" -ge 0 ]; then
+            continue
+        else
+            echo "$name: ours ($ours) is older than Arch Linux ARM's ($them): taken out, devices take theirs (tools/repo/follow-ffmpeg.sh builds ours of it)"
+        fi
+        remove "$name"
+    done
 }
 
 publish() {
@@ -83,6 +150,7 @@ publish() {
     cd "$REPO/thor"
     [ -f thor.db ] || { echo "no repository yet: repo.sh index"; exit 1; }
     signing && [ -f thor.db.sig ] || { echo "the repository isn't signed (no signing key here): not published"; exit 1; }
+    stale
     # A package of ours that another depends on and the repository lacks (a partial build indexed) would
     # leave every device unable to update: refused.
     local lacking
@@ -148,5 +216,8 @@ lacking() {
 case ${1:-} in
     index) index ;;
     publish) publish ;;
-    *) echo "usage: repo.sh index | publish"; exit 2 ;;
+    remove) shift; remove "$@" ;;
+    version) version "$2" ;;
+    theirs) theirs "$2" ;;
+    *) echo "usage: repo.sh index | publish | remove NAME... | version NAME | theirs NAME"; exit 2 ;;
 esac
