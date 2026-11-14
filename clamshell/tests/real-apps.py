@@ -23,15 +23,19 @@ from nested_env import Nested
 ERROR = re.compile(r"^\[\S+ ERROR ")
 
 # Each app: the program it needs, its command (DIR: a folder of its own for its profile), whether it is an
-# X11 client, what is run to the end before it (if anything), and variables of its own.
+# X11 client, what is run to the end before it (if anything), variables of its own, and a line its output
+# must have once its window is in front (if any).
 APPS = {
-    "retroarch": (["retroarch"], False, None, {}),
-    "firefox": (["firefox", "--new-instance", "--no-remote", "--profile", "DIR", "about:blank"], False, None, {}),
+    "retroarch": (["retroarch"], False, None, {}, None),
+    "firefox": (["firefox", "--new-instance", "--no-remote", "--profile", "DIR", "about:blank"], False, None, {}, None),
     # Wine's prefix made first, without asking to install Mono and Gecko: in the empty home, wine would
     # show its dialogs before Notepad's window.
-    "wine-notepad": (["wine", "notepad"], True, ["wineboot", "--init"], {"WINEDLLOVERRIDES": "mscoree,mshtml="}),
-    "lutris": (["lutris"], False, None, {}),
-    "heroic": (["heroic"], False, None, {}),
+    "wine-notepad": (["wine", "notepad"], True, ["wineboot", "--init"], {"WINEDLLOVERRIDES": "mscoree,mshtml="}, None),
+    "lutris": (["lutris"], False, None, {}, None),
+    "heroic": (["heroic"], False, None, {}, None),
+    # mpv takes the display's refresh rate from the output its surface entered, and ignores an enter sent
+    # before its first buffer. (--gpu-sw: without a GPU it refuses the software renderer.)
+    "mpv": (["mpv", "-v", "--gpu-sw", "--loop", "av://lavfi:testsrc=size=640x360:rate=30"], False, None, {}, r"Surface entered output .*\(ClamShell-Top\)"),
 }
 
 
@@ -41,7 +45,7 @@ def top_screen(n):
     return b"".join(data[(row * width) * 3:(row * width + 960) * 3] for row in range(height))
 
 
-def run(n, name, argv, x11, before, variables):
+def run(n, name, argv, x11, before, variables, output):
     """One app's case: whether it passed, and what was seen. The app's processes are gone after it, passed
     or not, so that a slow one doesn't open its window in the next case."""
     folder = n.directory / name
@@ -61,7 +65,7 @@ def run(n, name, argv, x11, before, variables):
     process = n.spawn(argv, name, env)
     n.expected_exits.add(process)
     try:
-        return case(n, name, process, before_ids, before_pixels, log_before)
+        return case(n, name, process, before_ids, before_pixels, log_before, output)
     finally:
         try:
             os.killpg(process.pid, signal.SIGKILL)
@@ -69,7 +73,7 @@ def run(n, name, argv, x11, before, variables):
             pass
 
 
-def case(n, name, process, before_ids, before_pixels, log_before):
+def case(n, name, process, before_ids, before_pixels, log_before, output):
     def window():
         return next((w for w in n.windows() if w["id"] not in before_ids and w.get("parent") is None), None)
     try:
@@ -82,6 +86,8 @@ def case(n, name, process, before_ids, before_pixels, log_before):
             pixels = top_screen(n)
             return pixels != before_pixels and len(set(zip(*[iter(pixels)] * 3))) > 1
         n.wait(lambda: drew() or None, f"{name}: drawn on the top screen", 15)
+        if output:
+            n.wait(lambda: re.search(output, (n.directory / f"{name}.log").read_text()), f"{name}: logged {output!r}", 5)
     except RuntimeError as e:
         return False, [str(e)]
     n.shot(name)
@@ -114,12 +120,12 @@ def main():
     failed = 0
     with Nested(gpu=args.gpu, prefix="clamshell-apps-") as n:
         for name in chosen:
-            argv, x11, before, variables = APPS[name]
+            argv, x11, before, variables, output = APPS[name]
             if not shutil.which(argv[0]):
                 print(f"skip  {name}: {argv[0]} isn't installed", flush=True)
                 continue
             try:
-                ok, seen = run(n, name, argv, x11, before, variables)
+                ok, seen = run(n, name, argv, x11, before, variables, output)
             except RuntimeError as e:
                 ok, seen = False, [str(e)]
             failed += not ok
