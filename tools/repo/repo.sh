@@ -35,6 +35,10 @@ index() {
     local new=()
     # The corresponding source (NAME-VERSION-REL.src.tar.gz: a package's source package, linux-thor's and
     # thor-sensors'), beside its package: the older ones go with the packages they were the source of.
+    # (A version with an epoch, 2:9.0.2, puts a colon in the file's name, which GitHub renames in a release
+    # asset's name: an underscore instead. pacman downloads the name the database gives.)
+    local f
+    for f in "$REPO"/built/*:*; do mv "$f" "${f%/*}/$(basename "$f" | tr : _)"; done
     for src in "$REPO"/built/*.src.tar.gz; do
         local of
         of=$(basename "$src" | sed -E 's/-[^-]+-[^-]+\.src\.tar\.gz$//')
