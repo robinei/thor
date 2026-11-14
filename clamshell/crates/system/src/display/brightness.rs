@@ -48,11 +48,20 @@ impl Backlights {
     }
 }
 
+/// The exponent from a level to a backlight's light: a panel's light goes about with its raw value, and
+/// the eye sees light about as its 1/2.2th power, so even steps of the level look even.
+const GAMMA: f64 = 2.2;
+
 /// A backlight's raw value as a level, 0-100: the inverse of [`raw`] with a share of 100.
 fn level(now: u32, min: u32, max: u32) -> u8 {
     let min = min.min(max.saturating_sub(1));
+    // (Level 0 is set as 1 where the lowest visible is 0: never off.)
+    if now <= min.max(1) {
+        return 0;
+    }
     let span = f64::from(max - min);
-    (f64::from(now.saturating_sub(min)) * 100.0 / span).round().clamp(0.0, 100.0) as u8
+    let light = f64::from(now.saturating_sub(min)) / span;
+    (light.clamp(0.0, 1.0).powf(1.0 / GAMMA) * 100.0).round().clamp(0.0, 100.0) as u8
 }
 
 /// Sets each backlight to `level` times its share, the second screen's to `bottom` times its share, all
@@ -65,11 +74,11 @@ pub(crate) struct Command {
 }
 
 /// A level times a share, both 0-100, as a backlight's raw value, from `min`, the lowest raw value that
-/// shows anything, at 0 to `max` at 100. It is never 0, which turns some panels off.
+/// shows anything, at 0 to `max` at 100, along [`GAMMA`]. It is never 0, which turns some panels off.
 fn raw(level: u8, share: u8, min: u32, max: u32) -> u32 {
     let share = f64::from(level.min(100)) / 100.0 * f64::from(share.min(100)) / 100.0;
     let min = min.min(max);
-    ((f64::from(min) + f64::from(max - min) * share).round() as u32).clamp(min.max(1), max.max(1))
+    ((f64::from(min) + f64::from(max - min) * share.powf(GAMMA)).round() as u32).clamp(min.max(1), max.max(1))
 }
 
 /// Starts the thread that sets the brightness. Only the latest of the waiting commands is carried out.
@@ -165,8 +174,8 @@ mod tests {
     #[test]
     fn levels_as_raw_values_never_turn_the_panel_off() {
         assert_eq!(raw(100, 100, 0, 4095), 4095);
-        assert_eq!(raw(50, 100, 0, 255), 128);
-        assert_eq!(raw(50, 50, 0, 400), 100, "the level times the share");
+        assert_eq!(raw(50, 100, 0, 255), 55, "along the curve: half the level, a fifth of the light");
+        assert_eq!(raw(50, 100, 0, 400), raw(100, 50, 0, 400), "the level times the share");
         assert_eq!(raw(0, 100, 0, 255), 1);
         assert_eq!(raw(5, 5, 0, 255), 1, "never off");
         assert_eq!(raw(200, 200, 0, 10), 10);
@@ -177,12 +186,15 @@ mod tests {
     #[test]
     fn levels_start_at_the_lowest_visible_raw_value() {
         assert_eq!(raw(0, 100, 200, 65535), 200, "the lowest level shows");
-        assert_eq!(raw(1, 30, 200, 65535), 396);
-        assert_eq!(raw(50, 100, 200, 65535), 32868);
+        assert_eq!(raw(1, 30, 200, 65535), 200, "the lowest visible, along the curve");
+        assert_eq!(raw(50, 100, 200, 65535), 14419);
         assert_eq!(raw(100, 100, 200, 65535), 65535);
         assert_eq!(raw(50, 100, 300, 255), 255, "a minimum above the maximum");
-        for l in [0, 1, 33, 50, 100] {
+        for l in [0, 1, 10, 33, 50, 100] {
             assert_eq!(level(raw(l, 100, 200, 65535), 200, 65535), l);
+        }
+        // (255 steps are coarse at the curve's low end: a low level reads back near itself.)
+        for l in [0, 33, 50, 100] {
             assert_eq!(level(raw(l, 100, 0, 255), 0, 255), l);
         }
     }
@@ -201,7 +213,7 @@ mod tests {
         backlights.set(&mut Setter::default(), &Command { level: 60, bottom: 0, shares: Vec::new() }, false);
         let read = |name: &str| std::fs::read_to_string(tmp.path().join(name).join("brightness")).unwrap();
         assert_eq!(read("ae94000.dsi.0"), "256", "the bottom one dimmed, at its minimum");
-        assert_eq!(read("ae96000.dsi.0"), "39321");
+        assert_eq!(read("ae96000.dsi.0"), "21301");
         assert_eq!(backlights.level(), Some(0), "read back through its minimum");
     }
 
@@ -209,7 +221,7 @@ mod tests {
     fn backlights_by_name_and_the_first_ones_level() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
-        for (name, now) in [("b", 10), ("a", 128)] {
+        for (name, now) in [("b", 10), ("a", 55)] {
             std::fs::create_dir_all(dir.join(name)).unwrap();
             std::fs::write(dir.join(name).join("max_brightness"), "255\n").unwrap();
             std::fs::write(dir.join(name).join("brightness"), format!("{now}\n")).unwrap();
@@ -228,7 +240,7 @@ mod tests {
         std::fs::write(dir.join("max_brightness"), "255\n").unwrap();
         std::fs::write(dir.join("bl_power"), "0\n").unwrap();
         Setter::default().set(&dir, 50, 100, 0, false);
-        assert_eq!(std::fs::read_to_string(dir.join("brightness")).unwrap(), "128");
+        assert_eq!(std::fs::read_to_string(dir.join("brightness")).unwrap(), "55");
         assert!(!powered_down(&dir));
         std::fs::write(dir.join("bl_power"), "4\n").unwrap();
         assert!(powered_down(&dir));
