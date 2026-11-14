@@ -180,7 +180,9 @@ has it, whatever its version: while [thor] has ffmpeg, devices keep ours, even o
 when a library it links changes soname, `pacman -Syu` is refused ("breaks dependency"). So ours is in
 [thor] only while it is of their current release: `repo.sh publish` takes it out first when theirs is
 newer (or their repository can't be read), and devices then take theirs (losing 10-bit hardware
-decoding, nothing else) with the next `pacman -Syu`.
+decoding, nothing else) with the next `pacman -Syu`. Between their release and our next publish a
+device can still be refused: thor-selftest says so, and maintenance takes theirs
+(`sudo pacman -Syu extra/ffmpeg`).
 
 The package goes once FFmpeg has P010 for v4l2m2m and Arch Linux ARM ships that release: delete
 `packages/ffmpeg`, `repo.sh remove ffmpeg`, publish (devices take theirs).

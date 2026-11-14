@@ -888,6 +888,29 @@ class PanelCalibrationReaders(unittest.TestCase):
                     self.assertEqual(logged, '')
 
 
+class SelftestShadowed(unittest.TestCase):
+    """thor-selftest on a package of [thor]'s that another repository has too (ffmpeg: Arch Linux ARM's
+    with our patch): a failure once theirs is newer."""
+
+    @unittest.skipUnless(shutil.which('vercmp'), 'no vercmp here')
+    def test_ours_older_than_the_other_repositorys_is_a_failure(self):
+        for theirs, line in [('2:9.0.2-3', 'ok    [thor]\'s ffmpeg 2:9.0.2-3.1, not older than extra\'s 2:9.0.2-3'),
+                             ('2:9.0.2-4', 'FAIL  [thor]\'s ffmpeg 2:9.0.2-3.1 is older than extra\'s 2:9.0.2-4; '
+                                           'if pacman -Syu is refused over it: sudo pacman -Syu extra/ffmpeg')]:
+            with self.subTest(theirs=theirs):
+                m = Machine()
+                self.addCleanup(m.close)
+                for command in ['systemctl', 'journalctl', 'runuser', 'loginctl', 'nmcli', 'NetworkManager', 'swapon',
+                                'lsblk', 'findmnt', 'mount', 'mountpoint', 'sync', 'id']:
+                    m.command(command, 'exit 1')
+                m.command('pacman', f'''[ "$1" = -Sl ] || exit 1
+printf '%s\\n' 'thor clamshell r1-1 [installed]' 'thor ffmpeg 2:9.0.2-3.1 [installed]' 'core glibc 2.42-1' 'extra ffmpeg {theirs}' 'extra mpv 1:0.41.0-7'
+''')
+                source = (REPO / 'packages/thor-system/root/usr/bin/thor-selftest').read_text()
+                result = subprocess.run(['bash', m.file('script', source), '--now'], env=m.env, capture_output=True, text=True, timeout=15)
+                self.assertEqual([text for text in result.stdout.splitlines() if "ffmpeg" in text], [line], result.stdout + result.stderr)
+
+
 class PanelCalibrationTool(unittest.TestCase):
     """thor-panel-calibration's values: never a tinting frame_len_120 (Armada #874), written or saved."""
 

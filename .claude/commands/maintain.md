@@ -64,6 +64,11 @@ Your notes are `changelog.md` in this folder (the device's own).
    (`/usr/share/alsa/ucm2/AYN/Thor/`, `ucm2/conf.d/sm8550/AYN-*.conf`): upstream now has the Thor's
    profile, and thor-ucm is to be published without the files upstream has. Use no `--overwrite`;
    update the rest meanwhile (`sudo pacman -Syu --ignore alsa-ucm-conf`) and tell the user.
+   `ffmpeg` from [thor] is Arch Linux ARM's with our patch for the video decoder's 10-bit HEVC; pacman
+   takes it over theirs while [thor] has it. If pacman refuses the update over it (a library it links
+   moved on: "breaks dependency ... required by ffmpeg"), or thor-selftest says [thor]'s ffmpeg is older
+   than extra's, take theirs: `sudo pacman -Syu extra/ffmpeg` (hardware decoding of 10-bit video is lost
+   until ours is rebuilt and published), and tell the user.
 
 3. **pacnew/pacsave.** `pacdiff -o`. For each, diff against the live file, merge sensibly (keep this
    device's changes; take upstream's new defaults), install the result, delete the .pacnew. Our own

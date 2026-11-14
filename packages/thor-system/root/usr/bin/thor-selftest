@@ -77,6 +77,19 @@ early() {
 settled() {
     out "== pass 2, $(date --iso-8601=seconds), up $(cut -d' ' -f1 /proc/uptime) s"
 
+    # A package of ours that stands in for another repository's (ffmpeg: Arch Linux ARM's with our patch)
+    # and is older than it: pacman keeps taking ours, which can hold back the libraries it links. (Ours
+    # is to be rebuilt, or taken out of [thor] by the next publish.)
+    local name version repo theirs
+    while read -r name version repo theirs; do
+        if [ "$(vercmp "$version" "$theirs")" -ge 0 ]; then
+            ok "[thor]'s $name $version, not older than $repo's $theirs"
+        else
+            fail "[thor]'s $name $version is older than $repo's $theirs; if pacman -Syu is refused over it: sudo pacman -Syu $repo/$name"
+        fi
+    done < <(pacman -Sl 2> /dev/null | awk '$1 == "thor" { t[$2] = $3; next } !($2 in o) { o[$2] = $3; r[$2] = $1 }
+        END { for (n in t) if (n in o) print n, t[n], r[n], o[n] }')
+
     # systemd
     info "system state: $(systemctl is-system-running 2> /dev/null)"
     local failed
