@@ -64,7 +64,13 @@ early() {
     if [ -d /sys/firmware/efi ]; then info "booted by UEFI (systemd-boot)"; else info "booted from /KERNEL (the ABL)"; fi
     check "command line: psi=1" grep -qw psi=1 /proc/cmdline
     check "UFS command timeout 3000 ms" grep -qx 3000 /sys/module/ufshcd_core/parameters/uic_cmd_timeout
-    check "fbcon rotated (rotate 1)" grep -qx 1 /sys/class/graphics/fbcon/rotate
+    # (The console takes the screen only once something is printed on it, which the quiet boot never does:
+    # until then its rotation reads 0 whatever the command line says.)
+    if grep -qs 'frame buffer' /sys/class/vtconsole/vtcon*/name; then
+        check "fbcon rotated (rotate 1)" grep -qx 1 /sys/class/graphics/fbcon/rotate
+    else
+        check "fbcon to be rotated (fbcon=rotate:1; the console not taken over yet)" grep -qw fbcon=rotate:1 /proc/cmdline
+    fi
     # (The kernel's default; systemd sets ours, s2idle, at each sleep. Whether deep is offered at all.)
     info "sleep modes: $(cat /sys/power/mem_sleep 2> /dev/null)"
     check "PSI (/proc/pressure/memory)" test -r /proc/pressure/memory
