@@ -13,6 +13,10 @@
 #                     database; the files of the version before them deleted (one publish late). First,
 #                     a package of ours that stands in for one of Arch Linux ARM's (ffmpeg) and is older
 #                     than theirs is removed, so that devices take theirs
+#   repo.sh publish --only NAME   NAME's files and the database only, and only when NAME is all that
+#                     differs between the repository here and the release's database (the rest here may
+#                     be builds nobody has published yet, which never go out this way); refused (exit 3),
+#                     saying what else differs, otherwise. Nothing deleted from the release
 #   repo.sh remove NAME...   those packages taken out of the repository
 #   repo.sh version NAME     NAME's version in the repository (nothing if it isn't there)
 #   repo.sh theirs NAME      Arch Linux ARM's version of NAME (core, extra, alarm: the first that has it)
@@ -144,7 +148,34 @@ stale() {
     done
 }
 
+# The packages in a database other than NAME, each with its entry's checksum: NAME VERSION SUM.
+entries() {  # DB NAME
+    local dir d
+    dir=$(mktemp -d)
+    bsdtar -xf "$1" -C "$dir" || { rm -rf "$dir"; return 1; }
+    for d in "$dir"/*/; do
+        local name version
+        name=$(sed -n '/^%NAME%$/{n;p;q}' "$d/desc")
+        version=$(sed -n '/^%VERSION%$/{n;p;q}' "$d/desc")
+        [ "$name" = "$2" ] || echo "$name $version $(cat "$d"/* | sha256sum | cut -d' ' -f1)"
+    done | LC_ALL=C sort
+    rm -rf "$dir"
+}
+
+# What differs, NAME aside, between the release's database and this one: "name: released -> here".
+others() {  # NAME
+    local released
+    released=$(mktemp -d)
+    gh release download "$RELEASE" -R "$GITHUB" -p thor.db -D "$released" > /dev/null 2>&1 \
+        || { rm -rf "$released"; return 1; }
+    LC_ALL=C join -a1 -a2 -e none -o 0,1.2,2.2,1.3,2.3 <(entries "$released/thor.db" "$1") <(entries thor.db "$1") \
+        | awk '$4 != $5 { print $1 ": " $2 " -> " $3 }' | tr '\n' ',' | sed 's/,$//; s/,/, /g'
+    rm -rf "$released"
+}
+
 publish() {
+    local only=
+    [ "${1:-}" != --only ] || { only=${2:?repo.sh publish --only NAME}; }
     [ -z "${THOR_REPO_DIR:-}" ] || { echo "only the Thor's repository is published (THOR_REPO_DIR is set)"; exit 1; }
     command -v gh > /dev/null || { echo "needs GitHub's command line: sudo pacman -S github-cli; gh auth login"; exit 1; }
     cd "$REPO/thor"
@@ -170,6 +201,13 @@ publish() {
         [ -L "$f" ] && continue
         case $f in thor.db* | thor.files*) db+=("$f") ;; *) files+=("$f") ;; esac
     done
+    if [ -n "$only" ]; then
+        local differ
+        differ=$(others "$only") || { echo "not published: the release's database unreadable"; exit 3; }
+        [ -z "$differ" ] || { echo "not published: besides $only, the repository here differs from the release: $differ"; exit 3; }
+        files=()
+        for f in "$only"-[0-9]*; do [ -e "$f" ] && files+=("$f"); done
+    fi
     local released
     released=$(gh release view "$RELEASE" -R "$GITHUB" --json assets -q '.assets[] | "\(.name) \(.size)"')
     changed() {  # FILE...: those the release lacks or has at another size, each signature first
@@ -191,6 +229,12 @@ publish() {
     # Older versions deleted one publish late: what the previous database named stays until the next
     # publish, for a device that synced just before this one (recorded in ../published).
     local kept=../published
+    if [ -n "$only" ]; then
+        # (Nothing deleted: the next whole publish does that, keeping what this one sent.)
+        printf '%s\n' "${files[@]}" "${db[@]}" >> "$kept"
+        echo "published $only: https://github.com/$GITHUB/releases/tag/$RELEASE"
+        return
+    fi
     gh release view "$RELEASE" -R "$GITHUB" --json assets -q '.assets[].name' | while read -r asset; do
         [ -e "$asset" ] && [ ! -L "$asset" ] && continue
         grep -qxF "$asset" "$kept" 2> /dev/null && continue
@@ -215,9 +259,9 @@ lacking() {
 
 case ${1:-} in
     index) index ;;
-    publish) publish ;;
+    publish) shift; publish "$@" ;;
     remove) shift; remove "$@" ;;
     version) version "$2" ;;
     theirs) theirs "$2" ;;
-    *) echo "usage: repo.sh index | publish | remove NAME... | version NAME | theirs NAME"; exit 2 ;;
+    *) echo "usage: repo.sh index | publish [--only NAME] | remove NAME... | version NAME | theirs NAME"; exit 2 ;;
 esac

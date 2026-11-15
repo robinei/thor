@@ -1027,13 +1027,7 @@ class Publish(unittest.TestCase):
                            ('b-2-1-any.pkg.tar.zst.sig', 's'), ('thor.db.sig', 'sig2'),
                            ('thor.files', 'files'), ('thor.files.sig', 'f')]:
             m.file(f'cache/thor-vm/repo/thor/{name}', text)
-        with tarfile.open(repo / 'thor.db', 'w:gz') as db:
-            for name, depends in packages.items():
-                version = versions.get(name, '1-1')
-                desc = f'%NAME%\n{name}\n\n%VERSION%\n{version}\n\n' + (f'%DEPENDS%\n' + ''.join(f'{d}\n' for d in depends) + '\n' if depends else '')
-                info = tarfile.TarInfo(f'{name}-{version}/desc')
-                info.size = len(desc.encode())
-                db.addfile(info, io.BytesIO(desc.encode()))
+        self.database(repo / 'thor.db', packages, versions)
         (repo / 'thor.db.tar.zst').symlink_to('thor.db')
         m.file('released', ''.join(f'{name} {size}\n' for name, size in released))
         m.command('gpg')
@@ -1041,13 +1035,37 @@ class Publish(unittest.TestCase):
     "release view") case $* in *size*) cat {m.root}/released ;; *--json*) cut -d' ' -f1 {m.root}/released ;; esac ;;
     "release upload") shift 5; [ "$1" = --clobber ] && shift; echo "upload $*" >> {m.root}/calls ;;
     "release delete-asset") echo "delete $4" >> {m.root}/calls ;;
+    "release download") while [ $# -gt 0 ]; do [ "$1" = -D ] && dir=$2; shift; done
+        [ -f {m.root}/released.db ] && cp {m.root}/released.db "$dir/thor.db" ;;
 esac''')
         return m
 
-    def publish(self, m, **extra):
+    @staticmethod
+    def database(path, packages, versions={}):
+        with tarfile.open(path, 'w:gz') as db:
+            for name, depends in packages.items():
+                version = versions.get(name, '1-1')
+                desc = f'%NAME%\n{name}\n\n%VERSION%\n{version}\n\n' + (f'%DEPENDS%\n' + ''.join(f'{d}\n' for d in depends) + '\n' if depends else '')
+                info = tarfile.TarInfo(f'{name}-{version}/desc')
+                info.size = len(desc.encode())
+                db.addfile(info, io.BytesIO(desc.encode()))
+
+    @staticmethod
+    def mirror(m, theirs):  # Arch Linux ARM's repositories, with their ffmpeg THEIRS (None: none)
+        mirror = m.root / 'alarm'
+        for r in ['core', 'extra', 'alarm']:
+            (mirror / r).mkdir(parents=True)
+            with tarfile.open(mirror / r / f'{r}.db', 'w:gz') as db:
+                if r == 'extra' and theirs:
+                    info = tarfile.TarInfo(f'ffmpeg-{theirs}')
+                    info.type = tarfile.DIRTYPE
+                    db.addfile(info)
+        return f'file://{mirror}'
+
+    def publish(self, m, *args, **extra):
         env = {**m.env, 'XDG_CACHE_HOME': str(m.root / 'cache'), 'HOME': str(m.root), **extra}
         env.pop('THOR_REPO_DIR', None)
-        return subprocess.run(['bash', REPO / 'tools/repo/repo.sh', 'publish'], env=env, capture_output=True, text=True, timeout=15)
+        return subprocess.run(['bash', REPO / 'tools/repo/repo.sh', 'publish', *args], env=env, capture_output=True, text=True, timeout=15)
 
     def test_only_what_changed_is_uploaded_signatures_first_the_database_last(self):
         m = self.machine([('a-1-1-any.pkg.tar.zst', 4), ('a-1-1-any.pkg.tar.zst.sig', 1), ('old-1-1-any.pkg.tar.zst', 9),
@@ -1092,17 +1110,10 @@ esac''')
                     shutil.copy(repo / name, repo / name.replace('.db', '.db.tar.zst').replace('.files', '.files.tar.zst'))
                 m.file('cache/thor-vm/repo/thor/ffmpeg-2_9.0.2-3.1-aarch64.pkg.tar.zst', 'ffmpeg')
                 m.command('repo-remove', f'echo "repo-remove $*" >> {m.root}/calls')
-                mirror = m.root / 'alarm'
-                for r in ['core', 'extra', 'alarm']:
-                    (mirror / r).mkdir(parents=True)
-                    with tarfile.open(mirror / r / f'{r}.db', 'w:gz') as db:
-                        if r == 'extra' and theirs:
-                            info = tarfile.TarInfo(f'ffmpeg-{theirs}')
-                            info.type = tarfile.DIRTYPE
-                            db.addfile(info)
+                mirror = self.mirror(m, theirs)
                 if theirs is None:
-                    shutil.rmtree(mirror / 'alarm')
-                result = self.publish(m, THOR_ALARM_MIRROR=f'file://{mirror}')
+                    shutil.rmtree(m.root / 'alarm/alarm')
+                result = self.publish(m, THOR_ALARM_MIRROR=mirror)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 calls = (m.root / 'calls').read_text().splitlines()
                 if removed:
@@ -1114,6 +1125,43 @@ esac''')
                 else:
                     self.assertFalse(any(c.startswith('repo-remove') for c in calls), calls)
                     self.assertIn('ffmpeg-2_9.0.2-3.1-aarch64.pkg.tar.zst', calls[0].split())
+
+    def only(self, released_versions, theirs='2:9.0.2-3'):
+        """The repository here: PACKAGES and ffmpeg 2:9.0.2-3.1; the release's database: PACKAGES with
+        RELEASED_VERSIONS (ffmpeg among them, or not); repo.sh publish --only ffmpeg."""
+        packages = {**self.PACKAGES, 'ffmpeg': ['glibc']}
+        m = self.machine([('a-1-1-any.pkg.tar.zst', 4), ('a-1-1-any.pkg.tar.zst.sig', 1), ('thor.db', 1)], packages, {'ffmpeg': '2:9.0.2-3.1'})
+        for name in ['ffmpeg-2_9.0.2-3.1-aarch64.pkg.tar.zst', 'ffmpeg-2_9.0.2-3.1-aarch64.pkg.tar.zst.sig', 'ffmpeg-2_9.0.2-3.1.src.tar.gz']:
+            m.file(f'cache/thor-vm/repo/thor/{name}', 'ffmpeg')
+        if released_versions is not None:
+            released = {name: depends for name, depends in packages.items() if name in released_versions}
+            self.database(m.root / 'released.db', released, released_versions)
+        return m, self.publish(m, '--only', 'ffmpeg', THOR_ALARM_MIRROR=self.mirror(m, theirs))
+
+    @unittest.skipUnless(shutil.which('vercmp'), 'no vercmp here')
+    def test_only_ffmpeg_differing_publishes_its_files_and_the_database_and_nothing_else(self):
+        for released in [{'thor': '1-1', 'thor-system': '1-1', 'turnip-devel': '1-1', 'ffmpeg': '2:9.0.2-2.1'},
+                         {'thor': '1-1', 'thor-system': '1-1', 'turnip-devel': '1-1'}]:
+            with self.subTest(released=released):
+                m, result = self.only(released)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                calls = (m.root / 'calls').read_text().splitlines()
+                self.assertEqual(calls[0], 'upload ffmpeg-2_9.0.2-3.1-aarch64.pkg.tar.zst.sig ffmpeg-2_9.0.2-3.1-aarch64.pkg.tar.zst '
+                                           'ffmpeg-2_9.0.2-3.1.src.tar.gz')
+                self.assertEqual(calls[1:], ['upload thor.db.sig', 'upload thor.files.sig', 'upload thor.db', 'upload thor.files'])
+                self.assertIn('ffmpeg-2_9.0.2-3.1-aarch64.pkg.tar.zst', (m.root / 'cache/thor-vm/repo/published').read_text().split())
+
+    @unittest.skipUnless(shutil.which('vercmp'), 'no vercmp here')
+    def test_only_is_refused_when_anything_else_differs_from_the_release(self):
+        differs = 'not published: besides ffmpeg, the repository here differs from the release: '
+        for released, said in [({'thor': '1-1', 'thor-system': '0-1', 'turnip-devel': '1-1', 'ffmpeg': '2:9.0.2-2.1'}, differs + 'thor-system: 0-1 -> 1-1'),
+                               ({'thor': '1-1', 'thor-system': '1-1', 'ffmpeg': '2:9.0.2-2.1'}, differs + 'turnip-devel: none -> 1-1'),
+                               (None, "not published: the release's database unreadable")]:
+            with self.subTest(said=said):
+                m, result = self.only(released)
+                self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+                self.assertIn(said, result.stdout)
+                self.assertFalse((m.root / 'calls').exists(), 'nothing uploaded')
 
 
 class SteamSetup(unittest.TestCase):
