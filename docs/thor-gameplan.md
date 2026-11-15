@@ -190,16 +190,20 @@ itself fails). pacman's own dependency check comes before hooks, so a soname cha
 pacman's "breaks dependency", with the same way out. thor-selftest says so too, and maintenance asks
 the user which.
 
-Following theirs: `tools/repo/follow-ffmpeg.sh`, by hand or daily (`tools/repo/follow-ffmpeg.sh --timer`
-installs a systemd user timer on the PC). When the repository lacks ours of their current release, it
-takes their PKGBUILD and files from their PKGBUILDs repository at the commit of that release, commits
-that on the branch `follow-ffmpeg` (its own worktree, `~/.cache/thor-vm/follow-ffmpeg`), builds, and
-checks the package on the Thor when it is reachable (`tools/repo/test-ffmpeg.sh`: unpacked in
-/var/tmp, not installed, under the device's lock; 10-bit and 8-bit HEVC and 8-bit H.264 decoded by v4l2m2m
-and in software, every frame the same). Any failure (our patch no longer applying, the build, the
-check) takes ours out of the repository here, so the next publish leaves devices on theirs. It never
-merges or publishes: it says (notify-send, `~/.cache/thor-vm/follow-ffmpeg.log`) when there is a
-`follow-ffmpeg` to merge and publish.
+Following theirs: `tools/repo/follow-ffmpeg.sh`, by hand or every 6 hours (`tools/repo/follow-ffmpeg.sh
+--timer` installs a systemd user timer on the PC: every 6 hours, so that devices wait hours, not a
+day). When the repository lacks ours of their current release, it takes their PKGBUILD and files from
+their PKGBUILDs repository at the commit of that release, commits that on the branch `follow-ffmpeg`
+(its own worktree, `~/.cache/thor-vm/follow-ffmpeg`), builds, and checks the package on the Thor
+(`tools/repo/test-ffmpeg.sh`: unpacked in /var/tmp, not installed, under the device's lock; 10-bit and
+8-bit HEVC and 8-bit H.264 decoded by v4l2m2m and in software, every frame the same; when the Thor is
+unreachable, a later run checks it). Checked, it is published by `repo.sh publish --only ffmpeg`, which
+sends ffmpeg's files and the database only, and only when ffmpeg is all that differs between the
+repository here and the release's database: builds here nobody has published yet never go out this
+way; then publishing waits for you, and it says so. Any failure (our patch no longer applying, the
+build, the check) takes ours out of the repository here, so the next publish leaves devices on theirs.
+It never merges: it says (notify-send, `~/.cache/thor-vm/follow-ffmpeg.log`) when there is a
+`follow-ffmpeg` to merge.
 
 The package goes once FFmpeg has P010 for v4l2m2m and Arch Linux ARM ships that release: delete
 `packages/ffmpeg`, `repo.sh remove ffmpeg`, publish (devices take theirs), and stop the timer

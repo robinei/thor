@@ -275,8 +275,8 @@ The steps on their own: `tools/repo/build.sh [PACKAGE...]` (the packages, from t
 cross-compiled against `tools/repo/sysroot.sh`'s sysroot of Arch Linux ARM's packages, Turnip built as an Adreno-only Vulkan driver without LLVM, linux-thor built
 from Armada's pinned commit, dethrace with CMake from its pinned commits; ffmpeg, Arch Linux ARM's with our patch, only when named,
 natively through qemu-user: `tools/host-check.sh native`), `tools/repo/follow-armada.sh [COMMIT]` (linux-thor moved to another of
-Armada's commits), `tools/repo/follow-ffmpeg.sh` (ffmpeg rebuilt on Arch Linux ARM's newer one and checked on the Thor; `--timer`:
-daily), `tools/repo/repo.sh publish` (the
+Armada's commits), `tools/repo/follow-ffmpeg.sh` (ffmpeg rebuilt on Arch Linux ARM's newer one and checked on the Thor, then published alone if it can be; `--timer`:
+every 6 hours), `tools/repo/repo.sh publish` (the
 repository uploaded with `gh`: only with the signing key, `~/.config/thor-repo/gnupg`, which isn't in the
 repository; without it the packages are indexed unsigned and images still build). Arch Linux ARM's
 public keys are in `tools/image/keyrings`.

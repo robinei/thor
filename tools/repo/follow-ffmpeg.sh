@@ -7,13 +7,16 @@
 # (build.sh ffmpeg: signed and indexed); checked on the Thor (test-ffmpeg.sh; not run, said, when the
 # device is unreachable). If a step fails (their files, our patch no longer applying, the build, the
 # check), ours is taken out of the repository here (repo.sh remove), so that the next publish leaves
-# devices on theirs; a release of theirs that failed is not tried again without --force. Nothing is
-# published or merged: once it says built, merge follow-ffmpeg into master and publish. Each outcome is
-# said on the desktop (notify-send) and in ~/.cache/thor-vm/follow-ffmpeg.log.
+# devices on theirs; a release of theirs that failed is not tried again without --force. Once built
+# and checked on the Thor, it is published (repo.sh publish --only ffmpeg), but only when ffmpeg is all
+# that differs between the repository here and the release: otherwise (builds here nobody has
+# published yet), and when the Thor was unreachable, publishing waits for you; a later run tries again.
+# Nothing is merged: merge follow-ffmpeg into master. Each outcome is said on the desktop (notify-send)
+# and in ~/.cache/thor-vm/follow-ffmpeg.log.
 #
 #   follow-ffmpeg.sh [--force]
-#   follow-ffmpeg.sh --timer     runs it daily: a systemd user timer (thor-follow-ffmpeg.timer) installed
-#                                and started, with this checkout's path
+#   follow-ffmpeg.sh --timer     runs it every 6 hours: a systemd user timer (thor-follow-ffmpeg.timer)
+#                                installed and started, with this checkout's path
 #
 # THOR_FOLLOW_BASE: the branch followed from (default master).
 set -euo pipefail
@@ -43,11 +46,11 @@ ExecStart=$CHECKOUT/tools/repo/follow-ffmpeg.sh
 EOF
     cat > "$units/thor-follow-ffmpeg.timer" <<EOF
 [Unit]
-Description=Follow Arch Linux ARM's ffmpeg daily
+Description=Follow Arch Linux ARM's ffmpeg every 6 hours
 
 [Timer]
-OnCalendar=daily
-RandomizedDelaySec=1h
+OnCalendar=00/6:00
+RandomizedDelaySec=30min
 Persistent=true
 
 [Install]
@@ -74,8 +77,42 @@ fail() {
 # (Unreadable: nothing changed here; tried again next time.)
 theirs=$("$HERE/repo.sh" theirs ffmpeg) && [ -n "$theirs" ] || { say "Arch Linux ARM's ffmpeg: their repository unreadable"; exit 1; }
 ours=$theirs.1
+# Ours of VERSION, checked on the Thor, published when ffmpeg is all that differs from the release.
+# (follow-ffmpeg.published: the last outcome, VERSION and exit status, then what was said, so that
+# each is said on the desktop once.)
+publish() {  # VERSION
+    local out status=0 said record=$CACHE/follow-ffmpeg.published
+    out=$("$HERE/repo.sh" publish --only ffmpeg 2>&1) || status=$?
+    echo "$out" >> "$LOG"
+    case $status in
+        0) said="ffmpeg $1 published" ;;
+        3) said="ffmpeg $1 is ready; publishing it waits for you (tools/repo/repo.sh publish): $(grep '^not published' <<< "$out")" ;;
+        *) said="ffmpeg $1: publishing failed ($LOG)" ;;
+    esac
+    if [ "$(sed -n 2p "$record" 2> /dev/null)" != "$said" ]; then notify "$said"; else say "$said"; fi
+    printf '%s %s\n%s\n' "$1" "$status" "$said" > "$record"
+}
+
+package() { ls "$CACHE"/repo/thor/ffmpeg-"${ours//:/_}"-*.pkg.tar.zst; }
+
 built=$("$HERE/repo.sh" version ffmpeg)
-[ "$built" != "$ours" ] || { echo "ffmpeg: $built, of Arch Linux ARM's current $theirs"; exit 0; }
+if [ "$built" = "$ours" ]; then
+    echo "ffmpeg: $built, of Arch Linux ARM's current $theirs"
+    # Built by an earlier run of this (follow-ffmpeg.built: VERSION and whether the Thor checked it) and
+    # not published then: checked on the Thor if that run couldn't, then published if it can be.
+    { read -r version checked < "$CACHE/follow-ffmpeg.built"; } 2> /dev/null || exit 0
+    [ "$version" = "$ours" ] && [ "$(head -1 "$CACHE/follow-ffmpeg.published" 2> /dev/null)" != "$ours 0" ] || exit 0
+    if [ "$checked" != yes ]; then
+        status=0
+        "$HERE/test-ffmpeg.sh" "$(package)" >> "$LOG" 2>&1 || status=$?
+        [ "$status" != 2 ] || exit 0
+        [ "$status" = 0 ] || fail "the check on the Thor failed ($LOG)"
+        say "ffmpeg $ours checked on the Thor"
+        echo "$ours yes" > "$CACHE/follow-ffmpeg.built"
+    fi
+    publish "$ours"
+    exit 0
+fi
 if [ "${1:-}" != --force ] && [ "$(cat "$CACHE/follow-ffmpeg.failed" 2> /dev/null)" = "$theirs" ]; then
     echo "ffmpeg: following Arch Linux ARM's $theirs failed before ($LOG): --force to try again"
     exit 1
@@ -143,13 +180,15 @@ fi
 
 say "ffmpeg: building $ours"
 "$WT/tools/repo/build.sh" ffmpeg >> "$LOG" 2>&1 || fail "the build failed (our patch not applying, or their build: $LOG)"
-file=$(ls "$CACHE"/repo/thor/ffmpeg-"${ours//:/_}"-*.pkg.tar.zst)
 status=0
-"$HERE/test-ffmpeg.sh" "$file" >> "$LOG" 2>&1 || status=$?
+"$HERE/test-ffmpeg.sh" "$(package)" >> "$LOG" 2>&1 || status=$?
 case $status in
     0) tested="checked on the Thor" ;;
-    2) tested="NOT checked on the Thor ($(grep '^test-ffmpeg:' "$LOG" | tail -1))" ;;
+    2) tested="not checked on the Thor yet, so not published ($(grep '^test-ffmpeg:' "$LOG" | tail -1))" ;;
     *) fail "the check on the Thor failed ($LOG)" ;;
 esac
 rm -f "$CACHE/follow-ffmpeg.failed"
-notify "ffmpeg $ours built and indexed, $tested. To ship it: merge $BRANCH into master, then tools/repo/repo.sh publish"
+notify "ffmpeg $ours built and indexed, $tested; merge $BRANCH into master"
+# (Not checked: the next run checks it, then publishes.)
+if [ "$status" = 0 ]; then echo "$ours yes" > "$CACHE/follow-ffmpeg.built"; else echo "$ours no" > "$CACHE/follow-ffmpeg.built"; fi
+[ "$status" != 0 ] || publish "$ours"
