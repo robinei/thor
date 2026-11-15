@@ -1,0 +1,35 @@
+#!/bin/bash
+# pacman's check before a transaction (20-thor-ffmpeg.hook): with our ffmpeg installed (Arch Linux ARM's
+# with the video decoder's 10-bit HEVC, from [thor]: its release ends in .1), a transaction that leaves
+# it while another repository has a newer ffmpeg than [thor]'s is stopped. pacman takes ffmpeg from
+# [thor], the first repository, whatever its version, so the system would update around the old one
+# until [thor] has ours of theirs; the message says to wait, or to take theirs. A transaction that
+# installs or updates ffmpeg itself (theirs: pacman -S extra/ffmpeg; or ours of theirs) goes ahead, as
+# does every one when ffmpeg isn't ours or isn't installed. Only the sync databases are read (no
+# network). The check failing lets the transaction go ahead, said.
+#
+#   thor-ffmpeg-check < TARGETS     (the transaction's packages, one a line: the hook's NeedsTargets)
+set -u
+allow() { echo "thor-ffmpeg-check: $1: not checked" >&2; exit 0; }
+while read -r target; do
+    [ "$target" != ffmpeg ] || exit 0
+done
+installed=$(pacman -Q ffmpeg 2> /dev/null) || exit 0
+installed=${installed#ffmpeg }
+case ${installed##*-} in *.1) ;; *) exit 0 ;; esac
+list=$(pacman -Sl 2> /dev/null) || allow "pacman -Sl failed"
+# [thor]'s ffmpeg, and the first other repository's (pacman's order).
+read -r ours repo theirs < <(awk '$2 == "ffmpeg" { if ($1 == "thor") t = $3; else if (r == "") { r = $1; o = $3 } }
+    END { print (t == "" ? "-" : t), (r == "" ? "-" : r), (o == "" ? "-" : o) }' <<< "$list") || allow "the databases unreadable"
+# (Theirs installed, of a release ending in .1 of their own, isn't ours.)
+[ "$ours" != - ] && [ "$theirs" != - ] && [ "$installed" != "$theirs" ] || exit 0
+newer=$(vercmp "$theirs" "$ours") || allow "vercmp failed"
+[ "$newer" -gt 0 ] 2> /dev/null || exit 0
+cat >&2 <<END
+The Thor's ffmpeg (ours, with the video decoder's 10-bit HEVC: $ours) isn't out yet for $repo's
+newer $theirs, so this update waits for it: try again later. Or switch to theirs now, without hardware
+decoding of 10-bit video until ours is out (pacman then takes ours again), and update:
+    sudo pacman -S $repo/ffmpeg
+    sudo pacman -Syu
+END
+exit 1

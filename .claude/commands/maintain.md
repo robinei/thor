@@ -65,10 +65,12 @@ Your notes are `changelog.md` in this folder (the device's own).
    profile, and thor-ucm is to be published without the files upstream has. Use no `--overwrite`;
    update the rest meanwhile (`sudo pacman -Syu --ignore alsa-ucm-conf`) and tell the user.
    `ffmpeg` from [thor] is Arch Linux ARM's with our patch for the video decoder's 10-bit HEVC; pacman
-   takes it over theirs while [thor] has it. If pacman refuses the update over it (a library it links
-   moved on: "breaks dependency ... required by ffmpeg"), or thor-selftest says [thor]'s ffmpeg is older
-   than extra's, take theirs: `sudo pacman -Syu extra/ffmpeg` (hardware decoding of 10-bit video is lost
-   until ours is rebuilt and published), and tell the user.
+   takes it over theirs while [thor] has it. Once theirs is newer and ours of it isn't out yet, updates
+   stop: thor-ffmpeg-check (a pacman hook) refuses the transaction ("The Thor's ffmpeg ... isn't out yet"),
+   or pacman itself does when a library it links moved on ("breaks dependency ... required by ffmpeg").
+   Tell the user and ask: wait (ours usually follows within hours: try again later), or take theirs
+   now, losing hardware decoding of 10-bit video until ours is out (pacman then takes ours again):
+   `sudo pacman -S extra/ffmpeg`, then `sudo pacman -Syu`.
 
 3. **pacnew/pacsave.** `pacdiff -o`. For each, diff against the live file, merge sensibly (keep this
    device's changes; take upstream's new defaults), install the result, delete the .pacnew. Our own

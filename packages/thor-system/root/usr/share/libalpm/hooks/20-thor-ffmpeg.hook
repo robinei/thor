@@ -1,0 +1,14 @@
+# Before any transaction that installs or updates packages: stopped if it would leave our ffmpeg behind
+# a newer one of another repository's (thor-ffmpeg-check says why, and the way out).
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = *
+
+[Action]
+Description = Checking that the Thor's ffmpeg is current...
+When = PreTransaction
+Exec = /usr/lib/thor/thor-ffmpeg-check
+NeedsTargets
+AbortOnFail

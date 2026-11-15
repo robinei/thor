@@ -888,6 +888,60 @@ class PanelCalibrationReaders(unittest.TestCase):
                     self.assertEqual(logged, '')
 
 
+class FfmpegCheck(unittest.TestCase):
+    """thor-ffmpeg-check, pacman's check before a transaction: with our ffmpeg installed, a transaction
+    leaving it behind another repository's newer one is stopped; every other goes ahead."""
+
+    HOOK = REPO / 'packages/thor-system/root/usr/share/libalpm/hooks/20-thor-ffmpeg.hook'
+
+    def check(self, targets, installed='2:9.0.2-3.1', thor='2:9.0.2-3.1', extra='2:9.0.2-4', sl_fails=False):
+        m = Machine()
+        self.addCleanup(m.close)
+        listed = [f'thor clamshell r1-1'] + ([f'thor ffmpeg {thor}'] if thor else []) + ['core glibc 2.42-1'] \
+            + ([f'extra ffmpeg {extra}'] if extra else []) + ['extra mpv 1:0.41.0-7', 'alarm ffmpeg 2:1-1']
+        m.file('listed', ''.join(f'{line}\n' for line in listed))
+        m.command('pacman', f'''case $1 in
+    -Q) [ -n "{installed or ''}" ] && echo "ffmpeg {installed}" || {{ echo "error: package 'ffmpeg' was not found" >&2; exit 1; }} ;;
+    -Sl) [ {int(sl_fails)} = 0 ] || exit 1; cat {m.root}/listed ;;
+esac
+''')
+        script = REPO / 'packages/thor-system/root/usr/lib/thor/thor-ffmpeg-check'
+        return subprocess.run([script], input=''.join(f'{t}\n' for t in targets), env=m.env, capture_output=True, text=True, timeout=15)
+
+    @unittest.skipUnless(shutil.which('vercmp'), 'no vercmp here')
+    def test_a_transaction_leaving_ours_behind_theirs_newer_is_stopped_saying_the_way_out(self):
+        result = self.check(['libvpx', 'mesa'])
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("isn't out yet for extra's\nnewer 2:9.0.2-4", result.stderr)
+        self.assertIn('    sudo pacman -S extra/ffmpeg\n    sudo pacman -Syu\n', result.stderr)
+
+    @unittest.skipUnless(shutil.which('vercmp'), 'no vercmp here')
+    def test_every_other_transaction_goes_ahead(self):
+        for case, kwargs in [('ffmpeg itself among the targets: theirs, the way out, or ours of theirs', dict(targets=['libvpx', 'ffmpeg'])),
+                             ("theirs not newer than [thor]'s", dict(targets=['mesa'], extra='2:9.0.2-3')),
+                             ('ffmpeg not installed', dict(targets=['mesa'], installed=None)),
+                             ('theirs installed', dict(targets=['mesa'], installed='2:9.0.2-3')),
+                             ('theirs installed, of a release of theirs ending in .1', dict(targets=['mesa'], installed='2:9.0.2-4.1', extra='2:9.0.2-4.1')),
+                             ('[thor] without ffmpeg', dict(targets=['mesa'], thor=None)),
+                             ('no other repository with ffmpeg but alarm, older', dict(targets=['mesa'], extra=None))]:
+            with self.subTest(case=case):
+                result = self.check(**kwargs)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr, '')
+
+    def test_the_check_failing_lets_the_transaction_go_ahead_said(self):
+        result = self.check(['mesa'], sl_fails=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stderr, 'thor-ffmpeg-check: pacman -Sl failed: not checked\n')
+
+    def test_the_hook_runs_it_before_every_install_and_upgrade_with_the_targets_and_aborts_on_failure(self):
+        lines = [line.strip() for line in self.HOOK.read_text().splitlines() if line.strip() and not line.startswith('#')]
+        for line in ['Operation = Install', 'Operation = Upgrade', 'Target = *', 'When = PreTransaction',
+                     'Exec = /usr/lib/thor/thor-ffmpeg-check', 'NeedsTargets', 'AbortOnFail']:
+            self.assertIn(line, lines)
+        self.assertTrue(os.access(REPO / 'packages/thor-system/root/usr/lib/thor/thor-ffmpeg-check', os.X_OK))
+
+
 class SelftestShadowed(unittest.TestCase):
     """thor-selftest on a package of [thor]'s that another repository has too (ffmpeg: Arch Linux ARM's
     with our patch): a failure once theirs is newer."""
@@ -895,8 +949,8 @@ class SelftestShadowed(unittest.TestCase):
     @unittest.skipUnless(shutil.which('vercmp'), 'no vercmp here')
     def test_ours_older_than_the_other_repositorys_is_a_failure(self):
         for theirs, line in [('2:9.0.2-3', 'ok    [thor]\'s ffmpeg 2:9.0.2-3.1, not older than extra\'s 2:9.0.2-3'),
-                             ('2:9.0.2-4', 'FAIL  [thor]\'s ffmpeg 2:9.0.2-3.1 is older than extra\'s 2:9.0.2-4; '
-                                           'if pacman -Syu is refused over it: sudo pacman -Syu extra/ffmpeg')]:
+                             ('2:9.0.2-4', 'FAIL  [thor]\'s ffmpeg 2:9.0.2-3.1 is older than extra\'s 2:9.0.2-4: while ours is installed, '
+                                           'updates wait for [thor]\'s of theirs; or take theirs: sudo pacman -S extra/ffmpeg')]:
             with self.subTest(theirs=theirs):
                 m = Machine()
                 self.addCleanup(m.close)

@@ -5,7 +5,9 @@
 # file), the checks at each boot (thor-selftest), the account helper for ClamShell's Device view
 # (thor-account, through pkexec; its status in /run/thor-account, written at boot by thor-account.service),
 # the x86 guest's setup for Valve's FEX tool (fex-guest-setup, through pkexec: Valve's x86 libraries
-# around fex-guest's files, and their removal with it), the touchscreens' and uinput's udev entries. Built from the checkout this PKGBUILD is in.
+# around fex-guest's files, and their removal with it), the touchscreens' and uinput's udev entries, the
+# check before pacman's transactions that stops one leaving our ffmpeg behind a newer one of Arch Linux
+# ARM's (thor-ffmpeg-check). Built from the checkout this PKGBUILD is in.
 pkgname=thor-system
 pkgver=0
 pkgrel=1
