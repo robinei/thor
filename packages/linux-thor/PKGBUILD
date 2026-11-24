@@ -1,18 +1,24 @@
-# Armada's kernel for the AYN Thor (github.com/armada-os/armada, packages/kernel: their Linux version, patch
-# series, device trees and config) with our few changes, as Arch Linux ARM's linux-aarch64 is made: the
-# sources pinned and checked here (kernel.org's tarball, signed; Armada's repository at a commit), built in
-# build(), cross-compiled with LLVM on an x86_64 PC (tools/repo/build.sh) or natively. Armada carries the
-# furthest community work for the Thor (ROCKNIX's stack, newer, with Thorch's, Pocknix's, Kettle's and
-# their own; each patch's source in their PATCHES.md). Its corresponding source (GPL-2.0) is this package's
-# source package, makepkg --allsource's, published beside it.
+# Armada's kernel for the AYN Thor (github.com/armada-os/armada, packages/kernel: their patch series, device
+# trees and config, on their Linux or a newer one) with our few changes, as Arch Linux ARM's linux-aarch64
+# is made: the sources pinned and checked here (kernel.org's tarball, signed; Armada's repository at a
+# commit), built in build(), cross-compiled with LLVM on an x86_64 PC (tools/repo/build.sh) or natively.
+# Armada carries the furthest community work for the Thor (ROCKNIX's stack, newer, with Thorch's,
+# Pocknix's, Kettle's and their own; each patch's source in their PATCHES.md). Its corresponding source
+# (GPL-2.0) is this package's source package, makepkg --allsource's, published beside it.
 #
-# Following Armada: tools/repo/follow-armada.sh [COMMIT] sets _armada, _armada_time and _kver here and the
-# checksums, after reading what changed in their packages/kernel; then build, and try it on the device. A
+# Following Armada: tools/repo/follow-armada.sh [COMMIT] sets _armada, _armada_time and _armada_kver here
+# and Armada's checksum, after reading what changed in their packages/kernel, and names our rebased copies
+# and left-out patches (below) whose original changed there, to rebase or check again; then build, and
+# try it on the device. Our Linux, _kver, is moved by hand (with its checksum and the rebased copies). A
 # change of ours alone (a patch below, our config lines): pkgrel up (it is in the kernel's release, so the
 # new build's modules go beside the old ones).
 #
 # As Armada's scripts/build-kernel.sh: their patches/series in order, each applied without fuzz; their
-# dts/*.dts(i) copied into arch/arm64/boot/dts/qcom, then their dts/*.patch; defconfig with
+# dts/*.dts(i) copied into arch/arm64/boot/dts/qcom, then their dts/*.patch. Their series is made for their
+# Linux (_armada_kver, their BASE.env's); on a newer _kver the patches it has or makes redundant are left
+# out (_armada_dropped, each with what has it), and those that don't apply to it or don't build there are
+# replaced by our rebased copies, rebased-<their patch's name> in source= (each one's header says what
+# changed), applied in their place; their dts patches likewise. Then defconfig with
 # config/armada-kernel.config.overrides merged, each =y checked. Then ours: the .patch files in source=,
 # in order (see source=); config.thor; a release of its own per package version,
 # -thor-<Armada's commit>-<pkgrel>, so that an update's modules go beside the running and installed
@@ -22,6 +28,8 @@
 # (/usr/lib/modules/<release>), where thor-boot (thor-system) takes them for both ways the card boots.
 pkgname=linux-thor
 _kver=7.2.6
+# (Armada's Linux: their packages/kernel/BASE.env's.)
+_armada_kver=7.2.6
 _armada=664da8c6d73c05b3dc55d7c7286dee33f61124a5
 # (Armada's commit's time: the version after the kernel's, so that their newer commit is a newer package.)
 _armada_time=202610291947
@@ -200,6 +208,8 @@ sha256sums=(039aef84f2b0994aeda3f4fcfc3d02ec9d7a9bbb9020ea264c43f446c860f606
             67df885723730b566636ce2549866488f163f34e25a345d1b876a32577acb5db
             3b738de1a56a4874250a24edfba4039ec52cd5d42c8603bd687a19cb32e665a4
             ddd1704753c69da74c38c9016c962f016b67234144c1986be2f3ff1da9d61fec)
+# Armada's patches left out, by their names in their series: those our Linux has, or makes redundant.
+_armada_dropped=()
 # Linus Torvalds', Greg Kroah-Hartman's (keys/pgp, as Arch's linux has them).
 validpgpkeys=(ABAF11C65A2970B130ABE3C479BE3E4300411886
               647F28654894E3BD457199BE38DBBDC86092693E)
@@ -208,7 +218,7 @@ _make() { make -C "$srcdir/linux-$_kver" ARCH=arm64 LLVM=1 "$@"; }
 
 prepare() {
     local src=$srcdir/linux-$_kver k=$srcdir/armada-$_armada/packages/kernel patch
-    [ "$(. "$k/BASE.env"; echo "$VERSION")" = "$_kver" ] || { echo "Armada's BASE.env isn't Linux $_kver"; return 1; }
+    [ "$(. "$k/BASE.env"; echo "$VERSION")" = "$_armada_kver" ] || { echo "Armada's BASE.env isn't Linux $_armada_kver"; return 1; }
     # (Each applied with no fuzz and every hunk required, as Armada's build does.)
     _apply() {
         local log expected
@@ -217,13 +227,25 @@ prepare() {
         [ "$(grep -c '^Hunk #[0-9].*succeeded' <<< "$log" || true)" -eq "$expected" ] || { echo "$log"; echo "not every hunk applies: $1"; return 1; }
         patch -d "$src" -p1 --batch --forward -F0 --no-backup-if-mismatch -s < "$1"
     }
+    local series
+    series=$(sed 's/#.*//' "$k/patches/series" | awk 'NF { print $1 }')
+    # (A rebased copy or a left-out patch that is no longer theirs is stale here.)
+    for patch in "${_armada_dropped[@]}" $(printf '%s\n' "${source[@]}" | sed -n 's/^rebased-//p'); do
+        grep -qxF "$patch" <<< "$series" || [ -e "$k/dts/$patch" ] || { echo "not in Armada's series or dts: $patch"; return 1; }
+    done
     while read -r patch; do
-        _apply "$k/patches/$patch"
-    done < <(sed 's/#.*//' "$k/patches/series" | awk 'NF { print $1 }')
+        [[ " ${_armada_dropped[*]} " != *" $patch "* ]] || continue
+        if [ -e "$srcdir/rebased-$patch" ]; then
+            _apply "$srcdir/rebased-$patch"
+        else
+            _apply "$k/patches/$patch"
+        fi
+    done <<< "$series"
     cp "$k"/dts/*.dts "$k"/dts/*.dtsi "$src/arch/arm64/boot/dts/qcom/"
     # (Applied straight, as Armada's build does: a file may hold several patches to the same source, so a
     # dry run of the whole would fail on the second.)
     for patch in "$k"/dts/*.patch; do
+        [ ! -e "$srcdir/rebased-${patch##*/}" ] || patch=$srcdir/rebased-${patch##*/}
         patch -d "$src" -p1 --batch --forward -F0 --no-backup-if-mismatch -s < "$patch" || { echo "doesn't apply: $patch"; return 1; }
     done
     for patch in "$k"/dts/*.dts; do
@@ -231,7 +253,7 @@ prepare() {
     done >> "$src/arch/arm64/boot/dts/qcom/Makefile"
     # Ours, after theirs.
     for patch in "${source[@]}"; do
-        [[ $patch == *.patch ]] || continue
+        [[ $patch == *.patch && $patch != rebased-* ]] || continue
         echo "ours: $patch"
         _apply "$srcdir/$patch"
     done
