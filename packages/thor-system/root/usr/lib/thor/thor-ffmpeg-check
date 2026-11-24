@@ -25,6 +25,10 @@ read -r ours repo theirs < <(awk '$2 == "ffmpeg" { if ($1 == "thor") t = $3; els
 [ "$ours" != - ] && [ "$theirs" != - ] && [ "$installed" != "$theirs" ] || exit 0
 newer=$(vercmp "$theirs" "$ours") || allow "vercmp failed"
 [ "$newer" -gt 0 ] 2> /dev/null || exit 0
+# (Ours of their release already installed, from a package file before [thor] has it: nothing is left
+# behind.)
+current=$(vercmp "$installed" "$theirs") || allow "vercmp failed"
+[ "$current" -lt 0 ] 2> /dev/null || exit 0
 cat >&2 <<END
 The Thor's ffmpeg (ours, with the video decoder's 10-bit HEVC: $ours) isn't out yet for $repo's
 newer $theirs, so this update waits for it: try again later. Or switch to theirs now, without hardware
