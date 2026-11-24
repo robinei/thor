@@ -1,0 +1,49 @@
+From: Armada <noreply@armada.local>
+Subject: [PATCH] ASoC: qcom: add KONKR Pocket FIT WSA2 sound card
+
+The KONKR Pocket FIT shares the Pocket S2 WSA2-only speaker wiring.
+Give it a board-specific compatible backed by the accepted channel mapping.
+
+---
+linux-thor (robinei/thor): Armada's patch at 7c40e67. Their own rebase onto Linux 7.3 (their branch
+kernel-7.3 at 522b5f2, made for 7.3-rc7), which applies to 7.3.6 as it is.
+
+diff --git a/Documentation/devicetree/bindings/sound/qcom,sm8250.yaml b/Documentation/devicetree/bindings/sound/qcom,sm8250.yaml
+index 1536fcd96..3896f092f 100644
+--- a/Documentation/devicetree/bindings/sound/qcom,sm8250.yaml
++++ b/Documentation/devicetree/bindings/sound/qcom,sm8250.yaml
+@@ -34,6 +34,7 @@ properties:
+           - const: qcom,sm8450-sndcard
+       - enum:
+           - ayaneo,pocket-s2-sndcard
++          - konkr,pocket-fit-sndcard
+           - fairphone,fp4-sndcard
+           - fairphone,fp5-sndcard
+           - qcom,apq8096-sndcard
+diff --git a/sound/soc/qcom/sc8280xp.c b/sound/soc/qcom/sc8280xp.c
+index deb42f852..0f132cfa5 100644
+--- a/sound/soc/qcom/sc8280xp.c
++++ b/sound/soc/qcom/sc8280xp.c
+@@ -483,6 +483,14 @@ static struct qcom_snd_soc_common ayaneo_ps2_priv_data = {
+ 	.wcd_jack = true,
+ };
+ 
++static struct qcom_snd_soc_common konkr_pf_priv_data = {
++	.driver_name = "sm8650",
++	.dapm_widgets = sc8280xp_dapm_widgets,
++	.num_dapm_widgets = ARRAY_SIZE(sc8280xp_dapm_widgets),
++	.snd_prepare = ayaneo_ps2_snd_prepare,
++	.wcd_jack = true,
++};
++
+ static const struct qcom_snd_soc_common eliza_priv_data = {
+ 	.driver_name = "eliza",
+ 	.dapm_widgets = sc8280xp_dapm_widgets,
+@@ -605,6 +613,7 @@ static const struct qcom_snd_soc_common sm8750_priv_data = {
+ 
+ static const struct of_device_id snd_sc8280xp_dt_match[] = {
+ 	{ .compatible = "ayaneo,pocket-s2-sndcard", .data = &ayaneo_ps2_priv_data },
++	{ .compatible = "konkr,pocket-fit-sndcard", .data = &konkr_pf_priv_data },
+ 	{ .compatible = "qcom,eliza-sndcard", .data = &eliza_priv_data },
+ 	{ .compatible = "qcom,hawi-sndcard", .data = &hawi_priv_data },
+ 	{ .compatible = "qcom,kaanapali-sndcard", .data = &kaanapali_priv_data },

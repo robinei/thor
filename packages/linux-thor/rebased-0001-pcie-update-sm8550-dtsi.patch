@@ -1,0 +1,55 @@
+---
+linux-thor (robinei/thor): Armada's patch at 7c40e67. Their own rebase onto Linux 7.3 (their branch
+kernel-7.3 at 522b5f2, made for 7.3-rc7), which applies to 7.3.6 as it is.
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8550.dtsi b/arch/arm64/boot/dts/qcom/sm8550.dtsi
+index 377a76771..8a47013d3 100644
+--- a/arch/arm64/boot/dts/qcom/sm8550.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8550.dtsi
+@@ -2407,9 +2407,6 @@ &mc_virt SLAVE_EBI1 QCOM_ICC_TAG_ALWAYS>,
+ 
+ 			power-domains = <&gcc PCIE_0_GDSC>;
+ 
+-			phys = <&pcie0_phy>;
+-			phy-names = "pciephy";
+-
+ 			operating-points-v2 = <&pcie0_opp_table>;
+ 
+ 			status = "disabled";
+@@ -2466,7 +2463,7 @@ opp-16000000-3 {
+ 				};
+ 			};
+ 
+-			pcie0_port0: pcie@0 {
++			pcieport0: pcie0_port0: pcie@0 {
+ 				device_type = "pci";
+ 				reg = <0x0 0x0 0x0 0x0 0x0>;
+ 				bus-range = <0x01 0xff>;
+@@ -2474,6 +2471,8 @@ pcie0_port0: pcie@0 {
+ 				#address-cells = <3>;
+ 				#size-cells = <2>;
+ 				ranges;
++
++				phys = <&pcie0_phy>;
+ 			};
+ 		};
+ 
+@@ -2593,9 +2592,6 @@ &mc_virt SLAVE_EBI1 QCOM_ICC_TAG_ALWAYS>,
+ 
+ 			power-domains = <&gcc PCIE_1_GDSC>;
+ 
+-			phys = <&pcie1_phy>;
+-			phy-names = "pciephy";
+-
+ 			operating-points-v2 = <&pcie1_opp_table>;
+ 
+ 			status = "disabled";
+@@ -2676,6 +2672,8 @@ pcie1_port0: pcie@0 {
+ 				#address-cells = <3>;
+ 				#size-cells = <2>;
+ 				ranges;
++
++				phys = <&pcie1_phy>;
+ 			};
+ 		};
+ 

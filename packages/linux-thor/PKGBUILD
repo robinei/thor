@@ -27,14 +27,14 @@
 # debug information (as theirs). The Image and the SM8550 device trees go beside the modules
 # (/usr/lib/modules/<release>), where thor-boot (thor-system) takes them for both ways the card boots.
 pkgname=linux-thor
-_kver=7.2.6
+_kver=7.3.6
 # (Armada's Linux: their packages/kernel/BASE.env's.)
 _armada_kver=7.2.6
-_armada=664da8c6d73c05b3dc55d7c7286dee33f61124a5
+_armada=7c40e6764a45790e4baed7938952202e05607b54
 # (Armada's commit's time: the version after the kernel's, so that their newer commit is a newer package.)
-_armada_time=202610291947
+_armada_time=202611220501
 pkgver=$_kver.$_armada_time
-pkgrel=9
+pkgrel=1
 pkgdesc="Armada's Linux kernel for the AYN Thor (SM8550), with its modules and device trees"
 arch=(aarch64)
 url=https://github.com/armada-os/armada
@@ -76,36 +76,18 @@ source=("https://cdn.kernel.org/pub/linux/kernel/v${_kver%%.*}.x/linux-$_kver.ta
         # PR #3495, tried on a Thor); QSEED4's horizontal preload of 7 behind the inline rotator, so a
         # rotated layer split over two pipes (a game's buffer shown directly, turned for the sideways
         # panels) has no seam (0018, at 8662e9f5ad, measured on an SM8650 tablet, not yet tried on a Thor).
-        # stable-*: fixes of Linux's 7.2 stable releases after Armada's 7.2.6, as they are there
-        # (each one's header names its release and upstream commit): 7.2.8's to DisplayPort and the
-        # DPU (0001..0003: Armada's kernel hard-freezes the Thor when a DP monitor is plugged in,
-        # Armada #529; PB-OS's on 7.2.8 shows DP working); hibernation's image preallocated before
-        # the kernel threads freeze (0004, 7.2.9); GPU fences outliving their ring or VM, and the
-        # GPU's runtime PM on unbind (0005, 0006, 7.2.8); hci_qca's remove after a failed open
-        # (0007, 7.2.8); UCSI's glink remove and its DisplayPort entry (0008, 0009, 7.2.10); the
-        # GENI serial engines' QUP core clock vote (0010, 7.2.10); ath12k's panic handler reverted
-        # (0011, 7.2.11); arm64 hibernation's resume with the runtime linear map and EL2's vectors
-        # set again (0012, 0013, 7.2.8); the WSA macro's volume written once its clocks run (0014,
-        # 7.2.10). Not yet tried on a Thor.
-        # upstream-*: fixes in mainline Linux 7.4, as they are there (each one's header names its
-        # commit): q6apm's PCM position at the end of the ring and after a prepare, and its DSP
-        # buffer mappings: the unmap's reply, the position buffer's handle, unmapped before the
-        # topology goes, callbacks before probe's data (0001..0006); the battery firmware's USB type
-        # from USB_ADAP_TYPE (0007); pmic_glink's altmode worker kept until the devices resume
-        # (0008); DP link training's failure reported after a last reinit, HPD state changed under
-        # its lock (0009, 0010). Not yet tried on a Thor. And two of ath12k's for the station's power
-        # save: its setting applied again since the MLO rework (0011: 4b66d18918f8, Linux 6.17,
-        # reverted in 6.18 over a WCN7850 throughput report; without it the vdev's power save is
-        # never on; `iw dev ... set power_save off` turns it off), and the station waking for the
-        # AP's DTIM (0012: af50baccaa5f, Linux 7.3); tried on a Thor with thor-0007.
+        # upstream-*: fixes in mainline Linux, as they are there (each one's header names its commit):
+        # HPD state changed under its lock (0010: 62c6146e5fde, Linux 7.4-rc1; not yet tried on a Thor);
+        # ath12k's station power save applied again since the MLO rework (0011: 4b66d18918f8, Linux
+        # 6.17, reverted in 6.18 over a WCN7850 throughput report; without it the vdev's power save is
+        # never on; `iw dev ... set power_save off` turns it off; tried on a Thor with thor-0007). (The
+        # other upstream-* and the stable-* we carried on 7.2.6 are in 7.3.6.)
         # sap-*: SteamOS-ARM-Port's (github.com/hashtagbasit/SteamOS-ARM-Port,
         # external-and-mods/kernel-sm8550/patches, at 4f1892e, not upstream): the VM close's fence
         # wait bounded at 3 s (0009, seen there on a Thor). Not yet tried on our kernel.
-        # armada-*: Armada's, from after our 664da8c (their numbers; applied after ours, not in
-        # their series' place): a plane's colorops kept across suspend (0077a); -EINVAL for a plane
-        # layout with no free pipe (0077b); GPU interrupts nothing handles masked when they fire
-        # (1115); the PMIC haptics SoundWire port's clock stop handshake skipped (0570). Not yet
-        # tried on a Thor.
+        # rebased-*: Armada's patches and dts patches rebased onto our Linux (7.3.6), used in their place;
+        # each one's header says what changed. 28 of them (25 of the series, the 3 dts patches) are their
+        # own rebases, from their branch kernel-7.3 (522b5f2, made for 7.3-rc7), as they are there.
         pbos-0545-power-supply-qcom_battmgr-retroid-charge-controls.patch
         thor-0001-dts-thor-lra-haptics.patch
         pbos-0620-drm-panel-ch13726a-thor-16-bit-brightness-high-byte-first.patch
@@ -121,95 +103,204 @@ source=("https://cdn.kernel.org/pub/linux/kernel/v${_kver%%.*}.x/linux-$_kver.ta
         pbos-0611-drm-msm-gem-honor-the-mmap-offset-in-the-fault-handler.patch
         rocknix-0017-clk-qcom-blank-dsi-panels-before-dispcc-park.patch
         rocknix-0018-drm-msm-dpu-preload-seven-pixels-in-qseed4-behind-the-inline-rotator.patch
-        stable-0001-drm-msm-dp-skip-push-idle-when-the-link-was-never-enabled.patch
-        stable-0002-drm-msm-dp-fix-link-bandwidth-check-when-wide-bus-is-enabled.patch
-        stable-0003-drm-msm-dpu-clear-pending-peripheral-flush-state.patch
-        stable-0004-pm-hibernate-freeze-kernel-threads-after-image-preallocation.patch
-        upstream-0001-asoc-qcom-q6apm-dai-wrap-the-position-of-a-full-ring-to-0.patch
-        upstream-0002-asoc-qcom-q6apm-reset-the-hw-pointer-with-the-fragment-queue.patch
-        upstream-0003-asoc-qcom-q6apm-fix-unmap-regions-response-handling.patch
-        upstream-0004-asoc-qcom-q6apm-clear-the-right-handle-on-pos-buffer-unmap.patch
-        upstream-0005-asoc-qcom-q6apm-unmap-dsp-buffers-before-removing-the-topology.patch
-        upstream-0006-asoc-qcom-q6apm-guard-callbacks-until-probe-data-is-ready.patch
-        stable-0005-drm-msm-rcu-free-the-scheduler-containing-ring-and-vm-objects.patch
-        stable-0006-drm-msm-adreno-fix-autosuspend-cleanup-during-teardown.patch
-        stable-0007-bluetooth-hci_qca-do-not-write-to-the-serial-port-after-it-is-closed.patch
-        upstream-0007-power-supply-qcom_battmgr-report-the-usb-type-from-usb_adap_type.patch
-        stable-0008-usb-typec-ucsi-glink-fix-use-after-free-of-ucsi-on-remove.patch
-        stable-0009-usb-typec-ucsi-displayport-current-cam-oob-index-fixup.patch
-        upstream-0008-soc-qcom-pmic_glink-fix-device-access-from-worker-during-suspend.patch
-        upstream-0009-drm-msm-dp-dont-report-link-training-success-after-a-reinit.patch
         upstream-0010-drm-msm-dp-serialize-hpd-state-updates.patch
         sap-0009-drm-msm-bound-the-fence-wait-in-vm-close.patch
-        stable-0010-soc-qcom-geni-se-correct-qup-core-icc-vote-constants.patch
-        stable-0011-revert-wifi-ath12k-add-panic-handler.patch
-        armada-0077a-drm-atomic-duplicate-state-of-all-colorops.patch
-        armada-0077b-drm-msm-dpu-return-einval-when-no-sspp-is-free.patch
-        armada-1115-drm-msm-a6xx-mask-unhandled-rbbm-interrupts.patch
-        armada-0570-soundwire-qcom-skip-the-clock-stop-handshake-for-the-pmic-haptics-port.patch
-        stable-0012-arm64-hibernate-clone-only-the-linear-map-that-exists-at-runtime.patch
-        stable-0013-arm64-hibernate-pass-hvc_set_vectors-args-to-the-resume-hvc.patch
-        stable-0014-asoc-codecs-lpass-wsa-macro-rewrite-the-interpolator-volume-after-enabling-clocks.patch
         upstream-0011-wifi-ath12k-fix-missing-station-power-save-configuration.patch
-        upstream-0012-wifi-ath12k-set-dtim-policy-to-stick-mode-for-station-interface.patch
         thor-0007-wifi-ath12k-no-twt-for-a-station-with-firmware-power-save.patch
         thor-0008-drm-msm-dsi-phy-prepare-the-iface-clock-only-while-active.patch
-        thor-0006-dts-thor-ramoops.patch)
-sha256sums=(039aef84f2b0994aeda3f4fcfc3d02ec9d7a9bbb9020ea264c43f446c860f606
+        thor-0006-dts-thor-ramoops.patch
+        rebased-0048-drm-msm-dsi-reparent-byte-pixel-src-to-xo-on-disable.patch
+        rebased-0070-arm64-dts-qcom-dpu-lutdma-reg.patch
+        rebased-0056_Xm-Plus-XM91080G-panel.patch
+        rebased-0028-drm-panel-Add-panel-driver-for-Chipone-ICNA35XX-base.patch
+        rebased-0051-gpu-panel-add-Pocket-ACE-panel-driver.patch
+        rebased-0052-gpu-panel-add-Pocket-DMG-panel-driver.patch
+        rebased-0057_DDIC-CH13726A-panel.patch
+        rebased-0060a-drm-panel-icna35xx-add-mangmi-pocket-max.patch
+        rebased-0518-ROCKNIX-odin3-panel-frame-length-calibration.patch
+        rebased-0518b-drm-panel-icna35xx-calibrate-the-ICNA3512-frame-length.patch
+        rebased-0062-gpu-drm-panel-add-wt0630-panel.patch
+        rebased-0063-gpu-drm-panel-add-wt0600-1k-panel.patch
+        rebased-0104-drm-panel-Add-Retroid-Pocket-6-panel.patch
+        rebased-0060-backlight-Add-SY7758-LED-driver.patch
+        rebased-0060-dt-bindings-silergy-sy7758.patch
+        rebased-0069-input-misc-add-konkr-sysbtn-MCU-system-buttons.patch
+        rebased-1006-tty-serial-qcom-geni-mask-non-console-irq-on-suspend.patch
+        rebased-0534-serial-qcom-geni-add-force-suspend-resume-to-system-sleep-callbacks.patch
+        rebased-0036_ASoC--qcom--sc8280xp-Add-support-for-Primary-I2S.patch
+        rebased-v3_20261002_anandu_e_misc_fastrpc_fix_context_leak_and_hang_on_signal_interrupted_invoke.patch
+        rebased-0504-mailbox-qcom-ipcc-mask-summary-irq-for-suspend-to-ram.patch
+        rebased-0568-arm64-dts-qcom-sm8250-cpu-ddr-votes-active-only.patch
+        rebased-0556-remoteproc-qcom-pas-manage-the-sm8750-soccp.patch
+        rebased-0001-pcie-update-sm8550-dtsi.patch
+        rebased-0121-pmdomain-qcom-rpmhpd-presync-floor-gmu-rails.patch
+        rebased-1087-media-iris-release-gen1-input-internal-buffers-when-stopping-before-decode.patch
+        rebased-1088-media-iris-defer-gen1-capture-setup-until-the-sequence-is-known.patch
+        rebased-0010-ASoC-qcom-add-KONKR-Pocket-FIT-WSA2-card.patch
+        rebased-0063-gpu-drm-panel-add-pocket-fit-panel.patch
+        rebased-0063_Mangmi-Pocket-Max-HL7139-charge-pump.patch
+        rebased-0301-drm-panel-add-ayaneo-ar18-panel.patch
+        rebased-0040-wifi-ath12k-send-QDSS-config-when-CNSS_QDSS_CFG_MISS.patch
+        rebased-0066-scsi-ufs-ufs-qcom-add-sm8750-compatible.patch
+        rebased-0060-ASoC-qcom-sc8280xp-enable-MI2S-bit-clock-on-BE-startup.patch
+        rebased-0073-ASoC-wcd939x-add-HPH-PCM-HiFi-mode.patch
+        rebased-0530-ASoC-qdsp6-release-AudioReach-graphs-across-system-suspend.patch
+        rebased-0531-ASoC-qcom-sc8280xp-release-the-board-i2s-clock-across-system-suspend.patch
+        rebased-0532-hwmon-pwm-fan-optionally-run-the-fan-while-charging-in-s2idle.patch
+        rebased-1305-drm-panel-vtdr6130-allow-calibrating-the-odin3portal-frame-length.patch
+        rebased-1106-clk-qcom-add-eliza-gpucc.patch
+        rebased-1110-arm64-dts-qcom-eliza-gpu-cooling.patch
+        rebased-1114-remoteproc-qcom-add-eliza-wpss.patch
+        rebased-1142-wifi-ath12k-let-the-MSI-CE-DP-IRQ-setup-serve-platform-devices.patch
+        rebased-1145-wifi-ath12k-add-an-optional-cfg-static-window-hif-op.patch
+        rebased-1146-wifi-ath12k-take-the-shadow-register-base-from-hw-params.patch
+        rebased-1147-wifi-ath12k-support-targets-with-fixed-firmware-memory.patch
+        rebased-1149-wifi-ath12k-add-the-QMI-device-info-request.patch
+        rebased-1150-wifi-ath12k-send-ddr-range-and-gpio-info-in-host-cap.patch
+        rebased-1151-wifi-ath12k-support-cold-boot-calibration.patch
+        rebased-1158-wifi-ath12k-add-WCN7750-hw1-0.patch
+        rebased-1159-wifi-ath12k-ahb-add-the-WCN7750-hybrid-bus-transport.patch
+        rebased-1162-scsi-ufs-ufs-qcom-add-Eliza-match-data.patch
+        rebased-1163-dt-bindings-ufs-allow-Eliza-legacy-doorbell-mode.patch
+        rebased-1174-ASoC-qcom-enable-quaternary-jack.patch
+        rebased-1175-ASoC-qcom-configure-eliza-mi2s-clocks.patch
+        rebased-1182-arm64-dts-qcom-eliza-add-cpu-l3-scaling.patch
+        rebased-1303-serial-qcom-geni-allow-shorter-rx-dma-transfer.patch
+        rebased-qcs8550-ayaneo-pocket-common.dtsi.patch
+        rebased-qcs8550-ayn-common.dtsi.patch
+        rebased-sm8650-ayaneo-common.dtsi.patch)
+sha256sums=(8183d475a76a0faffa92d6cd500af421f589dfd0300a0f1060bb875e11d45723
             SKIP
-            cdbe93282683496da781d8ffc750614b8e02d4edf9c883497488469f9f61a185
+            45c17e52fa4a007e913a01c7f3e01ce43635b3636a08938dd4f8ba301c288d94
             baeff5d59638ba3c5e19b71ef50469bb9af4f86c1b148aecb65291ec48ec852d
             2c5748b2e5eacd95d8bea920173137e94e185c0243e222e29792050407355679
-            e04f90d36e37fda0cfd779f3bb9fba63d74fa44262a9031c7d9ebe82d9bd622b
+            d558ea559406b7ff5b9c21c1b1b3e668be654767c349eb8293bb570dc4444c83
             75aa231d72abb210e7fd69466d2c63d1d4846b299c059f121f7df0972e62a6c4
             c013993c636a58b53ac13e79f2e3cc053e2b2dbf4be2c4bbdc3c72a8ab30cc82
             659f5142f8e34fcaf9dc970b9ff612a23ce766a5e40e6750cc4762001fc63be6
             28a66e81b378e90d2dd996a750d3bd3da64cd8ce8f40c873fd98d3b7ac289ba0
             9cc09868f4d74c489653563200d47f07e4514595042d29e5119bb599cd15214c
-            c5c3784a3a6330813a1fb1bf0b5e1017e48262918b8903da867ba4bf9161c801
-            b065edfcc841075261dcc63573b9875cadd74f216d36167630f9d398c22c7365
-            57ea5d13bcb9b00609bb02da07ba0b38398960f4ba17f9fadbdd79ae9677d966
+            6f670683172d08a2dfefa17f2cdc9d122884fe171de69f735f8cf8a820002683
+            1c92eec75f085315085bbbd377be2f2ed91c33f811179ac2e9be9dc9ef6c4bb1
+            3b6dbe18f4c912fad84627b4c6863c0f78ca354ba6f0874a75d89e57ff2a5f87
             ffeb7c26a9e482734553faa4bb08b035b41a16ac9c4172334bbbf736ad2afa30
             b76d35f52f1c936ed0d01eacb8a41ce6149fec324a896bfbc5f0ec9da297cfd1
-            1f8fb8a80978a1939e94ff2a397dc0abe5317bbc03a1006e512bb8095a9a51cf
+            f88fb22e2dd9ee18617d65e5882e840b64d55339bccc093fb83292648e7b2d6c
             2b8592031f6d51b30b82e2d4960098eac10c39050b8ec9d8779f4a7a7c908a71
             7c1d5de97f6027c606e8260c3addd4d27c3b18e237152ce371740baeee6fdd76
-            8a175ce1ae47de256bd775ed892dc21bfb493c278a2c5ed3d119cd3577c0a477
-            158ba786ac5a5d5cb2df7999269f090f5518a950980dc3ad65c55f7dd6c97da5
-            1138bd37189179a05492cd002370d4a50e2e2327cbdab996b0f61c8a6ae72b0a
-            7d11967c255556f2830b9b1e2278f6ef51cd7977c50e9bc41e5850658eaaa401
-            2455f9214c33910dcabe0e757ed2542f025ddd63edaa86c2baf789c9d112eb91
-            b7c64f0fdd4f07662f4b639be36426625d83a27a25cb7e2be04103254e6037b1
-            c981d12122b46e457b061b71062dc398b7dcd6b6d1b62fa87a04d9f33a323893
-            1d1b284ce65a18f854ffffff1d1b11cdd9dc948713dbb6f2a283cf6c4820abad
-            93a41796261534454cd9a46e13e50fd92736acd08706ed9a1c7dfbc750ce94be
-            25f2b281e18f1f9461347e9c0012c1942d65cac2bd19821b350b00e1e3ac5a40
-            b81e58a790651ca16356ba41a4f1339ed541dd8d8d2b1b16491d86fadbe5cfc1
-            27be17d3616e07bf59e030f62ec11b7a36184a27f84e2ca480868a00e8d28369
-            0660ef328cc1881efeb0e6dd480492720b70cde0919cbe1103cc12faae7a1c4e
-            f13546666ef47084518b6d81a19ae6432c95c1599df18310eec9daff10b4dfbc
-            31707415d6a53d037c1ff068254953e39b3050303bebaa5a5f3d4136b7ba0134
-            ebd9a8fa03931867fdbebef4dcaabf8e426afdec8922f5cab503e46892fe96ab
-            175ebaeb4b518042f6733357ba6b52f213fd75bb09e8e2de675573e2ba3f6104
-            a0d4051b796c6580a59477ff2b5072da3df62cfdc91d0ae54e8cd743d97caa6d
             ac5e7d0574dd8667b4846d68d767d4d9532d085659780153bf0f0249f2796511
             7db670ad93244aae60728211c0d03987d78d8e8ee6d4da10318f15d68e30664b
-            ee49c447f31b45fe7c98080d8a618e8cad0de4bc4a9ee88492abb56c081a3f63
-            59a26d0ed3d16ad0529e44b37136e753ddc94e376fb0e9eec34b2cda64324a3c
-            5bedad50dcb00cf543c19f04113111694e679c9d19b674fbe6cd40868938caa6
-            4211408096a07fc7872b49337acb126260ba1dbe84bcc5e20156c588744829ad
-            04627c86387e360487aa33113f1e5c5e73ab05485f611077d51bfbd22b4de0c4
-            d7225f5300fa81e4a25138f4582e5e01f5259cdfefe53b91be0b4261fa2e9755
-            f3e9a8fc16d8dca2c65a6010bf7b3cd4d17d96c92408ddcd314a46b071f4460b
-            55b9cad2e841bfc887876fe5dd09390d8d7ead05283e9fba92fd33297417ff26
-            2b09ab90e5aad8b47cfb5d6a6288997225e15ffa73a6206217474a030abbb392
             4bd0e73b2293cf823d01f2646c31ec8a7fcd273f83f0f5e9d45748bfa0c536b0
-            a366c0b396e96921055d48fedfc2b718f69439fae5f1229d206c43d8de0db8c4
             67df885723730b566636ce2549866488f163f34e25a345d1b876a32577acb5db
             3b738de1a56a4874250a24edfba4039ec52cd5d42c8603bd687a19cb32e665a4
-            ddd1704753c69da74c38c9016c962f016b67234144c1986be2f3ff1da9d61fec)
+            4ea5aa17b716ad453a13f4522c4e203be7b91bcb7627c45ae7476bca9dea1f98
+            df1e06470fc1a13d3587f792ec48c94a5b5a218a0e8f5fccaebfca57c7d9d0fe
+            e28eb8844c33ed64e19bf80d6a1780109447722067f061cc1aa25e357a725334
+            9b8ffff537a6ca24bd600fb56338c09cf268ff0c17082d321447944854e61469
+            94c9a38bec33f628d6ac1b18a0098afd53167f494f2b99b6f908da20a9e2478a
+            519773a7d90502082d62b32a21307ebf3ca4a687417d58c94e5bdcf015c049c6
+            a3267abae6682a37fa72483e4290e756592ab92852e208f65bfb1c9d18f219a9
+            cd98517cd47bad8d6f98ff13161e427ded6ccbd122fbb3ee254832be4f507bab
+            5ec6839aeac42848cc866becf032568195f87a1ebd0ca740ecbb1db27c6cde45
+            e91c0dc1c81e67a90ffff194c39da808f6b8d657a20fb90e405f202d7896f6ff
+            8dbd36cad39bcbfd31f7bddf1e8b6265af46bc3fec002d059445ef63bea2c708
+            5aaa9c2f29f4804a6918ecaf50e68a784c3b8916fd13a2e0635b80134575496a
+            95ddbcd6c62327069e2d1b270637d34c5e3728012b144b2d3a43ccd3cf3489d4
+            5c8950f5cda35a1b1e6af53f21febfcf4e55892cf6e44c9261fe17cec54936dc
+            bb382e9e03c3dfaef0f342ad2be9c0de56b755e2e8aa3c75a6c694c49c2486ae
+            802d7687246cbb2f4d2dcb06003933f5ca118af689518a2f9e24ba12817a5bc4
+            0eefa9fa5b3d728c5c6f157f64de1e27b7dc530fc9e2b14f0935418b3d518b14
+            dda2ace2c74606973b4c09c994a1275b4a931ffca8728ad0d06026eccabbc256
+            dcec83d5442ad0811df6239a5d65f2067d1254d6c0bc8524c8979878ab7ce9d5
+            3d7432375e6fce7c31cf3a2aacf6161f741fed7bfe77c79f87ba4446ed19b169
+            fa71122c9ef02ac6eb13235215f80d66830d61df18a47d2995824268377444e8
+            5f2ddfed811aac983a9e3ed63df423abe21f27242f711a5a18feb5557c9a720d
+            fc41d929b8a01a46577a67a6bff0a7a14eb8625efc01cb581c6d7319434a2efc
+            ad1eb7f57b9a83eb8569cc1a04a6589cca0151db9286ac1da689d6602c832199
+            5bf94b0edbd7be85284ea5cf239a57c6a0013bd38ae2f34595e7a43805177857
+            7c86e1bb5199225ac300633a88508b16fa518b8de75f572805a0e890b7067ae2
+            782a24fa5f65d7efee12075bffca1cd1da801b0e9568cafaeb2d7f54ab11546b
+            3a3f0817a2311294c161fd7d7eae782e024f46d3fa8867c36a1e6535046d75b6
+            5f3f8316586f8ff99dabe26267224aba71ce9c6e9e29443d5cfb0ff372c1c2d2
+            65735440c2789cf0e0d7f46c59577ff5ad2b0dd8a8eb8ae1ac8f429be0a4dc2d
+            3b0413f55801406eb9dfa11420a9c788c21de1f610388002f60572a4329a3528
+            978d4afa7dcc934db00afb0cabb4486a97467006a2b0e5e3a0194d56bec83063
+            92c5895615830b8ef39f9ba75f2d92263a92865732054957d4733fe6dada2201
+            ee35c598fa6cf0601496561a88da6ad83d29cc71e8d494510ae6cfa648fc54fe
+            4a2d3f1b9b3d52aa69b964c2b335722648e75f01e69d1b48372b18feae22767b
+            f7cd40ce5a80967fdc3ec8ebfb90995c324b8320b4b6459e1e23ad128c632a2e
+            438802c7ddefb7999d6944350ce540eee88360c0776636957febfb172499cccb
+            14442acba641d3c288a63018c29c5a180ad5251fc241de423e5141ecd82a8fe4
+            5a2f628a65631e594a47025153f6354d0cfa27537c8302b7b4ffe000589bb7f9
+            ec1cf236bb745ebfbbdc56364c86d1f733e3c5e42d90a95e4dc4dba8f3ab0e11
+            f840e4d1e296b6be3cb7d2bed09b4b35ffd2bbec437201c8ee65e6b195e8f79f
+            995200cdf143b912ce63dff99b78ebc49b596074312e9e2b6df1f059e64e3c8b
+            f6d227cb2c35c9fb2c40c536f9d9f99fd36b78e2aa676ac6ba06317f8a9a38c8
+            ed7ebefd8f4e33dcac4ca7645b3d786841943d22104e33e08805d49eb740b58a
+            29e48da5d2fa962a3999d4a97b00e5d109f88d52a9bffa514d99cf7977bf52f7
+            437be38e3ab1f778c2079cea64f2ec5c9624d9d30afbf758e605c3b3cc18d159
+            54e03c49ed351c43bb84ee242a998fc4c0a40fef0422d824930191e73685ea7b
+            195993c23238fe5eb50c2f2d7942cf410ec125c9138036f2212e10a6efc1d9d8
+            ac96dc87e6a6d4c6562292010d9b91017a51844a54c8b00bda21f0be682c031d
+            198bc5ebe578eeec36dbdbf88f7d9c4e647ce5c54804e99d23f8962bd60617a8
+            b81109f0d7cc2ce0726063f9b6fa4f172aa03dc422d09e24187ffcde3900fc2b
+            d7d3039ea0a4f6d44de3bd7042d7151705285fbd13d305535cabda6097578be3
+            9c0c250082737df7a9c83897624218e6a503698211760cb36ccfc747aa7b58a9
+            cf61edf746cc3b821b7833121eab45354cb50e97d8e533cc179cf675e33c485a
+            f2c0a55020a58796d3afefa642726e230784896a2cfcd11bdfe23ca4830a601e
+            0f82620e5c4e10ddd303b172bfe165fee527ffcea0b8d121b3291520b48ea419
+            a683c90c2bdc824b5eb8065906bfd76f123e70aa58bb3e6dcee3ce73e392a932
+            ebe11c753d969e6e1578280cafbf45885eab4aaa8f2613cf44f9b6431f8c93f8
+            3153f0ce54e1714004193ca9d6063872825792e97c67b0714e89c58dab3f5e19
+            81cb17f89dd588461d4239f6385f2a5c423f71dfed0feaa3181633de789db584
+            9b48009a12e7600bfed91389aa6e535e932084f43e05dea417128ab83f7fa8e2)
 # Armada's patches left out, by their names in their series: those our Linux has, or makes redundant.
-_armada_dropped=()
+_armada_dropped=(
+    # Mainline commits that 7.3.6 has (their sources' commits).
+    0000-tools-linux-types.h-Add-128-bit-integer-types-for-arm64-UAPI-structures.patch  # 10a47fb67340
+    0048a-drm-msm-dsi-round-byte-clock-rate-after-reparenting-to-PLL.patch               # 2028280686f4
+    0049b-drm-msm-a6xx-Honor-perfmode_bw-threshold-on-A8x.patch                          # db6a2e4a7ebd
+    0557-ASoC-codecs-lpass-wsa-macro-switch-to-pm-clock-framework.patch                  # cd054a6e272c
+    0558-ASoC-codecs-lpass-va-macro-switch-to-pm-clock-framework.patch                   # eb667d0fbdd3
+    0559-ASoC-codecs-lpass-wsa-macro-use-devm-clk-hw-register-for-mclk.patch             # 541735571578
+    0560-ASoC-codecs-lpass-tx-macro-switch-to-pm-clock-framework.patch                   # b9b23e72abef
+    0561-ASoC-codecs-lpass-rx-macro-switch-to-pm-clock-framework.patch                   # b05482e7ce1b
+    0562-ASoC-codecs-lpass-tx-rx-macro-check-clk-set-rate-return-value.patch             # b8ca90fafe6a
+    1101-drm-msm-a6xx-rename-gbif-cx-config.patch                                        # 352116dbc4fc
+    1102-drm-msm-a6xx-add-adreno-722.patch                                               # a25fd4227f59
+    1103-dt-bindings-arm-smmu-eliza-gpu.patch                                            # 925f98235a72
+    1104-dt-bindings-display-msm-adreno-722.patch                                        # 0b69e4f4ee32
+    1173-ASoC-qcom-q6apm-add-mi2s-clocks.patch                                           # cc8495c1d45a
+    # Submissions that went into 7.3 (7.3.6 has their code): the Pocket S2's WSA2 channel map (Neil
+    # Armstrong's series; the card as ayaneo_ps2_priv_data), the Pocket DS lower panel, SM8750's UART15,
+    # PCIe's iommu-map cell count (only its warning's wording differs), the GMU firmware's init timeout,
+    # Eliza's ADSP GPR, LPASS, LPASS LPI pins, audio bindings and q6prm MCLK ids, SM8650's CPU properties,
+    # QCE's runtime PM and interconnect, iris's work mode cached in set_stage.
+    0007-ASoC-qcom-audioreach-compute-active-channel-maps.patch
+    0008-ASoC-dt-bindings-qcom-sm8250-Add-Ayaneo-Pocket-S2.patch
+    0009-ASoC-qcom-sc8280xp-add-Ayaneo-Pocket-S2-card.patch
+    0053-gpu-panel-st7703-add-Pocket-DS-lower-panel.patch
+    0034-arm64-dts-qcom-sm8750-Add-UART15.patch
+    0514-PCI-qcom-honor-iommu-map-cell-count.patch
+    0624-drm-msm-a6xx-increase-gmu-fw-init-timeout.patch
+    1170-arm64-dts-qcom-eliza-add-adsp-gpr.patch
+    1171-arm64-dts-qcom-eliza-add-lpass.patch
+    1172-pinctrl-qcom-add-eliza-lpass-lpi.patch
+    1177-dt-bindings-describe-eliza-audio-resources.patch
+    1178-ASoC-qcom-q6prm-add-missing-mclk-ids.patch
+    v2_20260420_neil_armstrong_arm64_qcom_sm8650_misc_enhancements.patch
+    v9_20260729_qualcomm_crypto_qce_runtime_pm_interconnect.patch
+    v9_20260801_sachin_garg_media_iris_cache_work_mode_in_iris_set_stage.patch
+    # Made redundant by 7.3.6: DP audio's prepare with the display off returns 0 there (only 0618's
+    # comment would be left); wsa881x requests its powerdown GPIO for the shared-GPIO proxy (GPIO_SHARED),
+    # which keeps a line several amplifiers share de-asserted while any needs it; WLED's probe records a
+    # module the boot loader left on and keeps the OVP irq balanced for it (always disabling it, 0305,
+    # would unbalance it again); drm_of_get_panel_orientation() is 7.3's name (0105b renames it for 7.2).
+    0618-drm-msm-dp-dont-fail-audio-prepare-when-display-off.patch
+    0062_wsa881x-shared-powerdown-gpio.patch
+    0305-backlight-qcom-wled-always-disable-ovp-irq-at-probe.patch
+    0105b-drm-panel-il97680a-backport-orientation-helper.patch
+)
 # Linus Torvalds', Greg Kroah-Hartman's (keys/pgp, as Arch's linux has them).
 validpgpkeys=(ABAF11C65A2970B130ABE3C479BE3E4300411886
               647F28654894E3BD457199BE38DBBDC86092693E)

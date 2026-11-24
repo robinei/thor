@@ -18,11 +18,15 @@ load the next kernel over it; the records' ECC then drops them. Only
 messages at the console's log level reach it: for a test, raise it
 (dmesg -n 8, or loglevel=8) and keep the console up over suspend
 (no_console_suspend, or printk.console_suspend=N in sysfs).
+
+Rebased onto Armada's 7c40e67 Thor device tree, which ends in the power
+key's lid switch (their 56f8b02): context only.
 ---
 diff --git a/arch/arm64/boot/dts/qcom/qcs8550-ayn-thor.dts b/arch/arm64/boot/dts/qcom/qcs8550-ayn-thor.dts
+index e2441a8cc..537d494b3 100644
 --- a/arch/arm64/boot/dts/qcom/qcs8550-ayn-thor.dts
 +++ b/arch/arm64/boot/dts/qcom/qcs8550-ayn-thor.dts
-@@ -527,3 +527,22 @@
+@@ -532,3 +532,22 @@ compute-cb@7 {
  		};
  	};
  };

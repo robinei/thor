@@ -24,18 +24,20 @@ the end of the object with SIGBUS instead of reading past the pages array.
 PB-OS's 0611 (project-barry/pb-os 55c2d28f76, external-and-mods/
 kernel-sm8650/sm8550/patches, by lavachemist; tried by PB-OS on a Retroid
 Pocket 6 with a 7.3 test kernel: their offset-mapping test went from 16
-failures to none). Ours: the line it replaces is 7.2's open-coded
-(vmf->address - vma->vm_start) >> PAGE_SHIFT, not linear_page_delta();
-the change is the same. Not yet tried on a Thor.
+failures to none). Ours: on Linux 7.3.6, which has the
+linear_page_delta() it replaces, it is PB-OS's as it is. Not yet tried on
+a Thor.
 ---
+diff --git a/drivers/gpu/drm/msm/msm_gem.c b/drivers/gpu/drm/msm/msm_gem.c
+index e1602fcac..c6562c53b 100644
 --- a/drivers/gpu/drm/msm/msm_gem.c
 +++ b/drivers/gpu/drm/msm/msm_gem.c
-@@ -450,8 +450,18 @@ static vm_fault_t msm_gem_fault(struct vm_fault *vmf)
+@@ -451,8 +451,18 @@ static vm_fault_t msm_gem_fault(struct vm_fault *vmf)
  		goto out_unlock;
  	}
  
 -	/* We don't use vmf->pgoff since that has the fake offset: */
--	pgoff = (vmf->address - vma->vm_start) >> PAGE_SHIFT;
+-	pgoff = linear_page_delta(vma, vmf->address);
 +	/*
 +	 * vmf->pgoff is the page's offset in the mmap offset space: the
 +	 * object's fake offset plus its page index. Taking the index from

@@ -7,11 +7,15 @@ banks, for the motion sensors (with pbos-0560). Tested on a Thor by
 PB-OS (faff51e). The remote heap PB-OS's file also adds (its
 reserved-memory node, memory-region and qcom,vmids) is in Armada's
 SoC device trees since their 0623, so it is left out here.
+
+Rebased onto Armada's 7c40e67 Thor device tree, which ends in the power
+key's lid switch (their 56f8b02): context only.
 ---
 diff --git a/arch/arm64/boot/dts/qcom/qcs8550-ayn-thor.dts b/arch/arm64/boot/dts/qcom/qcs8550-ayn-thor.dts
+index d13e11fa7..e2441a8cc 100644
 --- a/arch/arm64/boot/dts/qcom/qcs8550-ayn-thor.dts
 +++ b/arch/arm64/boot/dts/qcom/qcs8550-ayn-thor.dts
-@@ -489,3 +489,41 @@
+@@ -494,3 +494,41 @@ &pm8550b_hv_haptics {
  	/delete-property/ qcom,use-erm;
  	qcom,vmax-mv = <1300>;
  };
