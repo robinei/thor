@@ -1,0 +1,32 @@
+From: thor <thor@localhost>
+Subject: [PATCH] arm64: dts: qcom: thor: crypto engine off
+
+Linux 7.3 marks the crypto engine's driver (CRYPTO_DEV_QCE, qcrypto)
+BROKEN ("does not have exclusive access to the hardware, causing races
+with the secure world", and slower than the CPU), so the option is gone
+from the build and nothing binds 1dfa000.crypto. The interconnect
+providers keep their boot-time votes until every consumer has probed
+(sync_state: "qnoc-sm8550 interconnect-1: sync_state() pending due to
+1dfa000.crypto"), so with the node enabled DDR (ebi, llcc_mc), the L3
+and the QUP cores stayed at full bandwidth for good.
+
+Ours. Measured on a Thor, screens off, on USB: 7.2.6 (qcrypto bound)
+~460 mW, 7.3.6 with the node enabled ~670 mW.
+---
+diff --git a/arch/arm64/boot/dts/qcom/qcs8550-ayn-thor.dts b/arch/arm64/boot/dts/qcom/qcs8550-ayn-thor.dts
+--- a/arch/arm64/boot/dts/qcom/qcs8550-ayn-thor.dts
++++ b/arch/arm64/boot/dts/qcom/qcs8550-ayn-thor.dts
+@@ -551,3 +551,13 @@
+ 		};
+ 	};
+ };
++
++/*
++ * The crypto engine off: Linux 7.3 marks its driver (qcrypto) BROKEN, so
++ * nothing binds it, and the interconnects, which wait for every consumer
++ * before they drop their boot-time votes (sync_state), would hold the
++ * memory and L3 buses at full bandwidth for good.
++ */
++&crypto {
++	status = "disabled";
++};

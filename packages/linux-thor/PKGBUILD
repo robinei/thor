@@ -34,7 +34,7 @@ _armada=7c40e6764a45790e4baed7938952202e05607b54
 # (Armada's commit's time: the version after the kernel's, so that their newer commit is a newer package.)
 _armada_time=202611220501
 pkgver=$_kver.$_armada_time
-pkgrel=2
+pkgrel=3
 pkgdesc="Armada's Linux kernel for the AYN Thor (SM8550), with its modules and device trees"
 arch=(aarch64)
 url=https://github.com/armada-os/armada
@@ -70,7 +70,9 @@ source=("https://cdn.kernel.org/pub/linux/kernel/v${_kver%%.*}.x/linux-$_kver.ta
         # the video decoder refusing a capture format of the wrong bit depth once the firmware has
         # reported it (thor-0010: 7.3 dropped that check, and FFmpeg's NV12 was taken for 10-bit HEVC:
         # wrong colours; tried on a Thor), a ramoops region so the kernel's log survives a reset
-        # (thor-0006, applied last: the crash while hibernating).
+        # (thor-0006: the crash while hibernating), and the crypto engine's node off (thor-0011, applied
+        # last: 7.3 marks its driver BROKEN, and the interconnects, waiting for it to probe, held DDR and
+        # the L3 at full bandwidth: ~200 mW idle; measured on a Thor).
         # (The top panel's frame length calibrated per unit, ROCKNIX's, is Armada's 0518 since their
         # 664da8c; it was our thor-0005.) rocknix-*: ROCKNIX's
         # (ROCKNIX/distribution, packages/linux/patches/7.2): the panels held in reset while the display
@@ -112,6 +114,7 @@ source=("https://cdn.kernel.org/pub/linux/kernel/v${_kver%%.*}.x/linux-$_kver.ta
         thor-0008-drm-msm-dsi-phy-prepare-the-iface-clock-only-while-active.patch
         thor-0010-media-iris-refuse-a-capture-format-of-the-wrong-bit-depth.patch
         thor-0006-dts-thor-ramoops.patch
+        thor-0011-dts-thor-crypto-engine-off.patch
         rebased-0048-drm-msm-dsi-reparent-byte-pixel-src-to-xo-on-disable.patch
         rebased-0070-arm64-dts-qcom-dpu-lutdma-reg.patch
         rebased-0056_Xm-Plus-XM91080G-panel.patch
@@ -198,6 +201,7 @@ sha256sums=(8183d475a76a0faffa92d6cd500af421f589dfd0300a0f1060bb875e11d45723
             3b738de1a56a4874250a24edfba4039ec52cd5d42c8603bd687a19cb32e665a4
             3ae6c9c8d0a927a118869e4e1989fa49c48b3b545b34e7100ba48cf3ccd128fd
             4ea5aa17b716ad453a13f4522c4e203be7b91bcb7627c45ae7476bca9dea1f98
+            3245a2c8ceaa9f3cea1b94217178e30226ff53789554b961eae94ad927034636
             df1e06470fc1a13d3587f792ec48c94a5b5a218a0e8f5fccaebfca57c7d9d0fe
             e28eb8844c33ed64e19bf80d6a1780109447722067f061cc1aa25e357a725334
             9b8ffff537a6ca24bd600fb56338c09cf268ff0c17082d321447944854e61469
