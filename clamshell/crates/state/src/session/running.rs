@@ -263,8 +263,13 @@ impl Session {
             let wait = window_wait(r.entry.as_deref());
             let soon = now.saturating_sub(r.start) <= wait;
             let browsed = library.entry(&r.id).is_some_and(|g| g.browsed.is_some());
+            // One quit or force killed before it showed a window has ended: no window of it is waited for.
+            let quit = !r.seen && !has && self.is_quitting(&r.id, now);
             // Its play goes on from its launch's start. One whose windows came and went has ended with them.
-            if r.mark.is_some() && (has || (soon && !r.seen)) {
+            if quit {
+                out.log(LogLevel::Info, format!("{}: ended before it started, as asked", r.id));
+                ended.push((r.id.clone(), r.start));
+            } else if r.mark.is_some() && (has || (soon && !r.seen)) {
                 handed.push((r.id.clone(), Origin::Windows { since: r.start, until: r.start + wait }, has));
             } else if browsed && soon {
                 handed.push((r.id.clone(), Origin::Windows { since: r.start, until: r.start + HANDOFF }, has));
@@ -386,7 +391,7 @@ impl Session {
     /// - Placing last: the groups, read between passes, follow the claims made above.
     pub(crate) fn follow_windows(&mut self, clock: &Clock, library: &Library, plays: &mut Vec<Play>, out: &mut Out) {
         self.claim_file_windows(clock.mono());
-        self.end_windowless(clock.mono(), plays);
+        self.end_windowless(clock.mono(), plays, out);
         self.follow_found_windows(clock, library, out);
         self.claim_unowned(library);
         self.place_windows(library);
@@ -442,14 +447,15 @@ impl Session {
     }
 
     /// Marks entries seen once they have a window or a tray icon. Ends entries running by their windows, or
-    /// found by a tray icon, once those are gone. A play by windows is added to `plays`.
-    fn end_windowless(&mut self, now: u64, plays: &mut Vec<Play>) {
+    /// found by a tray icon, once those are gone, and one running by its windows that was quit or force
+    /// killed before its first came. A play by windows is added to `plays`.
+    fn end_windowless(&mut self, now: u64, plays: &mut Vec<Play>, out: &mut Out) {
         // Which have windows is worked out before any is removed, since a window's entry is found among
         // all of them.
         let mut with = std::mem::take(&mut self.with_windows);
         with.clear();
         with.extend(self.running.iter().map(|r| (self.windows_of(&r.id).next().is_some(), self.tray_of(&r.id).is_some())));
-        let (icons, units) = (&self.tray, &self.units);
+        let (icons, units, quitting) = (&self.tray, &self.units, &self.quitting);
         let mut has_windows = with.iter();
         self.running.retain_mut(|r| {
             let (has, icon) = has_windows.next().copied().unwrap_or((false, false));
@@ -468,7 +474,11 @@ impl Session {
                             (false, at) => at,
                         };
                     }
-                    let runs = launched || has || now <= *until;
+                    let quit = !r.seen && quitting.iter().any(|q| q.entry == r.id && q.going_on(now));
+                    let runs = launched || has || (now <= *until && !quit);
+                    if quit && !runs {
+                        out.log(LogLevel::Info, format!("{}: ended before it started, as asked", r.id));
+                    }
                     if !runs && r.seen {
                         plays.push((r.id.clone(), since));
                     }

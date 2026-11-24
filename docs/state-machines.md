@@ -135,10 +135,12 @@ State: `Session.launching`, `running` (each with `origin: Ours | Found{pid} | Wi
 | Idle | a tray icon not in a unit of ours (device session) | Running(Found{tray}) | Move/Focus, Adopt | tray `a_program_with_a_tray_icon_runs…` |
 | Running(Found) | its scope listed | Running(Ours) (pid dropped, tray key kept) | — | tray test; tray `an_adopted_tray_program_keeps_its_menu` |
 | Running(Found) | icon gone and no windows | Idle, no play recorded | — | tray test |
+| Running(Ours) | unit gone while quit or force killed, no window seen yet | Idle | `RecordPlay`; logged at info | running `a_steam_game_force_killed_while_steam_starts_for_it_ends` |
 | Running(Ours) | unit gone, a mark and windows (or just started, no window yet) | Running(Windows) since its launch, its first window waited for `HANDOFF`, a launcher's game's `LAUNCHER_WAIT` | — | running `a_game_known_by_app_id_runs_on_by_its_windows_after_its_unit`, `a_game_handed_over_to_its_running_launcher_is_known_by_the_launchers_mark`; its window come and gone: as below, `a_launchers_game_ends_with_its_unit_once_its_window_has_closed` |
 | Running(Ours) | unit gone otherwise | Idle | `RecordPlay`; NotStarted if it never had a window or tray icon and isn't quitting | tests `a_launch_that_ends_without_a_window_didnt_start`; tray `a_program_with_only_a_tray_icon_started` |
 | Running(Windows, unseen) | a new stray window before `until` | Running(Windows, seen) | Move, Focus | running `a_file_handed_…` |
 | Running(Windows, unseen) | past `until` | Idle, no play | — | running `a_file_handed_…` |
+| Running(Windows, unseen) | quit or force killed | Idle, no play; logged at info | — | running `a_launchers_game_force_killed_before_its_window_ends_at_once` |
 | Running(Windows, seen) | no windows left | Running(Windows, seen) until `REOPEN_SECS` later, then Idle; a window again in the meantime keeps the run (a program replacing its only window) | `RecordPlay` from `since`, at the end | running `an_app_handed_over_…`, `a_program_replacing_its_only_window_runs_on` |
 | Running | Show / Play | same | thaw, runner resumed, Focus; else tray Activate and `front_launch`; else, for a launcher with a command to show itself (Steam), `ShowLauncher` and `front_launch` (see Steam's interface); else NoWindow notice | background `pauses_hidden_thawed_…`; dock `running_entries_join_the_dock…`; running `a_windowless_steam_tapped_on_the_dock_is_asked_to_open_big_picture`, `a_windowless_program_that_cant_be_asked_says_it_has_no_window` |
 | Running | Show when every window is moved down | same | thaw, runner resumed; the bottom screen shows them (the windows' tab opens) | running `show_of_an_entry_whose_windows_are_all_below_shows_them_there` |
@@ -163,6 +165,7 @@ second of the state's clock (the 1 s tick), so snapshots, at a fixed clock, are 
     not starting --launch asked for--> starting [Starting notice]
     starting --its unit listed, no window yet--> starting, as long as the game takes (a Steam game's first start: minutes)
     starting --its window comes (seen), LaunchFailed, no answer in LAUNCH_WAIT, the unit gone without a window--> not starting (NotStarted notice where the launch failed)
+    starting --quit or force killed, its unit gone--> not starting
     starting (listed) --Home or another launch in front--> not starting (no longer waited for in front)
 
 "LAUNCHER first" (`Session::launcher_first`) only while the launcher of the entry's game (Steam, Heroic,

@@ -832,6 +832,64 @@ fn steam_first_only_while_steam_was_started_for_the_game() {
     assert_eq!(first(&s), None, "started, Steam not started for it");
 }
 
+/// ff6 as a Steam game launched with Steam not running, at 1000: the game's launch and Steam started for
+/// it are both listed, and the game is starting with Steam first. Returns the two units.
+fn steam_started_for_ff6(s: &mut State) -> (LaunchUnit, LaunchUnit) {
+    s.ui_up();
+    s.applied(Event::tick(1000));
+    s.applied(Event::Entry("ff6".into(), EntryAct::Play));
+    let game = s.session().launching().first().map(|l| l.unit.clone()).unwrap();
+    let steam = LaunchUnit { key: key("desktop:steam"), ..game.clone() };
+    s.applied(Event::Units(vec![steam.clone(), game.clone()]));
+    let ff6 = s.entry("ff6").cloned().unwrap();
+    assert!(s.session().starting("ff6"));
+    assert_eq!(s.session().launcher_first(&ff6, s.library_view().library()), Some("Steam"));
+    (game, steam)
+}
+
+fn logged(s: &mut State, text: &str) -> bool {
+    s.take_log().any(|(_, line)| line.contains(text))
+}
+
+/// A Steam game force killed while Steam, started for it, logs on: its launch's unit (the follower) is
+/// killed, and once it is gone the game has ended, not waited for by its windows for [`LAUNCHER_WAIT`]
+/// as a game handed over to Steam is. Then Steam is killed too and the game stays ended. (On the device,
+/// 2026-11-24, it read "Starting · Steam first" for two minutes.)
+#[test]
+fn a_steam_game_force_killed_while_steam_starts_for_it_ends() {
+    let mut s = steam_ff6();
+    let (_, steam) = steam_started_for_ff6(&mut s);
+    s.applied(Event::tick(1017));
+    assert_eq!(force_kill(&mut s, "ff6"), vec![Effect::EndRun { key: key("ff6"), force: true }]);
+    s.take_log().for_each(drop);
+    s.applied(Event::Units(vec![steam.clone()]));
+    assert!(s.session().running("ff6").is_none(), "ended with its unit");
+    assert!(!s.session().starting("ff6"));
+    assert!(logged(&mut s, "ff6: ended before it started, as asked"));
+    assert!(!matches!(notice(&s), Some(crate::bottom::notice::NoticeKind::NotStarted(_))), "killed, not failed: {:?}", notice(&s));
+    assert_eq!(force_kill(&mut s, "desktop:steam"), vec![Effect::EndRun { key: key("desktop:steam"), force: true }]);
+    s.applied(Event::Units(vec![]));
+    s.applied(Event::tick(1030));
+    assert!(s.session().running("ff6").is_none() && s.session().running("desktop:steam").is_none());
+    assert!(!s.session().starting("ff6"));
+}
+
+/// A Heroic game, waiting by its windows for Heroic to start it, force killed before its window came
+/// has ended at once rather than after [`LAUNCHER_WAIT`].
+#[test]
+fn a_launchers_game_force_killed_before_its_window_ends_at_once() {
+    let mut s = launchers();
+    s.ui_up();
+    s.applied(Event::tick(1000));
+    launch_now(&mut s, "desktop:Pattern Game");
+    assert!(s.session().starting("desktop:Pattern Game"));
+    s.applied(Event::tick(1010));
+    force_kill(&mut s, "desktop:Pattern Game");
+    assert!(s.session().running("desktop:Pattern Game").is_none());
+    assert!(!s.session().starting("desktop:Pattern Game"));
+    assert!(logged(&mut s, "desktop:Pattern Game: ended before it started, as asked"));
+}
+
 /// A Heroic game launched from the Library is launched as a launch of Heroic's entry, which starts Heroic
 /// without its window and hands it the game: Heroic and the game are entries of their own. The game runs by
 /// its window, which Heroic's mark makes the game's though it is in Heroic's unit; it comes in front, its
