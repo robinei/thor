@@ -426,6 +426,17 @@ closed, or since a wake with it closed). The stage is recomputed every settle fr
 comes after the global `DimAfter` setting's time without input of any kind (15 s to 10 min, 1 min by
 default, or never), whatever the screen-off time (with "never" too; with screens off sooner than the
 dim they go off without dimming first); Off and Asleep after the settings' times.
+
+The sleep time is one of two global settings, by the power source: `SleepOnBattery` while the status
+reads discharging (15 min by default), `SleepOnCharger` otherwise (30 min by default), which includes
+the charger holding the charge at its limit and a machine with no battery. Both are 5, 15, 30, 60 min
+or never. `Policy::of` reads the status's `discharging` at every settle, so a status reading that plugs
+or unplugs the charger applies the other time at once, counted from the same last input: unplugged
+past the battery's time, the device sleeps with that reading. The screens-off and dim times and
+`LidSleep` are one each. The Power tab shows both as tiles beside the charge limit's (the settings
+grid's tile: the moon, the time as its caption, "On battery" and "On charger" as its corner note, and a
+tap steps the choices; snapshots and focus `power.png`).
+
 Dimmed lowers the backlights to a third (both screens, by their shares). The bottom screen's own dim
 (bottom/screen.rs) lowers its backlight alone to the same third, so the two dimmed screens match; it
 follows its own touches after the same 60 s, and a touch is input too, so with no input both dim at once; the randomized test holds that the stage is
@@ -444,7 +455,7 @@ the bottom screen is off with it however recently it was touched (`State::bottom
 devices or to ClamShell (a press, a key, the pad on the screens) more than 1 s after the press brings
 both back; within that second it is the press itself, or the input thread's report of it. The
 compositor's reports don't, so an app keeping the screen on keeps the device awake with the screens off.
-Asleep comes `Sleep − ScreenOff` after the press, as long after as when the screens go off by
+Asleep comes (sleep time − `ScreenOff`) after the press, as long after as when the screens go off by
 themselves, unless the compositor is busy (input or an inhibitor).
 
 The lid is ClamShell's: logind ignores it (thor-system's `HandleLidSwitch=ignore`). The input watch
@@ -463,7 +474,7 @@ is a switch row on the brightness tab below the Screens off button (`widgets::sw
 `brightness.png`). On, Asleep comes `LID_SLEEP_AFTER` (60 s) after the closing, or after a wake with the
 lid still closed (`Resumed` moves `lid_closed_at` to then), where the device may sleep; the compositor
 doesn't hold it off, and the busy check (`Busy`) postpones it as it does idle's own sleep. Off, the
-device sleeps only by idle's own times, as with the lid open: the `Sleep` time from the last input
+device sleeps only by idle's own times, as with the lid open: the sleep time from the last input
 before the closing, held off by the compositor's input or an inhibitor, logged as idle's own sleep. So
 the device can be carried closed while it works. Closed, the power key's wakeup is off too
 (`power/lid.rs`), which matters while asleep.
@@ -478,7 +489,7 @@ the device can be carried closed while it works. Closed, the power key's wakeup 
     awake --ScreensOff activated at t--> off (turned_off = t) [Outputs{top: false, bottom: false}]
     off (turned_off) --device or own input after t + 1 s, Resumed--> awake [Outputs{top: true, bottom: true}]
     off (turned_off) --CompositorInput, or input within t + 1 s--> off
-    off (turned_off) --t + Sleep − ScreenOff, the compositor not busy, may sleep--> asleep [Sleep]
+    off (turned_off) --t + sleep time − ScreenOff, the compositor not busy, may sleep--> asleep [Sleep]
 
 A press that comes down on dark screens or within 1 s of their waking (`PointerEvent::Down` sets
 `waking`) is the wake-up until the next press comes down: its tap, long press, level set
@@ -501,14 +512,16 @@ timer, so the tab isn't faded for pointing after a waking touch.
 | a press that came down then sets no level and starts no slide until the next press comes down | idle `the_press_that_wakes_the_screens_sets_nothing`; views `the_screens_off_button_is_pressed_with_a_and_the_waking_touch_sets_nothing` (a touch through the UI) |
 | a press that came down then is inert in the UI until it lifts: no pointing, drag, hold or tap | ui `the_waking_press_does_nothing_until_it_lifts`; views `the_screens_off_button_is_pressed_with_a_and_the_waking_touch_sets_nothing` (a waking finger on nothing that moves doesn't point; once on, it does) |
 | ScreensOff → Off and both screens off; input within 1 s of it kept off; device input, a key after that → Awake, both on | `the_screens_off_button_turns_both_screens_off_until_input` |
-| after ScreensOff, Asleep at `Sleep − ScreenOff`; CompositorInput keeps it Off without sleeping, until quiet | `after_the_screens_off_button_sleep_comes_as_after_the_screens_off_time` |
+| after ScreensOff, Asleep at sleep time − `ScreenOff`; CompositorInput keeps it Off without sleeping, until quiet | `after_the_screens_off_button_sleep_comes_as_after_the_screens_off_time` |
 | entering Asleep logs at info why: the seconds without input or since the Screens off button, the screens-off and sleep times, and the compositor's report | `the_state_dims_turns_the_screens_off_and_back_and_sleeps_only_when_allowed`, `after_the_screens_off_button_sleep_comes_as_after_the_screens_off_time` |
 | the pad reaches the button below the screens-off time and A presses it | views `the_screens_off_button_is_pressed_with_a_and_the_waking_touch_sets_nothing`; focus `brightness.png` |
 | Busy → sleep postponed 5 min | `a_busy_machine_sleeps_later` |
 | lid closed: Off at once with `LidSleep` on and off, with CompositorInput and where it may not sleep; device input, own input and KeptAwake while closed keep it Off | `closing_the_lid_turns_the_screens_off_at_once_and_input_keeps_them_off` |
 | `LidSleep` on: Asleep 60 s after the closing; not where it may not sleep; input, a second `Lid(true)` and CompositorInput don't move it; after Resumed Off, and 60 s again | `with_lid_sleep_on_it_sleeps_a_minute_after_the_closing` |
 | lid opened: input, Awake at once, and no lid sleep; open when first read is not input; ends the Screens off button's off | `opening_the_lid_is_input_and_brings_the_screens_back` |
-| `LidSleep` off: no lid sleep; Asleep at the `Sleep` time from the input before the closing, not with no sleep time or where it may not sleep, not with the compositor busy; opened → Awake | `with_lid_sleep_off_sleep_keeps_idles_own_time` |
+| the sleep time: `SleepOnBattery` while discharging, else `SleepOnCharger`; 15 and 30 min by default; 0 is none; one screens-off time | `the_sleep_time_is_the_power_sources` |
+| through the state: unplugged past the battery's time, `Sleep` with that status reading; plugged in before it, `Sleep` at the charger's time from the same input; no status reading counts as the charger | `plugging_or_unplugging_the_charger_moves_the_sleep_to_the_sources_time` |
+| `LidSleep` off: no lid sleep; Asleep at the sleep time from the input before the closing, not with no sleep time or where it may not sleep, not with the compositor busy; opened → Awake | `with_lid_sleep_off_sleep_keeps_idles_own_time` |
 | through the state, `LidSleep` on: `Outputs{top: false}` at the closing, logged once at info; input doesn't light them; `Sleep` 60 s after, logged; Busy postpones it by the retry time | `the_lid_through_the_state_turns_the_screens_off_then_sleeps` |
 | through the state, `LidSleep` off: `Outputs{top: false}` at the closing, no `Sleep`, logged at info; `Lid(false)` → `Outputs{top: true, bottom: true}`; closed again, off at once, and `Sleep` at the sleep time from the input before the closing, logged as idle's own | `with_lid_sleep_off_the_state_turns_the_screens_off_and_opening_brings_them_back` |
 | the switch: on by default; a tap and a long press flip it, `Save(Settings)` | `the_lid_switch_flips_sleep_when_lid_closed_and_saves`; the randomized test taps it |

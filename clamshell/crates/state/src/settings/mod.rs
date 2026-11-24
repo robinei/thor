@@ -91,8 +91,11 @@ pub enum Setting {
     DimAfter,
     /// The screens go off after this many minutes without input. 0 means never. Global only.
     ScreenOff,
-    /// The device sleeps after this many minutes without input. 0 means never. Global only.
-    Sleep,
+    /// The device sleeps after this many minutes without input while on battery (discharging). 0 means
+    /// never. Global only.
+    SleepOnBattery,
+    /// The same on the charger, charging or held at the charge limit, and where there is no battery.
+    SleepOnCharger,
     /// What a program does while none of its windows is shown (see [`InBackground`]).
     Background,
     /// How FEX, the x86 emulator in Proton ARM64, trades speed for exactness (see [`X86`]).
@@ -404,7 +407,7 @@ choices!(
     }
 );
 
-pub const COUNT: usize = 36;
+pub const COUNT: usize = 37;
 
 /// What a value does, for the tile's colour. It is the stock value and does nothing, or it saves power
 /// or eases the load, costs power, or changes how the game looks or plays.
@@ -449,7 +452,8 @@ names!(Setting {
     ChargeLimit: "charge";
     DimAfter: "dim";
     ScreenOff: "screenoff";
-    Sleep: "sleep";
+    SleepOnBattery: "sleepbattery";
+    SleepOnCharger: "sleepcharger";
     Background: "background";
     X86: "x86";
     VulkanDriver: "vkdriver";
@@ -525,7 +529,7 @@ impl Setting {
             | Setting::Keymap6
             | Setting::Keymap7
             | Setting::Keymap8 => None,
-            Setting::ChargeLimit | Setting::DimAfter | Setting::ScreenOff | Setting::Sleep => None,
+            Setting::ChargeLimit | Setting::DimAfter | Setting::ScreenOff | Setting::SleepOnBattery | Setting::SleepOnCharger => None,
         }
     }
 
@@ -546,7 +550,7 @@ impl Setting {
             Setting::ChargeLimit => &[100, 90, 80, 0],
             Setting::DimAfter => &[15, 30, 60, 120, 300, 600, 0],
             Setting::ScreenOff => &[1, 2, 5, 10, 0],
-            Setting::Sleep => &[5, 15, 30, 60, 0],
+            Setting::SleepOnBattery | Setting::SleepOnCharger => &[5, 15, 30, 60, 0],
             _ => &[],
         }
     }
@@ -559,7 +563,9 @@ impl Setting {
             Setting::ChargeLimit => 100,
             Setting::DimAfter => 60,
             Setting::ScreenOff => 5,
-            Setting::Sleep => 15,
+            Setting::SleepOnBattery => 15,
+            // Longer on the charger, where waiting costs no battery.
+            Setting::SleepOnCharger => 30,
             _ => 0,
         }
     }
@@ -573,7 +579,7 @@ impl Setting {
 
     /// Whether the setting applies only to all games, not per game.
     pub(crate) fn global_only(self) -> bool {
-        matches!(self, Setting::ChargeLimit | Setting::DimAfter | Setting::ScreenOff | Setting::Sleep | Setting::LidSleep)
+        matches!(self, Setting::ChargeLimit | Setting::DimAfter | Setting::ScreenOff | Setting::SleepOnBattery | Setting::SleepOnCharger | Setting::LidSleep)
     }
 
     /// The setting's name, as its menu's title.
@@ -609,7 +615,8 @@ impl Setting {
             Setting::ChargeLimit => "Charge limit",
             Setting::DimAfter => "Dim after",
             Setting::ScreenOff => "Screens off after",
-            Setting::Sleep => "Sleep",
+            Setting::SleepOnBattery => "Sleep on battery",
+            Setting::SleepOnCharger => "Sleep on charger",
             Setting::Background => "In the background",
             Setting::X86 => "x86 emulation",
             Setting::VulkanDriver => "Vulkan driver",
@@ -629,7 +636,9 @@ impl Setting {
         match (self, value) {
             (Setting::Refresh, 120) | (Setting::CpuMax | Setting::GpuMax, 100) => Impact::Costs,
             // Never, or later than the default, costs power. Sooner saves it.
-            (Setting::DimAfter | Setting::ScreenOff | Setting::Sleep, v) if v == 0 || v > self.default_value() => Impact::Costs,
+            (Setting::DimAfter | Setting::ScreenOff | Setting::SleepOnBattery | Setting::SleepOnCharger, v) if v == 0 || v > self.default_value() => {
+                Impact::Costs
+            }
             (s, _) if s.is_keymap() => Impact::Changes,
             (Setting::Curve | Setting::Lights | Setting::HdrPeak | Setting::Sharpen, _) => Impact::Changes,
             _ => Impact::Saves,
@@ -669,7 +678,7 @@ impl Setting {
             (Setting::ChargeLimit, 0) => "Bypass",
             (Setting::DimAfter, 0) => "Never",
             (Setting::ScreenOff, 0) => "Never",
-            (Setting::Sleep, 0) => "No sleep",
+            (Setting::SleepOnBattery | Setting::SleepOnCharger, 0) => "No sleep",
             // Numbers: the value with its unit.
             (Setting::FpsCap, v) => return number(buf, "", v, " fps"),
             (Setting::Refresh, v) => return number(buf, "", v, " Hz"),
@@ -681,7 +690,8 @@ impl Setting {
             (Setting::DimAfter, v) if v < 60 => return number(buf, "", v, " s"),
             (Setting::DimAfter, v) => return number(buf, "", v / 60, " min"),
             (Setting::ScreenOff, v) => return number(buf, "", v, " min"),
-            (Setting::Sleep, v) => return number(buf, "Sleep after ", v, " min"),
+            // The tile's moon and its corner note ("On battery") say what the time is for.
+            (Setting::SleepOnBattery | Setting::SleepOnCharger, v) => return number(buf, "", v, " min"),
             // Named choices come from their table, above.
             _ => "",
         };

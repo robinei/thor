@@ -726,22 +726,25 @@ Wifi[11]: ^Wifi[10] vWifi[12] <Tab(Dock) >Wifi(Power)
 == power.png (bottom; the pad on both screens)
 start Tab(Power); back -
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time): vTile(Sleep)
-Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vTile(ChargeLimit)
+Tab(Windows), PadMouse, Tab(Time): vTile(SleepOnCharger)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vTile(ChargeLimit)
+Tab(Wifi), Tab(Power): vTile(SleepOnBattery)
 -- screen
-Tile(Sleep): ^PadMouse vPower(Spender(0)) <Tile(ChargeLimit) >Tab(Windows)
-Tile(ChargeLimit): ^Tab(Wifi) vPower(Spender(0)) <Tab(Bluetooth) >Tile(Sleep)
+Tile(SleepOnCharger): ^PadMouse vPower(Spender(0)) <Tile(SleepOnBattery) >Tab(Windows)
+Tile(SleepOnBattery): ^Tab(Power) vPower(Spender(0)) <Tile(ChargeLimit) >Tile(SleepOnCharger)
+Tile(ChargeLimit): ^Control(Brightness) vPower(Spender(0)) <Control(Volume) >Tile(SleepOnBattery)
 Power(Act(Sleep)): ^Power(Spender(2)) v- <Tab(Dock) >Power(Act(Restart))
 Power(Act(Restart)): ^Power(Spender(2)) v- <Power(Act(Sleep)) >Power(Act(ShutDown))
-Power(Act(ShutDown)): ^Power(Spender(2)) v- <Power(Act(Restart)) >Tile(Sleep)
+Power(Act(ShutDown)): ^Power(Spender(2)) v- <Power(Act(Restart)) >Tile(SleepOnCharger)
 Power(Spender(0)): ^Tile(ChargeLimit) vPower(Spender(1)) <Power(Act(Sleep)) >Power(Act(ShutDown))
 Power(Spender(1)): ^Power(Spender(0)) vPower(Spender(2)) <Power(Act(Sleep)) >Power(Act(ShutDown))
 Power(Spender(2)): ^Power(Spender(1)) vPower(Act(Restart)) <Power(Act(Sleep)) >Power(Act(ShutDown))
 == power-full.png (bottom; the pad on both screens)
 start Tab(Power); back -
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time): vTile(Sleep)
-Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vTile(ChargeLimit)
+Tab(Windows), PadMouse, Tab(Time): vTile(SleepOnCharger)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vTile(ChargeLimit)
+Tab(Wifi), Tab(Power): vTile(SleepOnBattery)
 -- screen as in power.png
 == power-menu.png (bottom; the pad on both screens)
 start "zelda-lttp"; back -
@@ -756,8 +759,9 @@ Power(ForceKill): ^Power(Quit) v- <Power(Back) >Tab(Touchpad)
 == power-confirm.png (bottom; the pad on both screens)
 start Power(Act(Restart)); back -
 -- bar as in bottom.png except
-Tab(Windows), PadMouse, Tab(Time): vTile(Sleep)
-Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth), Tab(Wifi), Tab(Power): vTile(ChargeLimit)
+Tab(Windows), PadMouse, Tab(Time): vTile(SleepOnCharger)
+Tab(Dock), Tab(Settings), Tab(Keyboard), Tab(Touchpad), Tab(Sysinfo), Control(Volume), Control(Brightness), Tab(Bluetooth): vTile(ChargeLimit)
+Tab(Wifi), Tab(Power): vTile(SleepOnBattery)
 -- screen as in power.png
 == top-filter.png (top; the pad on both screens)
 start Key[2,7]; back -

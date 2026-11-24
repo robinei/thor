@@ -719,8 +719,10 @@ impl State {
         self.library_view.follow_folder();
         self.radios.follow(self.clock.mono());
         // Sleep only in the device's own session. A program in front doesn't hold it off; one playing a
-        // video asks the compositor to keep the screen on.
-        let policy = crate::idle::Policy::of(&self.prefs.settings().global, self.session.device_session());
+        // video asks the compositor to keep the screen on. The sleep time follows the power source, read
+        // again at every settle, so a status reading that plugs or unplugs the charger applies it at once.
+        let on_battery = self.sys.status().discharging;
+        let policy = crate::idle::Policy::of(&self.prefs.settings().global, on_battery, self.session.device_session());
         let refreshing = self.device_view.calibrating();
         let was_off = self.idle.stage() >= crate::idle::Stage::Off;
         self.idle.follow(self.clock.mono(), policy, refreshing, self.session.awake_command(), out);

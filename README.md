@@ -77,8 +77,8 @@ and the rules the code follows are in `docs/architecture.md`. What it has:
   FSR among the choices, the size of windows, anti-aliasing, sharpening, a tone curve and HDR content's
   peak: `docs/picture.md`); the keymap per player, the pad mouse, rumble and the stick lights; what a
   program does in the background; and for the device as a whole the charge limit (or bypass, the
-  battery left alone on the charger), the second screen's mode, and when the screens go off and the
-  device sleeps.
+  battery left alone on the charger), the second screen's mode, when the screens go off, and when the
+  device sleeps, on battery and on the charger.
 - Keymaps, tone curves and stick lights are profiles: named and shared, or a game's own.
 - Every controller is grabbed and belongs to one of 1 to 8 players. A player's controllers are merged
   into one virtual Xbox pad for games, through that player's keymap; player 1 also drives ClamShell and

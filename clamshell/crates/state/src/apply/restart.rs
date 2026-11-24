@@ -204,6 +204,7 @@ mod tests {
     #[test]
     fn a_restarted_system_thread_is_asked_to_sleep_again_after_the_retry() {
         let mut s = started(crate::Init { device_session: true, ..init() });
+        crate::testkit::on_battery(&mut s, true);
         s.applied(Event::tick(1000));
         s.applied(Event::Idle(crate::idle::IdleEvent::Watching(true)));
         assert!(s.applied(Event::tick(1900)).contains(&Effect::Sleep));

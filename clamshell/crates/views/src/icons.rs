@@ -44,7 +44,7 @@ pub(super) fn setting(s: Setting) -> Icon {
         Setting::ChargeLimit => Icon::Battery { tenths: 8, charging: true },
         Setting::DimAfter => Icon::Brightness,
         Setting::ScreenOff => Icon::ScreenOff,
-        Setting::Sleep => Icon::Moon,
+        Setting::SleepOnBattery | Setting::SleepOnCharger => Icon::Moon,
         Setting::Background => Icon::Windows,
         Setting::X86 => Icon::Emulation,
         Setting::VulkanDriver => Icon::Gpu,

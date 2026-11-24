@@ -140,6 +140,12 @@ pub fn read(s: &mut State, reading: Reading) {
     s.applied(reading.into());
 }
 
+/// A status reading of the battery at half charge, discharging (`on_battery`) or on the charger and
+/// charging. Without one, as on a desktop, the state counts as on the charger. Returns the effects.
+pub fn on_battery(s: &mut State, on_battery: bool) -> Vec<Effect> {
+    s.applied(Reading::Status(crate::Status { battery: Some(50), charging: !on_battery, discharging: on_battery, ..crate::Status::default() }).into())
+}
+
 /// The notice shown, if one is.
 pub fn notice(s: &State) -> Option<crate::bottom::notice::NoticeKind> {
     s.bottom().notice().map(|n| n.what.clone())

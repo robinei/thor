@@ -235,6 +235,10 @@ fn face(s: &State, tile: Tile) -> Face {
                     clamshell_state::device_view::controllers::keymap_label(p.players(), player)
                 } else if setting == Setting::Resolution && s.resolution_waits() {
                     "next start"
+                } else if setting == Setting::SleepOnBattery {
+                    "On battery"
+                } else if setting == Setting::SleepOnCharger {
+                    "On charger"
                 } else if setting == Setting::Refresh && value == 0 && s.presentation().display_modes().refresh_for(0, p.tile_value(Setting::FpsCap)) != 0 {
                     // As is, but a rate the cap divides while it is set.
                     "for the cap"

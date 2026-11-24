@@ -281,6 +281,7 @@ fn a_keymap_and_route_changed_in_one_event_are_sent_keymap_first() {
 #[test]
 fn the_screens_go_off_before_the_device_sleeps() {
     let mut s = State::new(Init { device_session: true, ..init() });
+    crate::testkit::on_battery(&mut s, true);
     s.ui_up();
     s.applied(Event::tick(1000));
     s.applied(Event::Idle(crate::idle::IdleEvent::Watching(true)));
@@ -481,7 +482,7 @@ fn what_the_outside_starts_without_goes_out_at_the_first_event() {
 fn back_from_sleep_applies_the_settings_again_and_wakes_the_screens() {
     let mut s = State::new(Init { device_session: true, ..init() });
     s.ui_up();
-    s.applied(Reading::Status(Status { brightness: Some(60), ..Status::default() }).into());
+    s.applied(Reading::Status(Status { brightness: Some(60), battery: Some(50), discharging: true, ..Status::default() }).into());
     s.applied(Event::tick(1000));
     s.applied(Event::Idle(crate::idle::IdleEvent::Watching(true)));
     assert!(s.applied(Event::tick(1900)).contains(&Effect::Sleep));

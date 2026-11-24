@@ -1,6 +1,8 @@
 //! Idle. With no input of any kind for a while, the screens dim; later they go off, then the device
 //! sleeps. Any input brings them back. The times are global settings ([`Setting::DimAfter`],
-//! [`Setting::ScreenOff`], [`Setting::Sleep`]). The bottom screen also dims by itself while it goes
+//! [`Setting::ScreenOff`], and [`Setting::SleepOnBattery`] or [`Setting::SleepOnCharger`] by the power
+//! source now). Plugging or unplugging the charger changes the sleep time at once, counted from the
+//! same last input. The bottom screen also dims by itself while it goes
 //! untouched (see [`crate::bottom::Bottom::dimmed_at`]), after the same time, so with the device put down
 //! after a touch on it both dim together.
 //!
@@ -132,24 +134,25 @@ pub(crate) struct Policy {
 
 impl Policy {
     /// Reads the policy from the global settings, in minutes but the dim's in seconds, with 0 meaning
-    /// never.
-    pub(crate) fn of(global: &Values, may_sleep: bool) -> Policy {
+    /// never. The sleep time is the battery's while `on_battery` (discharging), else the charger's.
+    pub(crate) fn of(global: &Values, on_battery: bool, may_sleep: bool) -> Policy {
         let secs = |s: Setting| Some(u64::from(global.get(s)) * 60).filter(|&t| t > 0);
         let lid_sleeps = global.choice::<LidClosed>() == LidClosed::Sleep;
-        Policy { dim: dim_after(global), screen_off: secs(Setting::ScreenOff), sleep: secs(Setting::Sleep), may_sleep, lid_sleeps }
+        let sleep = secs(if on_battery { Setting::SleepOnBattery } else { Setting::SleepOnCharger });
+        Policy { dim: dim_after(global), screen_off: secs(Setting::ScreenOff), sleep, may_sleep, lid_sleeps }
     }
 }
 
 /// How long, in seconds, without input before the screens go off ([`Setting::ScreenOff`]), or none for
 /// never. The bottom screen goes off after as long untouched.
 pub(crate) fn screen_off(global: &Values) -> Option<u64> {
-    Policy::of(global, false).screen_off
+    Policy::of(global, false, false).screen_off
 }
 
 /// Whether the screens dim before they go off, by the settings: they dim, and sooner than they go off if
 /// they do.
 pub(crate) fn dims_before_off(global: &Values) -> bool {
-    let off = Policy::of(global, false).screen_off;
+    let off = Policy::of(global, false, false).screen_off;
     dim_after(global).is_some_and(|dim| off.is_none_or(|off| dim < off))
 }
 
@@ -484,6 +487,7 @@ mod tests {
         assert!(fx.contains(&Effect::PadIdle(false)), "the controllers at their full rate: {fx:?}");
         // In the device's session it sleeps.
         let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
+        crate::testkit::on_battery(&mut s, true);
         s.applied(Event::tick(1000));
         s.applied(Event::Idle(IdleEvent::Watching(true)));
         s.take_log().count();
@@ -567,6 +571,7 @@ mod tests {
     fn a_busy_machine_sleeps_later() {
         use crate::Event;
         let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
+        crate::testkit::on_battery(&mut s, true);
         s.applied(Event::tick(1000));
         s.applied(Event::Idle(IdleEvent::Watching(true)));
         assert!(s.applied(Event::tick(1900)).contains(&Effect::Sleep));
@@ -672,6 +677,50 @@ mod tests {
         assert_eq!(idle.wanted(5100, p), Stage::Awake);
     }
 
+    /// The sleep time is the battery's while discharging, else the charger's, each 0 for never.
+    #[test]
+    fn the_sleep_time_is_the_power_sources() {
+        let mut global = Values::default();
+        assert_eq!(Policy::of(&global, true, true).sleep, Some(15 * 60), "on battery, by default");
+        assert_eq!(Policy::of(&global, false, true).sleep, Some(30 * 60), "on the charger, by default");
+        global.set(Setting::SleepOnBattery, 5);
+        global.set(Setting::SleepOnCharger, 0);
+        assert_eq!(Policy::of(&global, true, true).sleep, Some(5 * 60));
+        assert_eq!(Policy::of(&global, false, true).sleep, None, "no sleep on the charger");
+        assert_eq!(Policy::of(&global, true, true).screen_off, Policy::of(&global, false, true).screen_off, "one screens-off time");
+    }
+
+    /// Through the state: unplugged or plugged in, the other source's sleep time applies at once, from
+    /// the same last input. Unplugged 20 minutes into an idle time on the charger, it sleeps then, past
+    /// the battery's 15; plugged in 10 minutes into one on battery, it sleeps at the charger's 30, not at
+    /// 15. With no status reading, as on a desktop, it is on the charger.
+    #[test]
+    fn plugging_or_unplugging_the_charger_moves_the_sleep_to_the_sources_time() {
+        use crate::Event;
+        use crate::testkit::on_battery;
+        let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
+        s.applied(Event::tick(1000));
+        s.applied(Event::Idle(IdleEvent::Watching(true)));
+        assert!(!s.applied(Event::tick(1000 + 900)).contains(&Effect::Sleep), "no reading: on the charger");
+        on_battery(&mut s, false);
+        assert!(!s.applied(Event::tick(1000 + 1200)).contains(&Effect::Sleep), "on the charger");
+        assert_eq!(s.idle().stage(), Stage::Off);
+        s.take_log().count();
+        assert!(on_battery(&mut s, true).contains(&Effect::Sleep), "unplugged: past the battery's time");
+        let log: Vec<String> = s.take_log().map(|(_, line)| line).collect();
+        assert_eq!(log, ["idle: sleep, no input for 1200 s (screens off after 5 min, sleep after 15 min; the compositor Silent)"]);
+
+        let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
+        on_battery(&mut s, true);
+        s.applied(Event::tick(1000));
+        s.applied(Event::Idle(IdleEvent::Watching(true)));
+        s.applied(Event::tick(1000 + 600));
+        assert!(!on_battery(&mut s, false).contains(&Effect::Sleep), "plugged in");
+        assert!(!s.applied(Event::tick(1000 + 900)).contains(&Effect::Sleep), "not at the battery's time");
+        assert!(!s.applied(Event::tick(1000 + 1799)).contains(&Effect::Sleep));
+        assert!(s.applied(Event::tick(1000 + 1800)).contains(&Effect::Sleep), "at the charger's, from the same input");
+    }
+
     /// Through the state, with Sleep when lid closed on: the closing turns both screens off at once,
     /// logged; input doesn't light them; a minute after the closing it sleeps, logged; Busy postpones that
     /// by the retry time.
@@ -709,6 +758,7 @@ mod tests {
         use crate::Event;
         use crate::settings::{Choice, LidClosed};
         let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
+        crate::testkit::on_battery(&mut s, true);
         s.settings_mut().global.set(Setting::LidSleep, LidClosed::ScreensOff.value());
         s.applied(Event::tick(1000));
         s.applied(Event::Idle(IdleEvent::Watching(true)));
@@ -768,6 +818,7 @@ mod tests {
     fn a_step_of_the_wall_clock_is_no_time_gone_by() {
         use crate::Event;
         let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
+        crate::testkit::on_battery(&mut s, true);
         s.applied(Event::tick(1000));
         s.applied(Event::Idle(IdleEvent::Watching(true)));
         // The clock is set a day forward, by hand or by NTP, and it is neither asleep nor off.
@@ -856,6 +907,7 @@ mod tests {
     fn after_the_screens_off_button_sleep_comes_as_after_the_screens_off_time() {
         use crate::Event;
         let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
+        crate::testkit::on_battery(&mut s, true);
         s.applied(Event::tick(1000));
         s.applied(Event::Idle(IdleEvent::Watching(true)));
         s.applied(Event::Idle(IdleEvent::CompositorQuiet));
@@ -867,6 +919,7 @@ mod tests {
         assert_eq!(log, ["idle: sleep, 600 s after the Screens off button (screens off after 5 min, sleep after 15 min)"], "said with why");
         // A video playing: the compositor hears it, and the screens stay off without sleeping.
         let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
+        crate::testkit::on_battery(&mut s, true);
         s.applied(Event::tick(1000));
         s.applied(Event::Idle(IdleEvent::Watching(true)));
         press_screens_off(&mut s);
@@ -966,6 +1019,7 @@ mod tests {
     fn a_suspend_that_failed_waits_for_input() {
         use crate::Event;
         let mut s = State::new(crate::Init { device_session: true, ..crate::testkit::init() });
+        crate::testkit::on_battery(&mut s, true);
         s.applied(Event::tick(1000));
         s.applied(Event::Idle(IdleEvent::Watching(true)));
         assert!(s.applied(Event::tick(1900)).contains(&Effect::Sleep));
