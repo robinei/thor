@@ -1,0 +1,80 @@
+From: thor <thor@localhost>
+Subject: [PATCH] media: iris: refuse a capture format of the wrong bit depth once it is known
+
+Linux 7.3's 40e9c3b3e35c ("media: iris: avoid bit depth validation for
+capture formats", Cc stable) removed check_format()'s bit-depth checks,
+because before the firmware has parsed the stream's headers the bit depth
+is the default (8) and a client asking for QC10C was refused. Since then
+the decoder also takes NV12 or QC08C for a 10-bit stream after the source
+change event, when the firmware has reported 10 bits: the firmware still
+writes 10-bit data, and what the client reads as NV12 is garbage (colours
+worse than a negative). FFmpeg's v4l2m2m decoder (ours, with P010) asks
+for NV12 first and takes P010 only when NV12 is refused or substituted.
+
+Keep the checks, but only once the firmware has reported the bit depth
+(gen2's read_input_subcr_params()): before that any capture format goes,
+as 40e9c3b3e35c wants; after it, a format of the other depth is refused
+by S_FMT, and TRY_FMT substitutes the current one (P010 for 10 bits).
+
+Ours. Tried on a Thor: test-ffmpeg.sh's 10-bit HEVC clip bit-exact with
+software decoding again (it differed on 7.3.6 without this), 4K HDR10
+HEVC decoded to P010.
+---
+diff --git a/drivers/media/platform/qcom/iris/iris_hfi_gen2_response.c b/drivers/media/platform/qcom/iris/iris_hfi_gen2_response.c
+index a76f597b4..015c80706 100644
+--- a/drivers/media/platform/qcom/iris/iris_hfi_gen2_response.c
++++ b/drivers/media/platform/qcom/iris/iris_hfi_gen2_response.c
+@@ -640,6 +640,7 @@ static void iris_hfi_gen2_read_input_subcr_params(struct iris_inst *inst)
+ 		inst->fw_caps[BIT_DEPTH].value = BIT_DEPTH_8;
+ 	else
+ 		inst->fw_caps[BIT_DEPTH].value = BIT_DEPTH_10;
++	inst->bit_depth_known = true;
+ 
+ 	if ((subsc_params.bit_depth != BIT_DEPTH_8 && subsc_params.bit_depth != BIT_DEPTH_10) ||
+ 	    !(subsc_params.coded_frames & HFI_BITMASK_FRAME_MBS_ONLY_FLAG)) {
+diff --git a/drivers/media/platform/qcom/iris/iris_instance.h b/drivers/media/platform/qcom/iris/iris_instance.h
+index b8bfb79d4..08c63abb2 100644
+--- a/drivers/media/platform/qcom/iris/iris_instance.h
++++ b/drivers/media/platform/qcom/iris/iris_instance.h
+@@ -57,6 +57,7 @@ enum iris_fmt_type_cap {
+  * @fw_caps: array of supported instance firmware capabilities
+  * @buffers: array of different iris buffers
+  * @fw_min_count: minimnum count of buffers needed by fw
++ * @bit_depth_known: the firmware has reported the stream's bit depth (fw_caps[BIT_DEPTH])
+  * @state: instance state
+  * @sub_state: instance sub state
+  * @once_per_session_set: boolean to set once per session property
+@@ -108,6 +109,7 @@ struct iris_inst {
+ 	struct platform_inst_fw_cap	fw_caps[INST_FW_CAP_MAX];
+ 	struct iris_buffers		buffers[BUF_TYPE_MAX];
+ 	u32				fw_min_count;
++	bool				bit_depth_known;
+ 	enum iris_inst_state		state;
+ 	enum iris_inst_sub_state	sub_state;
+ 	bool				once_per_session_set;
+diff --git a/drivers/media/platform/qcom/iris/iris_vdec.c b/drivers/media/platform/qcom/iris/iris_vdec.c
+index a1d426a29..207f7669d 100644
+--- a/drivers/media/platform/qcom/iris/iris_vdec.c
++++ b/drivers/media/platform/qcom/iris/iris_vdec.c
+@@ -122,6 +122,21 @@ static bool check_format(struct iris_inst *inst, u32 pixfmt, u32 type)
+ 	if (i == size)
+ 		return false;
+ 
++	/*
++	 * Before the firmware has parsed the stream's headers the bit depth is
++	 * the default, so any capture format goes; once it has reported it, the
++	 * decoder can only write a format of that depth.
++	 */
++	if (type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE && inst->bit_depth_known) {
++		if (iris_fmt_is_8bit(pixfmt) &&
++		    inst->fw_caps[BIT_DEPTH].value == BIT_DEPTH_10)
++			return false;
++
++		if (iris_fmt_is_10bit(pixfmt) &&
++		    inst->fw_caps[BIT_DEPTH].value != BIT_DEPTH_10)
++			return false;
++	}
++
+ 	return true;
+ }
+ 
