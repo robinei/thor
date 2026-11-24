@@ -29,7 +29,19 @@ fn emu() -> LaunchUnit {
 }
 
 fn running(id: &str, key: &str) -> Running {
-    Running { id: id.into(), key: key.into(), origin: Origin::Ours, mark: None, start: 0, seen: false, tray: None, entry: None, told: None, process: None }
+    Running {
+        id: id.into(),
+        key: key.into(),
+        origin: Origin::Ours,
+        mark: None,
+        start: 0,
+        seen: false,
+        tray: None,
+        entry: None,
+        told: None,
+        process: None,
+        launcher: None,
+    }
 }
 
 /// A game started by the Library, running with a top window and a second window, the second in front.

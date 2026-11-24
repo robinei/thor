@@ -107,13 +107,18 @@ pub struct Running {
     /// of ours: a window of it, or of a process it started, is its, whatever unit its client was
     /// identified in (see [`Running::fathered`]).
     pub(crate) process: Option<u32>,
+    /// The launch of its launcher's entry that was started for it, once listed: Steam started for a Steam
+    /// game, named with the game's launch's time and counter (see [`Session::launcher_first`]). If that
+    /// unit is gone before the entry has shown a window, the game won't come (see
+    /// [`Session::follow_launchers_started`]).
+    pub(crate) launcher: Option<LaunchUnit>,
 }
 
 impl Running {
     /// `entry` running as `origin` since `start`, with no launch followed and no window seen yet.
     pub(crate) fn of(entry: &Entry, origin: Origin, start: u64) -> Running {
         let (id, key) = (entry.id.clone(), entry.key.clone());
-        Running { id, key, origin, mark: None, start, seen: false, tray: None, entry: Some(Box::new(entry.clone())), told: None, process: None }
+        Running { id, key, origin, mark: None, start, seen: false, tray: None, entry: Some(Box::new(entry.clone())), told: None, process: None, launcher: None }
     }
 
     /// Its own process, if it was found and has one (see [`Origin::Found`]).
@@ -242,8 +247,35 @@ impl Session {
             };
             self.running.push(Running::of(&g, Origin::Ours, start));
         }
+        self.follow_launchers_started(now, library, notice, out);
         self.follow_ours(clock.mono(), library, notice, plays, out);
         any_started
+    }
+
+    /// Follows the launchers started for a game that is starting (see [`Running::launcher`]). Once such a
+    /// launcher's unit is listed it is noted. Once it is gone while the game has shown no window, because
+    /// it was killed, failed or exited, the game won't start: it is force killed, which ends its launch's
+    /// unit (a Steam game's follower), and it ends with that (see [`Session::follow_ours`]). A notice says
+    /// it didn't start, unless it is already quitting.
+    fn follow_launchers_started(&mut self, now: u64, library: &Library, notice: &mut NoticeSlot, out: &mut Out) {
+        let units = &self.units;
+        for r in self.running.iter_mut().filter(|r| !r.seen && r.launcher.is_none()) {
+            let Some(launcher) = r.entry.as_deref().and_then(launchers::launcher_of).and_then(|l| l.entry(library)) else {
+                continue;
+            };
+            let of_r = |u: &LaunchUnit| units.iter().any(|o| o.key == r.key && (o.secs, o.n) == (u.secs, u.n));
+            r.launcher = units.iter().find(|u| u.key == launcher.key && of_r(u)).cloned();
+        }
+        while let Some(r) = self.running.iter_mut().find(|r| !r.seen && r.launcher.as_ref().is_some_and(|u| !self.units.contains(u))) {
+            let Some(unit) = r.launcher.take() else { break };
+            let id = r.id.clone();
+            let title = r.entry.as_ref().map_or_else(|| id.to_string(), |g| g.title.clone());
+            if !self.is_quitting(&id, now) {
+                out.log(LogLevel::Warn, format!("{id}: {}, started for it, ended before it started: given up", unit.name()));
+                notice.show(NoticeKind::NotStarted(title), now);
+            }
+            self.force_kill(&id, now, library, out);
+        }
     }
 
     /// Our launches' entries run while systemd lists a unit of theirs. A Steam game's unit holds its

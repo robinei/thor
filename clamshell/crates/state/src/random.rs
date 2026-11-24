@@ -514,6 +514,11 @@ fn draw_once(rng: &mut Rng, s: &State, w: &mut World, clock: &mut u64) -> Option
             if rng.one_in(5) {
                 Event::Launch(LaunchEvent::LaunchFailed { entry, unit })
             } else {
+                // A Steam game launched with Steam not running starts Steam for it, in a unit of Steam's
+                // entry named as the game's launch (system launch/steam.rs).
+                if &*entry == "ff6" && rng.one_in(2) {
+                    w.units.push(LaunchUnit { key: clamshell_library::key_of("desktop:steam"), ..unit.clone() });
+                }
                 w.units.push(unit);
                 Event::Units(w.units.clone())
             }
@@ -1336,6 +1341,14 @@ fn check(s: &mut State, sent: &mut Sent, w: &World, effects: &[Effect], before: 
     for q in session.quitting_entries(s.clock().mono()) {
         ensure!(session.running(q).is_some(), "4: {q} quitting, not running");
         ensure!(!session.paused(q), "4: {q} quitting and paused");
+    }
+    // A launch quit or force killed before it showed a window runs only while a unit of it is listed; one
+    // whose launcher, started for it, is gone has been force killed (see `Session::follow_ours`,
+    // `Session::follow_launchers_started`).
+    for r in running.iter().filter(|r| !r.seen && session.windows_of(&r.id).next().is_none()) {
+        let quitting = session.quitting_entries(s.clock().mono()).any(|q| *q == r.id);
+        ensure!(!quitting || session.has_units(&r.key), "4: {} quit before it started, still running", r.id);
+        ensure!(r.launcher.as_ref().is_none_or(|u| session.units().contains(u)), "4: {} runs on after the launcher started for it ended", r.id);
     }
 
     // 5. The dock.

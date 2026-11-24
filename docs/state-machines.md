@@ -138,6 +138,7 @@ State: `Session.launching`, `running` (each with `origin: Ours | Found{pid} | Wi
 | Running(Ours) | unit gone while quit or force killed, no window seen yet | Idle | `RecordPlay`; logged at info | running `a_steam_game_force_killed_while_steam_starts_for_it_ends` |
 | Running(Ours) | unit gone, a mark and windows (or just started, no window yet) | Running(Windows) since its launch, its first window waited for `HANDOFF`, a launcher's game's `LAUNCHER_WAIT` | — | running `a_game_known_by_app_id_runs_on_by_its_windows_after_its_unit`, `a_game_handed_over_to_its_running_launcher_is_known_by_the_launchers_mark`; its window come and gone: as below, `a_launchers_game_ends_with_its_unit_once_its_window_has_closed` |
 | Running(Ours) | unit gone otherwise | Idle | `RecordPlay`; NotStarted if it never had a window or tray icon and isn't quitting | tests `a_launch_that_ends_without_a_window_didnt_start`; tray `a_program_with_only_a_tray_icon_started` |
+| Running(Ours or Windows), unseen | the unit of its launcher started for it (Steam started for a Steam game, named with the game's launch's time and counter), once listed, gone: killed, failed or exited | Quitting(ended), then Idle with its unit | as ForceKill; NotStarted notice and a warn, unless already quitting | running `a_steam_game_ends_when_the_steam_started_for_it_ends_first`; once its window came, nothing: `steam_ending_after_its_games_window_came_leaves_the_game` |
 | Running(Windows, unseen) | a new stray window before `until` | Running(Windows, seen) | Move, Focus | running `a_file_handed_…` |
 | Running(Windows, unseen) | past `until` | Idle, no play | — | running `a_file_handed_…` |
 | Running(Windows, unseen) | quit or force killed | Idle, no play; logged at info | — | running `a_launchers_game_force_killed_before_its_window_ends_at_once` |
@@ -166,6 +167,7 @@ second of the state's clock (the 1 s tick), so snapshots, at a fixed clock, are 
     starting --its unit listed, no window yet--> starting, as long as the game takes (a Steam game's first start: minutes)
     starting --its window comes (seen), LaunchFailed, no answer in LAUNCH_WAIT, the unit gone without a window--> not starting (NotStarted notice where the launch failed)
     starting --quit or force killed, its unit gone--> not starting
+    starting --the launcher started for it (Steam) gone before its window--> not starting [force kill, NotStarted notice]
     starting (listed) --Home or another launch in front--> not starting (no longer waited for in front)
 
 "LAUNCHER first" (`Session::launcher_first`) only while the launcher of the entry's game (Steam, Heroic,

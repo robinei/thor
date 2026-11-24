@@ -874,6 +874,50 @@ fn a_steam_game_force_killed_while_steam_starts_for_it_ends() {
     assert!(!s.session().starting("ff6"));
 }
 
+/// A Steam game whose Steam, started for it, is force killed, or exits or fails on its own, before the
+/// game's window came won't come: its launch is force killed (the follower would wait for Steam's
+/// launcher for two minutes), and the game ends with its unit. Logged, with a notice that it didn't start.
+#[test]
+fn a_steam_game_ends_when_the_steam_started_for_it_ends_first() {
+    let mut s = steam_ff6();
+    let (game, steam) = steam_started_for_ff6(&mut s);
+    s.applied(Event::tick(1021));
+    assert_eq!(force_kill(&mut s, "desktop:steam"), vec![Effect::EndRun { key: key("desktop:steam"), force: true }]);
+    assert!(s.session().starting("ff6"), "until Steam's unit is gone");
+    s.take_log().for_each(drop);
+    let fx = s.applied(Event::Units(vec![game.clone()]));
+    assert!(fx.contains(&Effect::EndRun { key: key("ff6"), force: true }), "its follower killed: {fx:?}");
+    assert!(logged(&mut s, &format!("ff6: {}, started for it, ended before it started: given up", steam.name())));
+    assert!(matches!(notice(&s), Some(crate::bottom::notice::NoticeKind::NotStarted(_))), "{:?}", notice(&s));
+    assert!(s.session().running("desktop:steam").is_none());
+    let fx = s.applied(Event::Units(vec![]));
+    assert!(!fx.iter().any(|e| matches!(e, Effect::EndRun { .. })), "not killed again: {fx:?}");
+    assert!(s.session().running("ff6").is_none(), "ended with its unit");
+    assert!(!s.session().starting("ff6"));
+
+    // The same with Steam exiting on its own: nothing was asked of either.
+    let mut s = steam_ff6();
+    let (game, _) = steam_started_for_ff6(&mut s);
+    s.applied(Event::tick(1005));
+    let fx = s.applied(Event::Units(vec![game]));
+    assert!(fx.contains(&Effect::EndRun { key: key("ff6"), force: true }), "{fx:?}");
+    s.applied(Event::Units(vec![]));
+    assert!(s.session().running("ff6").is_none() && !s.session().starting("ff6"));
+}
+
+/// Steam started for a game and running on after the game's window came is the game's no more: Steam
+/// ending then doesn't touch the game.
+#[test]
+fn steam_ending_after_its_games_window_came_leaves_the_game() {
+    let mut s = steam_ff6();
+    let (game, _) = steam_started_for_ff6(&mut s);
+    s.observed(vec![win_of(7, "steam_app_620", &game)]);
+    assert!(!s.session().starting("ff6"));
+    let fx = s.applied(Event::Units(vec![game]));
+    assert!(!fx.iter().any(|e| matches!(e, Effect::EndRun { .. })), "{fx:?}");
+    assert!(s.session().running("ff6").is_some());
+}
+
 /// A Heroic game, waiting by its windows for Heroic to start it, force killed before its window came
 /// has ended at once rather than after [`LAUNCHER_WAIT`].
 #[test]
