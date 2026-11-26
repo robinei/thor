@@ -200,9 +200,12 @@ class BootRecovery(unittest.TestCase):
         }, esp / 'KERNEL')
         m.command('pacman', f'echo {m.root}/usr/lib/modules/new/Image')
         m.command('findmnt', 'echo /dev/mmcblk0p2')
-        m.command('lsblk', 'echo mmcblk0')
+        m.command('lsblk', f'''case "$*" in
+    *PARTTYPE*) printf '/dev/mmcblk0p1 c12a7328-f81f-11d2-ba4b-00a0c93ec93b\\n/dev/mmcblk0p2 0fc63daf-8483-4772-8e79-3d69d8477de4\\n' ;;
+    *) echo mmcblk0 ;;
+esac''')
         m.command('mountpoint', 'exit 0')
-        m.command('mount')
+        m.command('mount', f'echo "$@" >> {m.root}/mounts')
         m.command('umount')
         m.command('sync', f'echo sync >> {m.root}/events')
         m.command('mkinitcpio', f"printf 'new initramfs.img' > {m.root}/boot/initramfs-thor.img")
@@ -321,6 +324,29 @@ for last; do :; done; echo "mv ${{last#{m.root}/run/thor-esp/}}" >> {m.root}/eve
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(self.entry(m, 'thor.conf')['options'], expected)
                 self.assertEqual(bootimg.read(m.root / 'run/thor-esp/KERNEL')['cmdline'], expected)
+
+    def test_the_fat_partition_is_the_efi_system_partition_of_the_roots_disk(self):
+        m = self.machine()
+        m.command('mountpoint', 'exit 1')
+        m.command('findmnt', 'echo /dev/sda20')
+        m.command('lsblk', f'''case "$*" in
+    *PARTTYPE*) printf '/dev/sda1 ebd0a0a2-b9e5-4433-87c0-68b6b72699c7\\n/dev/sda17 0fc63daf-8483-4772-8e79-3d69d8477de4\\n/dev/sda18 c12a7328-f81f-11d2-ba4b-00a0c93ec93b\\n' ;;
+    *) echo sda ;;
+esac''')
+        result = self.run_boot(m)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((m.root / 'mounts').read_text(), f'/dev/sda18 {m.root}/run/thor-esp\n')
+
+    def test_a_disk_with_no_or_several_efi_system_partitions_is_refused(self):
+        for listing in ['/dev/sda1 0fc63daf-8483-4772-8e79-3d69d8477de4',
+                        '/dev/sda1 c12a7328-f81f-11d2-ba4b-00a0c93ec93b\\n/dev/sda2 c12a7328-f81f-11d2-ba4b-00a0c93ec93b']:
+            with self.subTest(listing=listing):
+                m = self.machine()
+                m.command('lsblk', f'''case "$*" in *PARTTYPE*) printf '{listing}\\n' ;; *) echo sda ;; esac''')
+                result = self.run_boot(m)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn('not one EFI system partition', result.stdout)
+                self.assertFalse((m.root / 'mounts').exists())
 
     def test_the_loaders_menu_timeout_becomes_0_and_its_other_lines_stay(self):
         m = self.machine()

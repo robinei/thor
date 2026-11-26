@@ -1,6 +1,6 @@
 #!/bin/bash
-# Puts the kernel (linux-thor's), our initramfs and the command line in force on the root's card's FAT
-# partition, both ways the card boots: as one selected slot for systemd-boot (which it updates too: the kernel,
+# Puts the kernel (linux-thor's), our initramfs and the command line in force on the FAT partition of the
+# root's disk, both ways it boots: as one selected slot for systemd-boot (which it updates too: the kernel,
 # Thor's device tree and initramfs; the loader entry's options line is the command line), and in
 # /KERNEL for the ABL, repacked (checked before it replaces the old one). It adds the options every
 # Thor boots with to the entry's, and sets the loader's menu timeout to 0. The slot left stays as a second
@@ -26,10 +26,12 @@ echo "thor-boot: kernel and initramfs $kver"
 mkinitcpio -k "$kver" -c /usr/lib/thor/mkinitcpio.conf -g /boot/initramfs-thor.img > /var/log/thor-mkinitcpio.log 2>&1 \
     || { tail -20 /var/log/thor-mkinitcpio.log; exit 1; }
 
-# The FAT partition: the first on the card the root is on (another disk may have one too).
+# The FAT partition: the EFI system partition on the disk the root is on (the SD card's partition 1;
+# on internal storage, after Android's). Another disk may have one too.
 part=$(findmnt -nvo SOURCE /)
 disk=/dev/$(lsblk -ndo PKNAME "$part")
-case $disk in *[0-9]) esp=${disk}p1 ;; *) esp=${disk}1 ;; esac
+esp=$(lsblk -nrpo NAME,PARTTYPE "$disk" | awk '$2 == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" { print $1 }')
+[ "$(wc -w <<< "$esp")" = 1 ] || { echo "thor-boot: not one EFI system partition on $disk: ${esp:-none}"; exit 1; }
 mnt=/run/thor-esp
 work=$(mktemp -d)
 mkdir -p "$mnt"
