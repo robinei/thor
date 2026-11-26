@@ -774,9 +774,9 @@ Controller(Step(1, 1))
   Save Controllers
   Players(..)
 -- device-controllers.png
-Pointer(Activate(Device(Sticks)))
-  CalibrateSticks
--- device-sticks.png
+Pointer(Activate(Device(Calibration)))
+  CalibrateController
+-- device-calibration.png
 -- device-password.png
 == group help.png
 Tick 1760000000

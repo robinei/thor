@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use crate::HardwareKey;
 use crate::bottom::keyboard::{KeyPos, slot};
-use crate::device_view::SticksEvent;
+use crate::device_view::CalibrationEvent;
 use crate::idle::{IdleEvent, Stage};
 use crate::keymap::Dir;
 use crate::keymap::{Button, Input};
@@ -159,7 +159,7 @@ impl World {
                 Effect::Launch { entry, unit, .. } => self.launches.push((entry.clone(), unit.clone())),
                 Effect::EndRun { key, .. } => self.ending.push(key.clone()),
                 Effect::Compositor(Compositor::Close(ids)) => self.closing.extend(ids),
-                Effect::CalibrateSticks => self.sticks = true,
+                Effect::CalibrateController => self.sticks = true,
                 Effect::CalibrateGyro => self.gyro = true,
                 Effect::CalibrateRefresh => self.refresh = true,
                 Effect::Account(_) => self.account = true,
@@ -280,7 +280,7 @@ fn targets(rng: &mut Rng, s: &State) -> Vec<Id> {
                 DeviceId::Zone,
                 DeviceId::Password,
                 DeviceId::Ssh,
-                DeviceId::Sticks,
+                DeviceId::Calibration,
                 DeviceId::Gyro,
                 DeviceId::Refresh,
                 DeviceId::EditLibrary,
@@ -636,17 +636,17 @@ fn draw_once(rng: &mut Rng, s: &State, w: &mut World, clock: &mut u64) -> Option
             0 if w.sticks => {
                 if rng.one_in(3) {
                     w.sticks = false;
-                    Event::Sticks(SticksEvent::Done("pad".into(), None))
+                    Event::Calibration(CalibrationEvent::Done("pad".into(), None))
                 } else {
-                    let rest = crate::device_view::sticks::StickAxis { low: 0, centre: 0, high: 0 };
-                    let p = crate::device_view::sticks::Progress {
-                        phase: crate::device_view::sticks::Phase::Turn,
+                    let rest = crate::device_view::calibration::StickAxis { low: 0, centre: 0, high: 0 };
+                    let p = crate::device_view::calibration::Progress {
+                        phase: crate::device_view::calibration::Phase::Turn,
                         now: [0; 4],
                         seen: [rest; 4],
                         min: -1024,
                         max: 1024,
                     };
-                    Event::Sticks(SticksEvent::Progress(p))
+                    Event::Calibration(CalibrationEvent::Progress(p))
                 }
             }
             1 if w.gyro => {

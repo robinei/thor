@@ -806,9 +806,9 @@ start Device(Wifi); back Activate Device(Close)
 Device(Wifi): ^- vDevice(Zone) <- >Device(Players)
 Device(Zone): ^Device(Wifi) vDevice(Password) <- >Device(Players)
 Device(Password): ^Device(Zone) vDevice(Ssh) <- >Device(Players)
-Device(Ssh): ^Device(Password) vDevice(Sticks) <- >Device(Players)
-Device(Sticks): ^Device(Ssh) vDevice(Gyro) <- >Device(Players)
-Device(Gyro): ^Device(Sticks) vDevice(Refresh) <- >Device(Players)
+Device(Ssh): ^Device(Password) vDevice(Calibration) <- >Device(Players)
+Device(Calibration): ^Device(Ssh) vDevice(Gyro) <- >Device(Players)
+Device(Gyro): ^Device(Calibration) vDevice(Refresh) <- >Device(Players)
 Device(Refresh): ^Device(Gyro) vDevice(EditLibrary) <- >Device(Players)
 Device(EditLibrary): ^Device(Refresh) vDevice(Close) <- >Device(Players)
 Device(Close): ^Device(EditLibrary) vTab(Touchpad) <- >Device(Players)
@@ -822,25 +822,25 @@ start Device(Wifi); back Activate Device(Close)
 Device(Wifi): ^- vDevice(Zone) <- >Device(Players)
 Device(Zone): ^Device(Wifi) vDevice(Password) <- >Device(Players)
 Device(Password): ^Device(Zone) vDevice(Ssh) <- >Device(Controller(0))
-Device(Ssh): ^Device(Password) vDevice(Sticks) <- >Device(Controller(1))
-Device(Sticks): ^Device(Ssh) vDevice(Gyro) <- >Device(Controller(2))
-Device(Gyro): ^Device(Sticks) vDevice(Refresh) <- >Device(Controller(2))
+Device(Ssh): ^Device(Password) vDevice(Calibration) <- >Device(Controller(1))
+Device(Calibration): ^Device(Ssh) vDevice(Gyro) <- >Device(Controller(2))
+Device(Gyro): ^Device(Calibration) vDevice(Refresh) <- >Device(Controller(2))
 Device(Refresh): ^Device(Gyro) vDevice(EditLibrary) <- >Device(Controller(2))
 Device(EditLibrary): ^Device(Refresh) vDevice(Close) <- >Device(Controller(2))
 Device(Close): ^Device(EditLibrary) vTab(Touchpad) <- >Device(Controller(2))
 Device(Players): ^Device(Wifi) vDevice(Controller(0)) <[Controller(StepCount(-1))] >[Controller(StepCount(1))]
 Device(Controller(0)): ^Device(Players) vDevice(Controller(1)) <[Controller(Step(0, -1))] >[Controller(Step(0, 1))]
 Device(Controller(1)): ^Device(Controller(0)) vDevice(Controller(2)) <[Controller(Step(1, -1))] >[Controller(Step(1, 1))]
-Device(Controller(2)): ^Device(Controller(1)) vDevice(Sticks) <[Controller(Step(2, -1))] >[Controller(Step(2, 1))]
-== device-sticks.png (top; the pad on both screens)
-start Device(Sticks); back Activate Device(Close)
+Device(Controller(2)): ^Device(Controller(1)) vDevice(Calibration) <[Controller(Step(2, -1))] >[Controller(Step(2, 1))]
+== device-calibration.png (top; the pad on both screens)
+start Device(Calibration); back Activate Device(Close)
 -- screen
 Device(Wifi): ^- vDevice(Zone) <- >-
 Device(Zone): ^Device(Wifi) vDevice(Password) <- >-
 Device(Password): ^Device(Zone) vDevice(Ssh) <- >-
-Device(Ssh): ^Device(Password) vDevice(Sticks) <- >-
-Device(Sticks): ^Device(Ssh) vDevice(Gyro) <- >-
-Device(Gyro): ^Device(Sticks) vDevice(Refresh) <- >-
+Device(Ssh): ^Device(Password) vDevice(Calibration) <- >-
+Device(Calibration): ^Device(Ssh) vDevice(Gyro) <- >-
+Device(Gyro): ^Device(Calibration) vDevice(Refresh) <- >-
 Device(Refresh): ^Device(Gyro) vDevice(EditLibrary) <- >-
 Device(EditLibrary): ^Device(Refresh) vDevice(Close) <- >-
 Device(Close): ^Device(EditLibrary) vTab(Touchpad) <- >-

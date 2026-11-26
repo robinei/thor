@@ -1,11 +1,11 @@
 //! Stick calibration. For each axis it records the centre, where the axis rests on this controller, and
 //! the extremes, how far it goes each way. These vary from unit to unit: PB-OS found the Thor's travel
 //! between about 600 and 2000 counts from the centre. Raw values are mapped through them to the range the
-//! controller reports ([`Sticks::correct`]) before anything reads them. When an axis goes past an
-//! extreme, the extreme widens ([`Sticks::widen`]).
+//! controller reports ([`Calibration::correct`]) before anything reads them. When an axis goes past an
+//! extreme, the extreme widens ([`Calibration::widen`]).
 //!
 //! The pad thread runs a calibration (`clamshell_system`'s `input::pad::calibrator`) and sends its
-//! [`Progress`] to show and the [`Sticks`] it ends with.
+//! [`Progress`] to show and the [`Calibration`] it ends with.
 
 use std::collections::BTreeMap;
 
@@ -24,19 +24,19 @@ pub struct StickAxis {
 
 /// A controller's sticks, calibrated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Sticks {
-    pub axes: [StickAxis; AXES],
+pub struct Calibration {
+    pub sticks: [StickAxis; AXES],
 }
 
 /// The calibrations, by controller name.
-pub type Calibrations = BTreeMap<String, Sticks>;
+pub type Calibrations = BTreeMap<String, Calibration>;
 
-impl Sticks {
+impl Calibration {
     /// Maps axis `i`'s raw `value` into the controller's range, `min`..`max`, centred on its middle. The
     /// centre maps to the middle and each extreme to its end, and the result is clamped. (Worked out in
     /// i64: a calibration is read from a file, and any i32 may be in it.)
     pub fn correct(&self, i: usize, value: i32, min: i32, max: i32) -> i32 {
-        let Some(a) = self.axes.get(i) else { return value };
+        let Some(a) = self.sticks.get(i) else { return value };
         let [value, min, max, low, centre, high] = [value, min, max, a.low, a.centre, a.high].map(i64::from);
         let mid = (min + max) / 2;
         let (span, out) = if value >= centre { (high - centre, max - mid) } else { (centre - low, mid - min) };
@@ -50,7 +50,7 @@ impl Sticks {
     /// Axis `i` went to `value`. If that is past an extreme, the extreme moves out to it, for a stick that
     /// goes further than when it was calibrated. Returns whether it moved.
     pub fn widen(&mut self, i: usize, value: i32) -> bool {
-        let Some(a) = self.axes.get_mut(i) else { return false };
+        let Some(a) = self.sticks.get_mut(i) else { return false };
         if value > a.high {
             a.high = value;
         } else if value < a.low {
@@ -90,24 +90,24 @@ mod tests {
 
     #[test]
     fn a_raw_value_maps_through_its_centre_and_extremes() {
-        let s = Sticks { axes: [StickAxis { low: -800, centre: 30, high: 900 }; AXES] };
+        let s = Calibration { sticks: [StickAxis { low: -800, centre: 30, high: 900 }; AXES] };
         assert_eq!(s.correct(0, 30, -1024, 1024), 0, "the centre to the middle");
         assert_eq!(s.correct(0, 900, -1024, 1024), 1024, "the high extreme to the end");
         assert_eq!(s.correct(0, -800, -1024, 1024), -1024);
         assert_eq!(s.correct(0, 1300, -1024, 1024), 1024, "past it: clamped");
         assert_eq!(s.correct(0, 465, -1024, 1024), 512, "halfway");
         assert_eq!(s.correct(9, 465, -1024, 1024), 465, "no such axis: as it is");
-        let wide = Sticks { axes: [StickAxis { low: i32::MIN, centre: i32::MAX, high: i32::MAX }; AXES] };
+        let wide = Calibration { sticks: [StickAxis { low: i32::MIN, centre: i32::MAX, high: i32::MAX }; AXES] };
         assert_eq!(wide.correct(0, i32::MIN, i32::MIN, i32::MAX), i32::MIN, "the whole of i32: no overflow");
     }
 
     #[test]
     fn an_extreme_passed_widens() {
-        let mut s = Sticks { axes: [StickAxis { low: -800, centre: 0, high: 800 }; AXES] };
+        let mut s = Calibration { sticks: [StickAxis { low: -800, centre: 0, high: 800 }; AXES] };
         assert!(s.widen(1, 950));
-        assert_eq!(s.axes[1].high, 950);
+        assert_eq!(s.sticks[1].high, 950);
         assert!(!s.widen(1, 100), "within: nothing");
         assert!(s.widen(1, -900));
-        assert_eq!(s.axes[1].low, -900);
+        assert_eq!(s.sticks[1].low, -900);
     }
 }

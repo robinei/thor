@@ -1,8 +1,8 @@
-//! The sticks' calibration in the pad thread (see `clamshell_state::device_view::sticks`; the calibration itself
+//! The sticks' calibration in the pad thread (see `clamshell_state::device_view::calibration`; the calibration itself
 //! is [`super::calibrator`]).
 //!
 //! The controller's raw stick values are corrected through its calibration as they come in
-//! ([`Sticks::correct`]), before the router or anything else reads them. A value past an extreme widens
+//! ([`Calibration::correct`]), before the router or anything else reads them. A value past an extreme widens
 //! the calibration for this session.
 //!
 //! When a calibration is asked for, it is fed the raw values. The router doesn't get the sticks in the
@@ -11,7 +11,7 @@
 
 use std::time::{Duration, Instant};
 
-use clamshell_state::device_view::sticks::{AXES, Sticks};
+use clamshell_state::device_view::calibration::{AXES, Calibration};
 use evdev::AbsoluteAxisCode;
 
 use super::calibrator::{Calibrator, Step};
@@ -32,10 +32,10 @@ fn index(code: AbsoluteAxisCode) -> Option<usize> {
 
 /// A controller's sticks: their current raw values, their calibration if any, and any calibration in
 /// progress.
-pub(crate) struct StickState {
+pub(crate) struct Correction {
     range: Range,
     raw: [i32; AXES],
-    pub(crate) sticks: Option<Sticks>,
+    pub(crate) calibration: Option<Calibration>,
     calibrating: Option<Calibrating>,
 }
 
@@ -48,16 +48,16 @@ struct Calibrating {
 
 /// What a calibration said.
 pub(crate) enum Said {
-    Progress(clamshell_state::device_view::sticks::Progress),
-    Done(Option<Sticks>),
+    Progress(clamshell_state::device_view::calibration::Progress),
+    Done(Option<Calibration>),
 }
 
-impl StickState {
+impl Correction {
     /// The state for a controller whose sticks' range is `range`, with its current axes in `snapshot` and
     /// its calibration in `sticks`. The snapshot's stick values are corrected.
-    pub(crate) fn new(range: Range, sticks: Option<Sticks>, snapshot: &mut PadSnapshot) -> StickState {
+    pub(crate) fn new(range: Range, sticks: Option<Calibration>, snapshot: &mut PadSnapshot) -> Correction {
         let raw = STICK_AXES.map(|c| snapshot.value(c).unwrap_or((range.min + range.max) / 2));
-        let state = StickState { range, raw, sticks, calibrating: None };
+        let state = Correction { range, raw, calibration: sticks, calibrating: None };
         for (i, &code) in STICK_AXES.iter().enumerate() {
             if let Some(&v) = raw.get(i) {
                 snapshot.update(Raw::abs(code, state.corrected(i, v)));
@@ -72,7 +72,7 @@ impl StickState {
     }
 
     fn corrected(&self, i: usize, v: i32) -> i32 {
-        self.sticks.map_or(v, |s| s.correct(i, v, self.range.min, self.range.max))
+        self.calibration.map_or(v, |s| s.correct(i, v, self.range.min, self.range.max))
     }
 
     /// Starts a calibration now.
@@ -94,7 +94,7 @@ impl StickState {
             if calibrating {
                 return false;
             }
-            if let Some(s) = self.sticks.as_mut() {
+            if let Some(s) = self.calibration.as_mut() {
                 s.widen(i, value);
             }
             *r = Raw::abs(code, self.corrected(i, value));
@@ -117,7 +117,7 @@ impl StickState {
             }
             Step::Done(sticks) => {
                 self.calibrating = None;
-                self.sticks = Some(sticks);
+                self.calibration = Some(sticks);
                 (Some(Said::Done(Some(sticks))), None)
             }
             Step::Failed => {
@@ -132,16 +132,16 @@ impl StickState {
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
-    use clamshell_state::device_view::sticks::StickAxis;
+    use clamshell_state::device_view::calibration::StickAxis;
 
-    fn state(sticks: Option<Sticks>) -> StickState {
+    fn state(sticks: Option<Calibration>) -> Correction {
         let axes = STICK_AXES.iter().map(|&code| super::super::route::Axis { code, value: 0, rest: 0 }).collect();
-        StickState::new(Range { min: -1024, max: 1024 }, sticks, &mut PadSnapshot::new(axes))
+        Correction::new(Range { min: -1024, max: 1024 }, sticks, &mut PadSnapshot::new(axes))
     }
 
     #[test]
     fn stick_values_are_corrected_and_the_rest_left_alone() {
-        let sticks = Sticks { axes: [StickAxis { low: -800, centre: 20, high: 820 }; AXES] };
+        let sticks = Calibration { sticks: [StickAxis { low: -800, centre: 20, high: 820 }; AXES] };
         let mut s = state(Some(sticks));
         let mut raws = vec![Raw::abs(AbsoluteAxisCode::ABS_X, 820), Raw::abs(AbsoluteAxisCode::ABS_Z, 300), Raw::abs(AbsoluteAxisCode::ABS_RY, 20)];
         s.take(&mut raws);
@@ -149,7 +149,7 @@ mod tests {
         // A value past the extreme widens it, so the next value there maps to the end.
         let mut raws = vec![Raw::abs(AbsoluteAxisCode::ABS_X, 900)];
         s.take(&mut raws);
-        assert_eq!(s.sticks.unwrap().axes[0].high, 900);
+        assert_eq!(s.calibration.unwrap().sticks[0].high, 900);
     }
 
     #[test]
@@ -170,7 +170,7 @@ mod tests {
         assert_eq!(raws, vec![Raw::abs(AbsoluteAxisCode::ABS_Z, 300)], "the sticks the calibration's alone");
         // Let go for a second, push each stick to each side, then let go again.
         let mut at = t0;
-        let mut feed = |s: &mut StickState, v: [i32; 4], ms: u64| -> Option<Said> {
+        let mut feed = |s: &mut Correction, v: [i32; 4], ms: u64| -> Option<Said> {
             let mut last = None;
             for _ in 0..ms / 30 {
                 let mut raws: Vec<Raw> = STICK_AXES.iter().zip(v).map(|(&c, v)| Raw::abs(c, v)).collect();
@@ -189,6 +189,6 @@ mod tests {
         let said = feed(&mut s, [0; 4], 700);
         assert!(matches!(said, Some(Said::Done(Some(_)))), "calibrated");
         assert!(!s.calibrating());
-        assert!(s.sticks.is_some(), "and kept for the controller");
+        assert!(s.calibration.is_some(), "and kept for the controller");
     }
 }

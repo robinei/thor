@@ -13,7 +13,7 @@
 //!   - `curves/named-<name>.json` holds one HDR curve, named the same way as keymaps.
 //!   - `lights/named-<name>.json` holds one set of stick lights, named the same way.
 //!   - `window-rules.json`, `dock.json`, `autostart.json`, `favourites.json`, `resume.json` (where the Library
-//!     and the second screen were), `sticks.json` (the sticks' calibrations, by controller),
+//!     and the second screen were), `calibration.json` (the controllers' calibrations, by controller),
 //!     `controllers.json` (how many players there are, and every controller seen, by key, with its name and player), `brightness.json`, `clock.json`, and `first-start.json` (whether the first start is over, see
 //!     `clamshell_state::setup`).
 //! - `plays.jsonl` has one line per play: the entry's id, the start in seconds since the epoch and the
@@ -149,7 +149,7 @@ impl Store {
             Save::Dock(list) => write_json(&self.file("dock.json"), &ids(list)),
             Save::Autostart(list) => write_json(&self.file("autostart.json"), &ids(list)),
             Save::FirstStartDone => write_json(&self.file("first-start.json"), &FirstStartFile { done: true }),
-            Save::Sticks(c) => write_json(&self.file("sticks.json"), c),
+            Save::Calibrations(c) => write_json(&self.file("calibration.json"), c),
             Save::Controllers(c) => write_json(&self.file("controllers.json"), c),
         }
     }
@@ -327,8 +327,8 @@ impl Store {
     }
 
     /// The sticks' calibrations, by controller.
-    pub fn sticks(&self) -> clamshell_state::device_view::sticks::Calibrations {
-        read_json(&self.file("sticks.json")).unwrap_or_default()
+    pub fn calibrations(&self) -> clamshell_state::device_view::calibration::Calibrations {
+        read_json(&self.file("calibration.json")).unwrap_or_default()
     }
 
     /// How many players there are, and every controller seen with its player.
@@ -504,7 +504,7 @@ fn file_of(write: &Write) -> &'static str {
             Save::Dock(_) => "dock.json",
             Save::Autostart(_) => "autostart.json",
             Save::FirstStartDone => "first-start.json",
-            Save::Sticks(_) => "sticks.json",
+            Save::Calibrations(_) => "calibration.json",
             Save::Controllers(_) => "controllers.json",
         },
     }
@@ -633,7 +633,8 @@ mod tests {
     fn damaged_files_read_as_never_saved() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
-        for name in ["window-rules.json", "dock.json", "autostart.json", "resume.json", "first-start.json", "sticks.json", "clock.json", "brightness.json"] {
+        for name in ["window-rules.json", "dock.json", "autostart.json", "resume.json", "first-start.json", "calibration.json", "clock.json", "brightness.json"]
+        {
             std::fs::write(dir.join(name), b"{ not json \xff").unwrap();
         }
         let store = Store::open(dir);
@@ -641,7 +642,7 @@ mod tests {
         assert!(store.autostart().is_empty());
         assert!(store.resume().is_none());
         assert!(!store.first_start_done(), "the Device view opens again");
-        assert!(store.sticks().is_empty());
+        assert!(store.calibrations().is_empty());
         assert!(!store.twelve_hour());
         assert_eq!(store.brightness(), Brightness::default());
     }

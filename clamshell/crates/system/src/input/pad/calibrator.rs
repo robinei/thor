@@ -1,9 +1,9 @@
 //! Calibrating the sticks. The sticks are let go, and a still second gives the centres. Then they are
 //! turned around their edges until every axis has gone far each way, and then let go again. If that
 //! doesn't happen in time, the calibration is given up. The result is a
-//! `clamshell_state::device_view::sticks::Sticks`.
+//! `clamshell_state::device_view::calibration::Calibration`.
 
-use clamshell_state::device_view::sticks::{AXES, Phase, Progress, StickAxis, Sticks};
+use clamshell_state::device_view::calibration::{AXES, Calibration, Phase, Progress, StickAxis};
 
 /// The sticks count as still when every axis has stayed within this fraction of half the controller's
 /// range since the last move. That is 40 counts on the Thor's ±1024.
@@ -35,7 +35,7 @@ pub(crate) struct Calibrator {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Step {
     Going(Progress),
-    Done(Sticks),
+    Done(Calibration),
     /// Given up, because the sticks weren't let go or weren't turned far enough in time.
     Failed,
 }
@@ -91,7 +91,7 @@ impl Calibrator {
                 }
             }
             // Still widening, since the turning goes on past halfway, out to the edges.
-            Phase::Release if still_for >= DONE_FOR => return Step::Done(Sticks { axes: self.seen }),
+            Phase::Release if still_for >= DONE_FOR => return Step::Done(Calibration { sticks: self.seen }),
             Phase::Release => self.widen(now),
             _ => {}
         }
@@ -145,8 +145,8 @@ mod tests {
         assert_eq!(p.seen[0].high, 900, "and still widening past it");
         hold(&mut c, [800, 0, 800, 0], &mut at, 100);
         let Step::Done(s) = hold(&mut c, rest, &mut at, 600) else { panic!("done") };
-        assert_eq!(s.axes[0], StickAxis { low: -700, centre: 20, high: 900 });
-        assert_eq!(s.axes[1], StickAxis { low: -750, centre: -15, high: 900 });
+        assert_eq!(s.sticks[0], StickAxis { low: -700, centre: 20, high: 900 });
+        assert_eq!(s.sticks[1], StickAxis { low: -750, centre: -15, high: 900 });
     }
 
     #[test]

@@ -188,8 +188,8 @@ pub struct Init {
     /// This is ClamShell's first start: Setup hasn't been finished with Done yet, so it shows (see
     /// [`setup`]).
     pub first_start: bool,
-    /// The sticks' calibrations, by controller (see [`crate::device_view::sticks`]).
-    pub sticks: crate::device_view::sticks::Calibrations,
+    /// The controllers' calibrations (see [`crate::device_view::calibration`]).
+    pub calibrations: crate::device_view::calibration::Calibrations,
     /// How many players there are, and every controller seen with its player (see
     /// [`crate::device_view::controllers`]).
     pub controllers: crate::device_view::controllers::Saved,
@@ -280,7 +280,7 @@ impl State {
             session: Session::new(init.autostart, init.device_session, init.window_rules),
             dock: init.dock,
             setup: setup::Setup::new(init.first_start, init.account),
-            device_view: device_view::DeviceView::new(init.sticks, init.controllers),
+            device_view: device_view::DeviceView::new(init.calibrations, init.controllers),
             ..State::default()
         };
         if let Some(resume) = &init.resume {
@@ -551,7 +551,7 @@ impl State {
                 self.bottom.notice_mut().show(NoticeKind::WithoutSettings(title), now);
             }
             Event::Screenshot(result) => self.bottom.notice_mut().show(NoticeKind::Screenshot(result), now),
-            Event::Sticks(event) => self.device_view.sticks_event(event, now, out),
+            Event::Calibration(event) => self.device_view.calibration_event(event, now, out),
             Event::Controller(event) => self.device_view.controller_event(event, self.bottom.notice_mut(), now, out),
             Event::RefreshCalibrated(result) => self.refresh_calibrated(result),
             Event::Restarted(thread) => self.restarted(thread, now, out),

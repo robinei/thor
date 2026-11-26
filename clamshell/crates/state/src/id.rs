@@ -302,7 +302,7 @@ pub enum DeviceId {
     Password,
     Ssh,
     /// Calibrates the sticks.
-    Sticks,
+    Calibration,
     /// Calibrates the gyro.
     Gyro,
     /// Calibrates the top screen's refresh rate.

@@ -11,7 +11,7 @@ use std::path::Path;
 use clamshell_state::Control;
 use clamshell_state::DeviceId;
 use clamshell_state::bottom::keyboard::{Key, Modifier, Named};
-use clamshell_state::device_view::SticksEvent;
+use clamshell_state::device_view::CalibrationEvent;
 use clamshell_state::keymap::{Actuation, Button, Dir, Input, Layer, MouseButton, Output, PadOut, Param, Side};
 use clamshell_state::levels::Level;
 use clamshell_state::library_view::edit::EditId;
@@ -828,7 +828,11 @@ pub fn shots(now: u64) -> Result<Vec<Group>, ParseError> {
                 shot("device-unavailable.png", Top, open_device().into_iter().chain([Reading::Time(demo::time_zones()).into()]).collect()),
                 shot("device.png", Top, vec![Reading::Account(clamshell_state::setup::account::Account::Read { password: true, ssh: false }).into()]),
                 shot("device-controllers.png", Top, demo::controllers()),
-                shot("device-sticks.png", Top, vec![tap(Id::Device(DeviceId::Sticks)), Event::Sticks(SticksEvent::Progress(demo::sticks_progress()))]),
+                shot(
+                    "device-calibration.png",
+                    Top,
+                    vec![tap(Id::Device(DeviceId::Calibration)), Event::Calibration(CalibrationEvent::Progress(demo::calibration_progress()))],
+                ),
                 shot("device-password.png", Bottom, [tap(Id::Device(DeviceId::Password))].into_iter().chain(control::type_text("secret")?).collect()),
             ],
         ),

@@ -58,7 +58,7 @@ pub(crate) fn saved(paths: &Paths) -> Init {
         brightness: store.brightness(),
         twelve_hour: store.twelve_hour(),
         first_start: !store.first_start_done(),
-        sticks: store.sticks(),
+        calibrations: store.calibrations(),
         controllers: store.controllers(),
         dock: store.dock(),
         autostart: store.autostart(),
@@ -85,7 +85,7 @@ pub(crate) fn run(env: &Env, paths: Paths, sources: &Sources, host: Host) -> Res
     raise_open_files();
     let device_session = host == Host::Drm;
     let saved = saved(&paths);
-    let sticks = saved.sticks.clone();
+    let calibrations = saved.calibrations.clone();
     let players = clamshell_state::device_view::controllers::Players {
         count: saved.controllers.players,
         of: saved.controllers.controllers.iter().map(|c| (c.key.clone(), c.player)).collect(),
@@ -137,7 +137,7 @@ pub(crate) fn run(env: &Env, paths: Paths, sources: &Sources, host: Host) -> Res
         let system_config = wiring::Config {
             profile: env.profile,
             gamepad: env.gamepad.clone(),
-            sticks,
+            calibrations,
             players,
             device_session,
             clipboard_display: displays.socket,

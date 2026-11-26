@@ -12,8 +12,8 @@
 //! password and remote login show as unavailable.
 
 use clamshell_state::device_view::Refresh;
+use clamshell_state::device_view::calibration::{Phase, Progress, StickAxis};
 use clamshell_state::device_view::controllers::{ControllerEvent, Player};
-use clamshell_state::device_view::sticks::{Phase, Progress, StickAxis};
 use clamshell_state::{DeviceId, Event, Id, State};
 
 use super::time::Name;
@@ -95,13 +95,13 @@ pub(super) fn app(f: &mut Frame, screen: Rect) {
     // The controller and the screen.
     col.skip(row_h * GAP);
     let sticks = col.take(row_h);
-    let value = match (device.sticks(), device.sticks_failed(), device.calibrations().is_empty()) {
+    let value = match (device.calibration(), device.calibration_failed(), device.calibrations().is_empty()) {
         (Some(_), _, _) => "Calibrating",
         (None, true, _) => "Not calibrated: again?",
         (None, false, false) => "Calibrated",
         (None, false, true) => "Calibrate",
     };
-    f.button(Id::Device(DeviceId::Sticks), sticks, Look::ROW, |f| widgets::value_row(f, sticks, size, "Sticks", value, device.sticks().is_none()));
+    f.button(Id::Device(DeviceId::Calibration), sticks, Look::ROW, |f| widgets::value_row(f, sticks, size, "Sticks", value, device.calibration().is_none()));
     let gyro = col.take(row_h);
     f.button(Id::Device(DeviceId::Gyro), gyro, Look::ROW, |f| widgets::value_row(f, gyro, size, "Gyro (held still)", "Calibrate", true));
     let refresh = col.take(row_h);
@@ -125,7 +125,7 @@ pub(super) fn app(f: &mut Frame, screen: Rect) {
     f.back(Id::Device(DeviceId::Close));
     f.text_button(Id::Device(DeviceId::Close), inner, size, Tone::Fn, "Close", Align::Start);
 
-    match device.sticks() {
+    match device.calibration() {
         Some(p) => draw_sticks(f, right.inset(pad), p, size),
         None => controllers(f, right, row_h, size),
     }

@@ -90,7 +90,7 @@ impl State {
             self.dock.save_effect(),
             self.session.autostart_save(),
             Effect::Save(Save::TwelveHour(self.sys.twelve_hour())),
-            Effect::Save(Save::Sticks(self.device_view.calibrations().clone())),
+            Effect::Save(Save::Calibrations(self.device_view.calibrations().clone())),
             self.device_view.controllers_save(),
         ]);
         // The favourites are derived from the library: before it is read they would be none.
@@ -233,7 +233,7 @@ mod tests {
             Save::Autostart(_) => 8,
             Save::TwelveHour(_) => 9,
             Save::FirstStartDone => 10,
-            Save::Sticks(_) => 11,
+            Save::Calibrations(_) => 11,
             Save::Controllers(_) => 12,
             Save::Lights(_) => 13,
         };

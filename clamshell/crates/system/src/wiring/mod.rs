@@ -34,7 +34,7 @@ pub struct Config {
     /// The controller.
     pub gamepad: DeviceSpec,
     /// Saved input configuration, read before entering the compositor.
-    pub sticks: clamshell_state::device_view::sticks::Calibrations,
+    pub calibrations: clamshell_state::device_view::calibration::Calibrations,
     pub players: clamshell_state::device_view::controllers::Players,
     /// Whether ClamShell is the device's own session, in which case it takes the hardware keys.
     pub device_session: bool,
@@ -183,7 +183,7 @@ pub fn start<S: Sink + Clone>(env: &Config, paths: &Paths, sources: &Sources, gl
     let pad_taken = pad::Taken::new(paths.grabbed.clone());
     let pad = started("pad", pad::spawn(env.gamepad.clone(), env.profile.controls, env.profile.sensor_hub, pad_taken.clone(), sink.clone()));
     // Use the same startup snapshot as the state, without reading storage on this thread.
-    pad.send(pad::Command::Sticks(env.sticks.clone()));
+    pad.send(pad::Command::Calibrations(env.calibrations.clone()));
     pad.send(pad::Command::Players(env.players.clone()));
     // Sleep waits for the pad to close the gyro's stream.
     log_failed_start("sleep", crate::power::sleep::spawn_hold(pad.clone()));

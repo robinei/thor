@@ -1085,7 +1085,7 @@ Controls
   (thor-0009), slower while `/sys/bus/serial/devices/serial1-0/idle` reads 1, which ClamShell sets only
   with the screens off; the slow interval is `rsinput.idle_interval` (50 ms).
 - The sticks don't reach their corners, or pass them, or drift at rest: Tools, Device, Sticks (ClamShell
-  calibrates this unit's centres and extremes: `core::sticks`, saved in its `sticks.json`; PB-OS found
+  calibrates this unit's centres and extremes: `device_view::calibration`, saved in its `calibration.json`; PB-OS found
   the real travel about ±740-1000 of 1408 per unit). The range in `thor-rsinput.conf` is only the
   scale the calibration maps to.
 - The pad dead after waking ("failed to resume: error -110"): Kettle's `kettle-rsinput` system-sleep

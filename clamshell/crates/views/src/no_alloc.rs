@@ -8,8 +8,8 @@ use std::cell::Cell;
 use clamshell_state::Control;
 use clamshell_state::DeviceId;
 use clamshell_state::bottom::keyboard::{self, Key, Modifier};
-use clamshell_state::device_view::SticksEvent;
-use clamshell_state::device_view::sticks::{Phase, Progress, StickAxis};
+use clamshell_state::device_view::CalibrationEvent;
+use clamshell_state::device_view::calibration::{Phase, Progress, StickAxis};
 use clamshell_state::keymap::{Button, Input, Keymaps, Layer, Param, Side};
 use clamshell_state::library_view::edit::EditId;
 use clamshell_state::lights::screens::LightsId;
@@ -434,7 +434,10 @@ fn warm_frames_do_not_allocate() {
             "device, the password",
             [device(), vec![Event::Reading(Reading::Account(account())), tap(Id::Device(DeviceId::Password)), key(Key::Char('a'))]].concat(),
         ),
-        ("device, the sticks calibrating", [device(), vec![tap(Id::Device(DeviceId::Sticks)), Event::Sticks(SticksEvent::Progress(calibrating()))]].concat()),
+        (
+            "device, the sticks calibrating",
+            [device(), vec![tap(Id::Device(DeviceId::Calibration)), Event::Calibration(CalibrationEvent::Progress(calibrating()))]].concat(),
+        ),
         ("keyboard, Fn", vec![tap(Id::Tab(Tab::Keyboard)), key(Key::Mod(Modifier::Fn))]),
         ("touchpad", vec![tap(Id::Tab(Tab::Touchpad))]),
         (

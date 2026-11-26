@@ -69,7 +69,7 @@ use std::time::{Duration, Instant};
 
 use clamshell_state::Event;
 use clamshell_state::PadRoute;
-use clamshell_state::device_view::SticksEvent;
+use clamshell_state::device_view::CalibrationEvent;
 use clamshell_state::device_view::controllers::{ControllerEvent, Player, Players};
 use clamshell_state::keymap::Keymap;
 use clamshell_state::settings::RumbleStrength;
@@ -116,10 +116,10 @@ pub(crate) enum Command {
     Woke,
     /// Calibrate the sticks of the controller used last (see [`calibrate`]). The progress and the end go to
     /// the state.
-    CalibrateSticks,
+    CalibrateController,
     /// The sticks' calibrations, by controller. They are sent at start, and a calibration made here is
     /// kept here too.
-    Sticks(clamshell_state::device_view::sticks::Calibrations),
+    Calibrations(clamshell_state::device_view::calibration::Calibrations),
     /// How many players there are, and the controllers' players by key. They are sent at start and whenever
     /// they change. A controller not among them is player 1.
     Players(Players),
@@ -210,7 +210,7 @@ pub(crate) fn spawn(
         keymaps: Default::default(),
         devices: None,
         rumble_setting: RumbleStrength::default(),
-        sticks: Default::default(),
+        calibrations: Default::default(),
         players: Players::default(),
         told: Vec::new(),
         look_every: if watched.is_some() { None } else { Some(LOOK_UNWATCHED) },
@@ -278,7 +278,7 @@ struct PadThread<S> {
     devices: Option<Devices>,
     rumble_setting: RumbleStrength,
     /// The sticks' calibrations, by controller.
-    sticks: clamshell_state::device_view::sticks::Calibrations,
+    calibrations: clamshell_state::device_view::calibration::Calibrations,
     /// How many players there are, and the controllers' players by key.
     players: Players,
     /// The keys of the controllers the state was told are connected, so that it is told they are gone
@@ -382,7 +382,7 @@ struct Controller {
     /// The AYN button's device, with the built-in controller on the Thor.
     ayn: Option<AuxiliaryKey>,
     /// Its sticks: their calibration, and any calibration in progress.
-    sticks: calibrate::StickState,
+    axes: calibrate::Correction,
     /// Its driver's slower rate, if it has one.
     idle: Option<IdleRate>,
 }
@@ -486,15 +486,15 @@ impl<S: Sink> PadThread<S> {
             }
             Command::Woke => {}
             // Without a run there is nothing to calibrate.
-            Command::CalibrateSticks => self.no_sticks_to_calibrate(),
-            Command::Sticks(all) => self.sticks = all,
+            Command::CalibrateController => self.nothing_to_calibrate(),
+            Command::Calibrations(all) => self.calibrations = all,
             Command::Players(players) => self.players = players,
         }
     }
 
-    fn no_sticks_to_calibrate(&mut self) {
+    fn nothing_to_calibrate(&mut self) {
         log::info!("pad: no controller to calibrate the sticks of");
-        if self.sink.send(Event::Sticks(SticksEvent::Done(String::new(), None))).is_err() {
+        if self.sink.send(Event::Calibration(CalibrationEvent::Done(String::new(), None))).is_err() {
             log::debug!("pad: the UI is gone");
         }
     }
@@ -592,7 +592,7 @@ impl<S: Sink> PadThread<S> {
         let letters = device::letter_codes(self.controls, driver.as_deref());
         let builtin = driver.is_some() && driver.as_deref() == self.controls.builtin_driver;
         let mut snapshot = caps.snapshot();
-        let sticks = calibrate::StickState::new(caps.stick_range(), self.sticks.get(&name).copied(), &mut snapshot);
+        let correction = calibrate::Correction::new(caps.stick_range(), self.calibrations.get(&name).copied(), &mut snapshot);
         let normalise = caps.normalise();
         // Set either way: an earlier ClamShell may have left it slow.
         let idle = IdleRate::of(&path);
@@ -607,7 +607,7 @@ impl<S: Sink> PadThread<S> {
             if builtin { ", the built-in controller" } else { "" },
             if letters { "; X and Y by letter: read by place" } else { "" },
             if rumble.is_none() { "; no rumble" } else { "" },
-            if sticks.sticks.is_some() { "; its sticks calibrated" } else { "" },
+            if correction.calibration.is_some() { "; calibrated" } else { "" },
             if idle.is_some() { "; slower with the screens off" } else { "" },
         );
         pads.merge.add(slot, player, inputs, &mut pads.merged);
@@ -624,7 +624,7 @@ impl<S: Sink> PadThread<S> {
             letters,
             builtin,
             ayn: None,
-            sticks,
+            axes: correction,
             idle,
         });
         if let Some(c) = pads.controllers.last() {
@@ -659,7 +659,7 @@ impl<S: Sink> PadThread<S> {
             }
         }
         // A calibration in progress is given up, and the state is told so it doesn't wait for it.
-        if c.sticks.calibrating() && self.sink.send(Event::Sticks(SticksEvent::Done(c.name.clone(), None))).is_err() {
+        if c.axes.calibrating() && self.sink.send(Event::Calibration(CalibrationEvent::Done(c.name.clone(), None))).is_err() {
             log::debug!("pad: the UI is gone");
         }
         if pads.motion.as_ref().is_some_and(|(_, slot)| *slot == c.slot) {
@@ -976,7 +976,7 @@ fn read_controller(c: &mut Controller, controls: clamshell_device::input::Contro
         down.iter_mut().for_each(|key| key.0 = controls.normalise_button(key.0));
         // The axes go through the sticks' calibration as any event does.
         raws.extend(axes.iter().map(|&(code, value)| Raw::abs(code, value)));
-        c.sticks.take(raws);
+        c.axes.take(raws);
         let axes: Vec<_> = raws.drain(..).filter_map(Raw::as_abs).collect();
         log::info!("pad: {}'s events overran; caught up with it as it is", c.name);
         return Ok(Some(Inputs::of(&c.normalise, &down, &axes)));
@@ -986,7 +986,7 @@ fn read_controller(c: &mut Controller, controls: clamshell_device::input::Contro
     }
     device::normalise_controls(controls, raws);
     // The sticks go through their calibration. While a calibration is in progress, they go only to it.
-    c.sticks.take(raws);
+    c.axes.take(raws);
     if let Some(a) = c.ayn.as_mut()
         && let Err(e) = a.fetch(raws)
     {
@@ -1094,7 +1094,7 @@ impl<S: Sink> PadThread<S> {
         // soon.
         for i in 0..pads.controllers.len() {
             let Some(c) = pads.controllers.get_mut(i) else { continue };
-            let (said, again) = c.sticks.step(now);
+            let (said, again) = c.axes.step(now);
             if said.is_some() {
                 let name = c.name.clone();
                 self.calibration_said(said, &name)?;
@@ -1225,21 +1225,21 @@ impl<S: Sink> PadThread<S> {
                     }
                     self.apply(Command::CalibrateGyro, Some(pads));
                 }
-                Ok(Command::CalibrateSticks) => {
+                Ok(Command::CalibrateController) => {
                     let slot = pads.last_used.or_else(|| pads.controllers.first().map(|c| c.slot));
                     match pads.controllers.iter_mut().find(|c| Some(c.slot) == slot) {
                         Some(c) => {
                             log::info!("pad: calibrating the sticks of {}", c.name);
-                            c.sticks.calibrate(Instant::now());
+                            c.axes.calibrate(Instant::now());
                         }
-                        None => self.no_sticks_to_calibrate(),
+                        None => self.nothing_to_calibrate(),
                     }
                 }
-                Ok(Command::Sticks(all)) => {
+                Ok(Command::Calibrations(all)) => {
                     for c in &mut pads.controllers {
-                        c.sticks.sticks = all.get(c.name.as_str()).copied();
+                        c.axes.calibration = all.get(c.name.as_str()).copied();
                     }
-                    self.sticks = all;
+                    self.calibrations = all;
                 }
                 Ok(Command::Players(players)) => {
                     self.players = players;
@@ -1255,13 +1255,13 @@ impl<S: Sink> PadThread<S> {
     /// Sends on what a stick calibration said. A finished calibration is kept for the controller.
     fn calibration_said(&mut self, said: Option<calibrate::Said>, name: &str) -> Result<(), Closed> {
         match said {
-            Some(calibrate::Said::Progress(p)) => self.sink.send(Event::Sticks(SticksEvent::Progress(p))),
+            Some(calibrate::Said::Progress(p)) => self.sink.send(Event::Calibration(CalibrationEvent::Progress(p))),
             Some(calibrate::Said::Done(result)) => {
                 log::info!("pad: the sticks of {name} {}", if result.is_some() { "calibrated" } else { "not calibrated (given up)" });
                 if let Some(s) = result {
-                    self.sticks.insert(name.to_owned(), s);
+                    self.calibrations.insert(name.to_owned(), s);
                 }
-                self.sink.send(Event::Sticks(SticksEvent::Done(name.to_owned(), result)))
+                self.sink.send(Event::Calibration(CalibrationEvent::Done(name.to_owned(), result)))
             }
             None => Ok(()),
         }
@@ -1448,7 +1448,7 @@ mod tests {
             keymaps: Default::default(),
             devices: None,
             rumble_setting: RumbleStrength::default(),
-            sticks: Default::default(),
+            calibrations: Default::default(),
             players: Players::default(),
             told: Vec::new(),
             look_every: None,
