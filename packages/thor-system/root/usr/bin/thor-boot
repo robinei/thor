@@ -6,9 +6,9 @@
 # Thor boots with to the entry's, and sets the loader's menu timeout to 0. The slot left stays as a second
 # entry, the previous kernel, with its modules (thor-modules), for a kernel that boots and then fails:
 # systemd-boot's menu and OpenABL's Boot entries offer it (ROCKNIX's ABL boots only /KERNEL, the newest).
-# Run as root. pacman runs it after
+# It sets the root and the resume device on the command line (below). Run as root. pacman runs it after
 # updates of the kernel or of what the initramfs and the boot loader are made of (90-thor-boot.hook); the
-# first boot, after putting the swap file's place on the command line; the image build, once.
+# first boot, after making the swap file; the image build, once; thor-install, in the copy it made.
 set -euo pipefail
 # One run at a time (thor-firstboot takes the same lock to edit the entry): two at once, the first boot's
 # and a pacman hook's, would fill the same slot and remove each other's stage.
@@ -18,29 +18,60 @@ flock 9
 # boots that kernel until this has put the new one there.
 /usr/lib/thor/thor-modules restore
 # The kernel: linux-thor's (its Image's folder). (None, as in the test machine's image: Arch's kernel, its
-# own package and mkinitcpio boot it.)
+# own package and mkinitcpio boot it; then only the loader entry's options are set, below.)
 kver=$(pacman -Qlq linux-thor 2> /dev/null | sed -n 's|^/usr/lib/modules/\([^/]*\)/Image$|\1|p') || true
-[ -n "$kver" ] || { echo "thor-boot: no linux-thor: nothing to do"; exit 0; }
-modules=/usr/lib/modules/$kver
-echo "thor-boot: kernel and initramfs $kver"
-mkinitcpio -k "$kver" -c /usr/lib/thor/mkinitcpio.conf -g /boot/initramfs-thor.img > /var/log/thor-mkinitcpio.log 2>&1 \
-    || { tail -20 /var/log/thor-mkinitcpio.log; exit 1; }
 
 # The FAT partition: the EFI system partition on the disk the root is on (the SD card's partition 1;
 # on internal storage, after Android's). Another disk may have one too.
 part=$(findmnt -nvo SOURCE /)
 disk=/dev/$(lsblk -ndo PKNAME "$part")
 esp=$(lsblk -nrpo NAME,PARTTYPE "$disk" | awk '$2 == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" { print $1 }')
+if [ -z "$esp" ] && [ -z "$kver" ]; then
+    echo "thor-boot: no linux-thor and no EFI system partition: nothing to do"
+    exit 0
+fi
 [ "$(wc -w <<< "$esp")" = 1 ] || { echo "thor-boot: not one EFI system partition on $disk: ${esp:-none}"; exit 1; }
 mnt=/run/thor-esp
 work=$(mktemp -d)
 mkdir -p "$mnt"
 mountpoint -q "$mnt" || mount "$esp" "$mnt"
 trap 'umount "$mnt"; rm -rf "$work"' EXIT
+entry=$mnt/loader/entries/thor.conf
+if [ ! -e "$entry" ] && [ -z "$kver" ]; then
+    echo "thor-boot: no linux-thor and no loader entry: nothing to do"
+    exit 0
+fi
 
 # (systemd-boot joins several options lines with spaces: so here.)
-cmdline=$(sed -n 's/^options //p' "$mnt/loader/entries/thor.conf" | paste -sd ' ')
+cmdline=$(sed -n 's/^options //p' "$entry" | paste -sd ' ')
 [ -n "$cmdline" ] || { echo "thor-boot: no options line in the loader entry"; exit 1; }
+# The root and the resume device are thor-boot's to set, replacing the entry's: the root by its
+# partition's PARTUUID (a label could match both the SD card's and internal storage's), with fstab's
+# options for / as rootflags (a btrfs root's subvolume and mount options); resume from fstab's first
+# swap: a partition as fstab names it, or a swap file (the SD card's /swapfile) by the root's PARTUUID and
+# the file's first block (ext4's blocks and pages are both 4 KiB here, so that is the offset in pages).
+# No swap in fstab: no resume.
+rootid=$(lsblk -ndo PARTUUID "$part")
+[ -n "$rootid" ] || { echo "thor-boot: no PARTUUID for the root, $part"; exit 1; }
+rootflags=$(awk '$1 !~ /^#/ && $2 == "/" && $4 != "defaults" { print $4; exit }' /etc/fstab)
+swap=$(awk '$1 !~ /^#/ && $3 == "swap" { print $1; exit }' /etc/fstab)
+case $swap in
+    "") resume= ;;
+    /*)
+        offset=$(filefrag -v "$swap" | awk '$1 == "0:" { sub(/\.\.$/, "", $4); print $4 }')
+        [[ $offset =~ ^[0-9]+$ ]] || { echo "thor-boot: could not read the resume offset of $swap"; exit 1; }
+        resume="resume=PARTUUID=$rootid resume_offset=$offset"
+        ;;
+    *) resume="resume=$swap" ;;
+esac
+read -ra words <<< "$cmdline"
+cmdline="root=PARTUUID=$rootid${rootflags:+ rootflags=$rootflags}"
+for word in "${words[@]}"; do
+    case ${word%%=*} in
+        root | rootflags | resume | resume_offset) ;;
+        *) cmdline="$cmdline $word" ;;
+    esac
+done
 # The options every Thor boots with, added to the entry's where it lacks them (so cards made before
 # them get them too); one the entry has, with any value, stays as it is. A quiet boot: the kernel's
 # messages on the console only from critical up, udev's in the initramfs from errors up, systemd's
@@ -51,9 +82,30 @@ for option in quiet loglevel=3 rd.udev.log_level=3 vt.global_cursor_default=0 sy
         *) cmdline="$cmdline $option" ;;
     esac
 done
+cmdline="$cmdline${resume:+ $resume}"
+# (The options as one line where the first was. ENVIRON, not -v: awk would read backslashes in them.)
+options() {
+    cmdline="$cmdline" awk -v slot="$1" '
+        slot != "" && $1 == "linux" { $0 = "linux /" slot "/Image" }
+        slot != "" && $1 == "initrd" { $0 = "initrd /" slot "/initramfs.img" }
+        slot != "" && $1 == "devicetree" { $0 = "devicetree /" slot "/thor.dtb" }
+        $1 == "options" { if (!done) print "options " ENVIRON["cmdline"]; done = 1; next }
+        { print }
+    ' "$entry"
+}
+if [ -z "$kver" ]; then
+    options "" > "$entry.new"
+    mv "$entry.new" "$entry"
+    sync -f "$mnt"
+    echo "thor-boot: no linux-thor: the loader entry's options only ($cmdline)"
+    exit 0
+fi
+modules=/usr/lib/modules/$kver
+echo "thor-boot: kernel and initramfs $kver"
+mkinitcpio -k "$kver" -c /usr/lib/thor/mkinitcpio.conf -g /boot/initramfs-thor.img > /var/log/thor-mkinitcpio.log 2>&1 \
+    || { tail -20 /var/log/thor-mkinitcpio.log; exit 1; }
 # Fill the inactive slot, then select the complete set with one loader-entry rename. The slot
 # selected now is never written while preparing a replacement.
-entry=$mnt/loader/entries/thor.conf
 current=$(awk '$1 == "linux" { print $2 }' "$entry")
 case $current in
     /thor-a/Image) next=thor-b ;;
@@ -93,14 +145,7 @@ cp /usr/lib/systemd/boot/efi/systemd-bootaa64.efi "$efi/BOOT/BOOTAA64.EFI.new"
 python3 /usr/lib/thor/bootimg.py repack "$mnt/KERNEL" --kernel "$work/kernel.gz" --ramdisk "$stage/initramfs.img" \
     --cmdline "$cmdline" -o "$mnt/KERNEL.new"
 python3 /usr/lib/thor/bootimg.py info "$mnt/KERNEL.new" > /dev/null
-# (The options as one line where the first was. ENVIRON, not -v: awk would read backslashes in them.)
-cmdline="$cmdline" awk -v slot="$next" '
-    $1 == "linux" { $0 = "linux /" slot "/Image" }
-    $1 == "initrd" { $0 = "initrd /" slot "/initramfs.img" }
-    $1 == "devicetree" { $0 = "devicetree /" slot "/thor.dtb" }
-    $1 == "options" { if (!done) print "options " ENVIRON["cmdline"]; done = 1; next }
-    { print }
-' "$entry" > "$entry.new"
+options "$next" > "$entry.new"
 for f in "$stage/Image" "$stage/thor.dtb" "$stage/initramfs.img" "$entry.new" "$efi/BOOT/BOOTAA64.EFI.new"; do
     [ "$(stat -c %s "$f")" -gt 0 ] || { echo "thor-boot: $f is empty; selected boot files unchanged"; exit 1; }
 done

@@ -202,8 +202,11 @@ class BootRecovery(unittest.TestCase):
         m.command('findmnt', 'echo /dev/mmcblk0p2')
         m.command('lsblk', f'''case "$*" in
     *PARTTYPE*) printf '/dev/mmcblk0p1 c12a7328-f81f-11d2-ba4b-00a0c93ec93b\\n/dev/mmcblk0p2 0fc63daf-8483-4772-8e79-3d69d8477de4\\n' ;;
+    *PARTUUID*) echo 1234-02 ;;
     *) echo mmcblk0 ;;
 esac''')
+        m.file('etc/fstab', '# root is on the command line\n')
+        m.command('filefrag', "echo '0: 0.. 0: 123..'")
         m.command('mountpoint', 'exit 0')
         m.command('mount', f'echo "$@" >> {m.root}/mounts')
         m.command('umount')
@@ -219,7 +222,7 @@ for last; do :; done; echo "mv ${{last#{m.root}/run/thor-esp/}}" >> {m.root}/eve
 
     def run_boot(self, m, **env):
         source = (REPO / 'packages/thor-system/root/usr/bin/thor-boot').read_text()
-        return m.run(source, ['/usr/lib/thor', '/usr/lib/modules/', '/boot/', '/var/log/', '/run/thor-esp', '/run/thor-boot.lock', '/usr/lib/systemd/boot/efi', '/var/lib/thor'], **env)
+        return m.run(source, ['/usr/lib/thor', '/usr/lib/modules/', '/boot/', '/var/log/', '/run/thor-esp', '/run/thor-boot.lock', '/usr/lib/systemd/boot/efi', '/var/lib/thor', '/etc/fstab'], **env)
 
     def entry(self, m, name):
         """An entry's fields, checked to name one complete slot of one generation."""
@@ -273,7 +276,7 @@ for last; do :; done; echo "mv ${{last#{m.root}/run/thor-esp/}}" >> {m.root}/eve
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.coherent(m), '/thor-b/Image')
         prev = self.entry(m, 'thor-prev.conf')
-        self.assertEqual((prev['title'], prev['linux'], prev['options']), ('Thor, previous kernel', '/thor-a/Image', f'root=LABEL=THOR_ROOT rw {QUIET}'))
+        self.assertEqual((prev['title'], prev['linux'], prev['options']), ('Thor, previous kernel', '/thor-a/Image', f'root=PARTUUID=1234-02 rw {QUIET}'))
         self.assertEqual((m.root / 'run/thor-esp/thor-a/Image').read_text(), 'old Image')
         self.assertEqual((m.root / 'var/lib/thor/boot-releases').read_text(), 'new\nold\n')
         # The next update fills the slot the previous entry named: that entry then names the other one.
@@ -308,8 +311,8 @@ for last; do :; done; echo "mv ${{last#{m.root}/run/thor-esp/}}" >> {m.root}/eve
         entry.write_text(entry.read_text() + 'options quiet loglevel=3\n')
         result = self.run_boot(m)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(bootimg.read(m.root / 'run/thor-esp/KERNEL')['cmdline'], f'root=LABEL=THOR_ROOT rw {QUIET}')
-        self.assertEqual([line for line in entry.read_text().splitlines() if line.startswith('options')], [f'options root=LABEL=THOR_ROOT rw {QUIET}'])
+        self.assertEqual(bootimg.read(m.root / 'run/thor-esp/KERNEL')['cmdline'], f'root=PARTUUID=1234-02 rw {QUIET}')
+        self.assertEqual([line for line in entry.read_text().splitlines() if line.startswith('options')], [f'options root=PARTUUID=1234-02 rw {QUIET}'])
 
     def test_the_quiet_boots_options_missing_from_the_entry_are_added_after_its_own(self):
         m = self.machine()
@@ -317,13 +320,68 @@ for last; do :; done; echo "mv ${{last#{m.root}/run/thor-esp/}}" >> {m.root}/eve
         # (The entry's own options: one of the quiet boot's with another value, one already there, and one
         # with an ampersand and a backslash.)
         entry.write_text(entry.read_text().replace('options root=LABEL=THOR_ROOT rw', 'options root=LABEL=THOR_ROOT rw loglevel=7 a=x&y\\z quiet'))
-        expected = 'root=LABEL=THOR_ROOT rw loglevel=7 a=x&y\\z quiet rd.udev.log_level=3 vt.global_cursor_default=0 systemd.show_status=error logo.nologo'
+        expected = 'root=PARTUUID=1234-02 rw loglevel=7 a=x&y\\z quiet rd.udev.log_level=3 vt.global_cursor_default=0 systemd.show_status=error logo.nologo'
         for run in range(2):
             with self.subTest(run=run):
                 result = self.run_boot(m)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(self.entry(m, 'thor.conf')['options'], expected)
                 self.assertEqual(bootimg.read(m.root / 'run/thor-esp/KERNEL')['cmdline'], expected)
+
+    def test_the_root_and_resume_are_set_from_fstab_replacing_the_entrys(self):
+        cases = [
+            # (A btrfs root on internal storage: its subvolume and options, resume from the swap partition.)
+            ('PARTUUID=1234-02 / btrfs subvol=@,noatime,compress=zstd:1 0 0\nPARTUUID=1234-03 none swap defaults 0 0\n',
+             f'root=PARTUUID=1234-02 rootflags=subvol=@,noatime,compress=zstd:1 rw {QUIET} resume=PARTUUID=1234-03'),
+            # (The SD card: no line for /, the swap file by the root's partition and its first block.)
+            ('# root is on the command line\n/swapfile none swap defaults 0 0\n',
+             f'root=PARTUUID=1234-02 rw {QUIET} resume=PARTUUID=1234-02 resume_offset=123'),
+            # (No swap: no resume, the entry's old one gone.)
+            ('# root is on the command line\n', f'root=PARTUUID=1234-02 rw {QUIET}'),
+        ]
+        for fstab, expected in cases:
+            with self.subTest(fstab=fstab):
+                m = self.machine()
+                m.file('etc/fstab', fstab)
+                entry = m.root / 'run/thor-esp/loader/entries/thor.conf'
+                entry.write_text(entry.read_text().replace('options root=LABEL=THOR_ROOT rw', 'options root=LABEL=THOR_ROOT rw resume=LABEL=THOR_ROOT resume_offset=9 rootflags=x'))
+                for run in range(2):
+                    result = self.run_boot(m)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertEqual(self.entry(m, 'thor.conf')['options'], expected)
+                    self.assertEqual(bootimg.read(m.root / 'run/thor-esp/KERNEL')['cmdline'], expected)
+
+    def test_an_unreadable_resume_offset_leaves_the_boot_files_as_they_were(self):
+        m = self.machine()
+        m.file('etc/fstab', '/swapfile none swap defaults 0 0\n')
+        m.command('filefrag', 'echo incomplete')
+        before = (m.root / 'run/thor-esp/loader/entries/thor.conf').read_text()
+        result = self.run_boot(m)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('could not read the resume offset', result.stdout)
+        self.assertEqual((m.root / 'run/thor-esp/loader/entries/thor.conf').read_text(), before)
+        self.assertEqual(self.coherent(m), '/thor-a/Image')
+
+    def test_without_linux_thor_only_the_entrys_options_are_set(self):
+        m = self.machine()
+        m.command('pacman', 'exit 1')
+        m.file('etc/fstab', '/swapfile none swap defaults 0 0\n')
+        result = self.run_boot(m)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((m.root / 'run/thor-esp/loader/entries/thor.conf').read_text(),
+                         'title Thor\nlinux /thor-a/Image\ninitrd /thor-a/initramfs.img\ndevicetree /thor-a/thor.dtb\n'
+                         f'options root=PARTUUID=1234-02 rw {QUIET} resume=PARTUUID=1234-02 resume_offset=123\n')
+        self.assertEqual(bootimg.read(m.root / 'run/thor-esp/KERNEL')['cmdline'], 'root=LABEL=THOR_ROOT rw')
+        self.assertFalse((m.root / 'boot/initramfs-thor.img').exists())
+        # (No loader entry, or no EFI system partition: nothing to do.)
+        (m.root / 'run/thor-esp/loader/entries/thor.conf').unlink()
+        result = self.run_boot(m)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('no loader entry: nothing to do', result.stdout)
+        m.command('lsblk', 'case "$*" in *PARTTYPE*) echo /dev/vda2 0fc63daf-8483-4772-8e79-3d69d8477de4 ;; *) echo vda ;; esac')
+        result = self.run_boot(m)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('no EFI system partition: nothing to do', result.stdout)
 
     def test_the_fat_partition_is_the_efi_system_partition_of_the_roots_disk(self):
         m = self.machine()
@@ -474,17 +532,18 @@ class SwapRecovery(unittest.TestCase):
         m.file('etc/fstab', '# root is on the command line\n')
         m.file('sys/class/block/mmcblk0p2/partition', '2\n')
         m.file('var/lib/.keep')
-        m.file('run/thor-esp/loader/entries/thor.conf', 'options root=LABEL=THOR_ROOT rw\n')
         if existing:
             m.file('swapfile', 'already-created-swap')
         m.command('findmnt', 'echo /dev/mmcblk0p2')
         m.command('lsblk', 'echo mmcblk0')
-        for command in ['growpart', 'resize2fs', 'mount', 'umount', 'thor-boot', 'mkswap', 'sync']:
+        for command in ['growpart', 'resize2fs', 'mkswap', 'sync']:
             m.command(command)
-        m.command('mountpoint', 'exit 0')
+        # (thor-boot puts the resume settings on the command lines: here it records that it ran, with the
+        # swap file in fstab.)
+        m.command('thor-boot', f'''[ "${{FAIL_BOOT:-0}}" != 1 ] || exit 1
+grep -c ' swap ' {m.root}/etc/fstab >> {m.root}/boots''')
         m.command('df', "printf 'Avail\\n32\\n'")
         m.command('fallocate', 'for last; do :; done; : > "$last"')
-        m.command('filefrag', "echo '0: 0.. 0: 123..'")
         m.command('swapon', f'''if [ "$1" = --show=NAME ]; then
     [ ! -e {m.root}/active ] || echo {m.root}/swapfile
     exit 0
@@ -496,14 +555,13 @@ touch {m.root}/active''')
 
     def run_firstboot(self, m, **env):
         source = (REPO / 'packages/thor-system/root/usr/lib/thor/thor-firstboot').read_text()
-        return m.run(source, ['/swapfile', '/etc/', '/sys/class/block/', '/run/thor-esp', '/run/thor-boot.lock', '/var/lib/thor-firstboot'], **env)
+        return m.run(source, ['/swapfile', '/etc/', '/sys/class/block/', '/var/lib/thor-firstboot'], **env)
 
     def complete(self, m):
         self.assertTrue((m.root / 'var/lib/thor-firstboot').exists())
         self.assertTrue((m.root / 'active').exists())
         self.assertEqual((m.root / 'etc/fstab').read_text().count(f'{m.root}/swapfile none swap'), 1)
-        entry = (m.root / 'run/thor-esp/loader/entries/thor.conf').read_text()
-        self.assertEqual(entry.count('resume_offset=123'), 1)
+        self.assertEqual((m.root / 'boots').read_text().splitlines()[-1], '1')
 
     def test_a_created_file_is_registered_and_activated_on_retry(self):
         m = self.machine()
@@ -512,27 +570,6 @@ touch {m.root}/active''')
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.complete(m)
         self.assertEqual((m.root / 'activations').read_text(), 'activation\n')
-
-    def test_the_entry_is_edited_under_thor_boots_lock(self):
-        m = self.machine()
-        with open(m.root / 'run/thor-boot.lock', 'w') as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            run = threading.Thread(target=lambda: setattr(self, 'result', self.run_firstboot(m)))
-            run.start()
-            run.join(1.5)
-            self.assertTrue(run.is_alive(), 'the entry was edited while thor-boot held the lock')
-            self.assertNotIn('resume', (m.root / 'run/thor-esp/loader/entries/thor.conf').read_text())
-        run.join(15)
-        self.assertEqual(self.result.returncode, 0, self.result.stdout + self.result.stderr)
-        self.complete(m)
-
-    def test_options_keep_ampersands_and_bars_and_become_one_line(self):
-        m = self.machine()
-        m.file('run/thor-esp/loader/entries/thor.conf', 'title Thor\noptions root=LABEL=THOR_ROOT rw a=x&y resume=old\nlinux /thor-a/Image\noptions b=1|2\n')
-        result = self.run_firstboot(m)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual((m.root / 'run/thor-esp/loader/entries/thor.conf').read_text(),
-                         'title Thor\noptions root=LABEL=THOR_ROOT rw a=x&y b=1|2 resume=LABEL=THOR_ROOT resume_offset=123\nlinux /thor-a/Image\n')
 
     def test_failed_activation_is_not_marked_complete_and_can_retry(self):
         m = self.machine()
@@ -551,13 +588,11 @@ touch {m.root}/active''')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.complete(m)
 
-    def test_unreadable_resume_offset_keeps_firstboot_incomplete(self):
+    def test_a_failed_thor_boot_keeps_firstboot_incomplete(self):
         m = self.machine()
-        m.command('filefrag', 'echo incomplete')
-        result = self.run_firstboot(m)
+        result = self.run_firstboot(m, FAIL_BOOT='1')
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertFalse((m.root / 'var/lib/thor-firstboot').exists())
-        m.command('filefrag', "echo '0: 0.. 0: 123..'")
         result = self.run_firstboot(m)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.complete(m)
@@ -573,6 +608,7 @@ touch {m.root}/active''')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse((low.root / 'swapfile').exists())
         self.assertFalse((low.root / 'active').exists())
+        self.assertFalse((low.root / 'boots').exists())
         self.assertTrue((low.root / 'var/lib/thor-firstboot').exists())
 
 
