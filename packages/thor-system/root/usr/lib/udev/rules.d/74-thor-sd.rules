@@ -1,4 +1,4 @@
-# The SD card (the root's): BFQ, as Armada's 60-armada-block-scheduler.rules and ROCKNIX's
+# The SD card: BFQ, as Armada's 60-armada-block-scheduler.rules and ROCKNIX's
 # 10-bfq-sched.rules. Not their 4 MB readahead: it is also the window read around each page fault in a
 # mapped file, and the bus gives about 16 MB/s, so a program's libraries cost far more than the pages
 # used. On the Thor, loading Mesa's libgallium (and libLLVM) from a cold cache read 102 MiB in 6.4 s at

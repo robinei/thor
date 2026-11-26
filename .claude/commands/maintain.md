@@ -95,8 +95,9 @@ Your notes are `changelog.md` in this folder (the device's own).
 
 6. **Health.** Orphans: `pacman -Qdtq` (list, ask before removing). Disk: `df -h /`, `du -sh ~/.cache/*`.
    Failed units: `systemctl --failed`, `systemctl --user --failed`. Recent errors: `journalctl -b -p err`.
-   Swap and hibernate: `swapon --show` lists zram and `/swapfile`, and the loader entry's options have
-   `resume=` and `resume_offset=`.
+   Swap and hibernate: `swapon --show` lists zram and `/swapfile` (the SD card) or the `thor-swap`
+   partition (internal storage), and the loader entry's options have `resume=` (and, for the swap
+   file, `resume_offset=`).
 
 7. **Record.** Append a dated entry to `changelog.md` (what was updated, anything notable), and the
    device's own experiments still in place, deliberate, for later passes: `/etc/systemd/sleep.conf.d/`

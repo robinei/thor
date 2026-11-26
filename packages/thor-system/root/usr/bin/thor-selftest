@@ -103,7 +103,7 @@ settled() {
     failed=$(systemctl --failed --plain --no-legend 2> /dev/null | awk '{ print $1 }' | tr '\n' ' ')
     if [ -z "$failed" ]; then ok "no failed units"; else fail "failed units: $failed"; fi
     check "first boot done (/var/lib/thor-firstboot)" test -e /var/lib/thor-firstboot
-    check "resume= on the command line" grep -q 'resume_offset=' /proc/cmdline
+    check "resume= on the command line" grep -q ' resume=' /proc/cmdline
 
     # Remote processors (audio, compute, modem's firmware) and firmware errors.
     local rp
@@ -188,13 +188,15 @@ settled() {
     # Memory and storage.
     info "swap: $(swapon --show=NAME,SIZE,PRIO --noheadings 2> /dev/null | tr '\n' ';')"
     check "zram swap" bash -c 'swapon --show=NAME --noheadings | grep -q zram'
-    check "swap file" bash -c 'swapon --show=NAME --noheadings | grep -qx /swapfile'
+    # (The SD card's swap file, or internal storage's swap partition: thor-install's.)
+    check "swap file or partition" bash -c 'swapon --show=NAME --noheadings | grep -v zram | grep -q .'
     check "swappiness 180" grep -qx 180 /proc/sys/vm/swappiness
     # (Hibernation resets the Thor for now: not allowed, so every sleep is a suspend. sleep.conf.d/thor.conf.)
     check "hibernation off, sleep suspends" bash -c '[ "$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanSuspendThenHibernate)" = "s \"no\"" ]'
     local dev
     dev=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)" 2> /dev/null)
-    if [ -n "$dev" ]; then
+    # (The SD card's: internal storage keeps the kernel's.)
+    if [[ $dev == mmcblk* ]]; then
         check "$dev scheduler bfq" grep -q '\[bfq\]' "/sys/block/$dev/queue/scheduler"
         mountpoint -q /sys/kernel/debug || mount -t debugfs debugfs /sys/kernel/debug 2> /dev/null
         local ios
