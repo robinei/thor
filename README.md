@@ -261,6 +261,8 @@ installed on its own), kept current with
 `docs/thor-gameplan.md`, "Our image and packages". On the device, `.claude/commands/maintain.md` is the
 playbook for a maintenance pass with Claude Code, which the dock's Maintenance app starts: news,
 updates, the boot, the firmware, pacnew files and health.
+The system boots from the SD card; `sudo thor-install`, over ssh, copies it with everything on it to
+internal storage beside Android (`docs/thor-gameplan.md`, "Internal storage").
 
 From a checkout, on an Arch Linux PC, everything is built here and nothing needs the virtual machines:
 

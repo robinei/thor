@@ -11,7 +11,7 @@ Android kept. Written 2026-10-14, before having the device; everything here is u
   switch, Android or **Loader**; Loader starts AYN's U-Boot (`loader_a`/`loader_b`, an Android boot image
   holding it), whose environment is `bootcmd=bootefi bootmgr` (AYNTechnologies/u-boot, branch
   `ayn-sm8550`, `board/qualcomm/ayn.env`): it boots `\EFI\BOOT\BOOTAA64.EFI`, from the SD card or internal
-  storage (which first: not documented). No `/KERNEL`, no extlinux. U-Boot's own device tree is the Odin
+  storage (which first: not documented; see "Internal storage"). No `/KERNEL`, no extlinux. U-Boot's own device tree is the Odin
   2's (its SMBIOS says "AYN Odin 2"), so the EFI program must load the Thor's: ours is systemd-boot with
   a `devicetree` line (Kettle uses GRUB). **The switch needs an unlocked bootloader**: locked, the menu
   says "Unlocked bootloader required", and unlocking erases Android's data (ours came unlocked: day one,
@@ -150,7 +150,7 @@ with the others but kept out of the published repository. Nothing in either is a
 |---|---|
 | `thor` | the metapackage that is the whole system: the packages below, Turnip, Arch Linux ARM's keyring, the day-one checks' tools, what maintenance needs; an image is `base` and this (and thor-firmware) |
 | `linux-thor` | Armada's kernel, built in its PKGBUILD as Arch Linux ARM's linux-aarch64 is (cross-compiled with LLVM on the PC): kernel.org's tarball (its signature checked against Linus Torvalds' and Greg Kroah-Hartman's keys, `keys/pgp`) and Armada's repository at a pinned commit (`_armada`; their 315 patches at 7c40e6764a45, 2026-11-22, made for their Linux 7.2.6, on Linux 7.3.6: those 7.3.6 has left out, those that don't apply or build there rebased, `rebased-*`; binder in their config), their series applied as their build does, our patches and config lines after; a release of its own per package version (`7.3.6-thor-7c40e67-1`: Armada's commit and pkgrel); modules, `Image` and the SM8550 device trees in `/usr/lib/modules/<release>`. Following Armada: `tools/repo/follow-armada.sh`. Its source package is published beside it (GPL-2.0) |
-| `thor-system` | the boot: `thor-boot` puts the kernel (decompressed, an EFI program, in the selected `thor-a` or `thor-b` boot slot), the Thor's device tree, our initramfs (`/usr/lib/thor/mkinitcpio.conf`: systemd's, HOOKS systemd fsck, no modules: the card's and ext4's drivers are built in; the root's check and the resume run as units and log to the journal, not the console) and the loader entry's command line (with the quiet boot's options added where it lacks them: `quiet loglevel=3 rd.udev.log_level=3 vt.global_cursor_default=0 systemd.show_status=error logo.nologo`; one the entry has with another value stays) on the card's FAT partition for systemd-boot (`EFI/BOOT/BOOTAA64.EFI`), and the same into `/KERNEL` for the ABL (`bootimg.py repack`: the gzip'd Image with the 14 device trees, ROCKNIX's header); a pacman hook runs it after updates of the kernel, systemd, mkinitcpio, kmod, util-linux, zstd. The first boot (`thor-firstboot.service`, once): grows the root partition and its ext4 to the card; makes `/swapfile`, 16 GiB (only if 8 GiB stay free beside it), in fstab; puts `resume=LABEL=THOR_ROOT resume_offset=<first block>` on the command line. The kernel's console messages from critical up only, after boot too (`kernel.printk = 3 4 1 3`). The power group's write access to what ClamShell's settings set (cpufreq caps, CPUs' online, the GPU's devfreq cap, the battery's charge limit and charge current, the power key's wakeup; `73-thor-power.rules`); the sticks' range (`/usr/lib/modprobe.d/thor-rsinput.conf`); zram (zstd, priority 100, before the swap file) and swapping tuned for it (Armada's values); the SD card's scheduler (BFQ; the kernel's 128 KB readahead); PipeWire's buffers (Armada's, against crackling after sleep); sleep (logind: the power button does `sleep` = suspend-then-hibernate, else suspend; the lid ignored, ClamShell's; long press powers off; the power button is ClamShell's while it runs, through a `handle-power-key` lock; s2idle; `HibernateDelaySec=30min`); a log of each wake's cause (`/var/log/thor-wake.log`); the checks at each boot (`thor-selftest`: see "Day one"); the account helper `thor-account` (pkexec, polkit: the password and sshd, for ClamShell's Device view); the FEX guest's setup `fex-guest-setup` (pkexec, polkit: Valve's x86 libraries around `fex-guest`'s files, removed with it by a pacman hook); the check before each pacman transaction that stops one leaving our ffmpeg behind a newer one of another repository's (`thor-ffmpeg-check`: see "ffmpeg"); the touchscreens' hwdb entry, uinput for the input group, USB controller autosuspend; the thermal sensors' wakeup off; the fan's, battery's and gamepad's drivers loaded at boot; Wi-Fi scanning with the device's own address (NetworkManager); the lid heeded 5 s after boot or waking; Bluetooth off while asleep (if it was on); the TEO idle governor; the backlights' uevents kept from systemd |
+| `thor-system` | the boot: `thor-boot` puts the kernel (decompressed, an EFI program, in the selected `thor-a` or `thor-b` boot slot), the Thor's device tree, our initramfs (`/usr/lib/thor/mkinitcpio.conf`: systemd's, HOOKS systemd fsck, the module btrfs for a root on internal storage (the card's, UFS's and ext4's drivers are built in), and a shell, without which fsck.btrfs, a script, can't run; the root's check and the resume run as units and log to the journal, not the console) and the loader entry's command line (the root and the resume device set by PARTUUID, replacing the entry's: `root=` the root's partition, `rootflags=` fstab's options for / if it has a line for it, `resume=` fstab's first swap, a partition as fstab names it or the swap file by the root's partition and `resume_offset=<first block>`; the quiet boot's options added where it lacks them: `quiet loglevel=3 rd.udev.log_level=3 vt.global_cursor_default=0 systemd.show_status=error logo.nologo`; one the entry has with another value stays) on the root disk's EFI system partition (by its type: the card's partition 1, internal storage's 18) for systemd-boot (`EFI/BOOT/BOOTAA64.EFI`), and the same into `/KERNEL` for the ABL (`bootimg.py repack`: the gzip'd Image with the 14 device trees, ROCKNIX's header); a pacman hook runs it after updates of the kernel, systemd, mkinitcpio, kmod, util-linux, zstd. The first boot (`thor-firstboot.service`, once): grows the root partition and its ext4 to the card; makes `/swapfile`, 16 GiB (only if 8 GiB stay free beside it), in fstab; runs thor-boot, which puts `resume=PARTUUID=<the root's> resume_offset=<first block>` on the command line. The copy to internal storage (`thor-install`: see "Internal storage"). The kernel's console messages from critical up only, after boot too (`kernel.printk = 3 4 1 3`). The power group's write access to what ClamShell's settings set (cpufreq caps, CPUs' online, the GPU's devfreq cap, the battery's charge limit and charge current, the power key's wakeup; `73-thor-power.rules`); the sticks' range (`/usr/lib/modprobe.d/thor-rsinput.conf`); zram (zstd, priority 100, before the swap file) and swapping tuned for it (Armada's values); the SD card's scheduler (BFQ; the kernel's 128 KB readahead); PipeWire's buffers (Armada's, against crackling after sleep); sleep (logind: the power button does `sleep` = suspend-then-hibernate, else suspend; the lid ignored, ClamShell's; long press powers off; the power button is ClamShell's while it runs, through a `handle-power-key` lock; s2idle; `HibernateDelaySec=30min`); a log of each wake's cause (`/var/log/thor-wake.log`); the checks at each boot (`thor-selftest`: see "Day one"); the account helper `thor-account` (pkexec, polkit: the password and sshd, for ClamShell's Device view); the FEX guest's setup `fex-guest-setup` (pkexec, polkit: Valve's x86 libraries around `fex-guest`'s files, removed with it by a pacman hook); the check before each pacman transaction that stops one leaving our ffmpeg behind a newer one of another repository's (`thor-ffmpeg-check`: see "ffmpeg"); the touchscreens' hwdb entry, uinput for the input group, USB controller autosuspend; the thermal sensors' wakeup off; the fan's, battery's and gamepad's drivers loaded at boot; Wi-Fi scanning with the device's own address (NetworkManager); the lid heeded 5 s after boot or waking; Bluetooth off while asleep (if it was on); the TEO idle governor; the backlights' uevents kept from systemd |
 | `thor-session` | tty1's autologin as `thor`, silent (no issue, hostname or prompt; `Type=simple`, not waiting for the rest of the boot), into ClamShell's compositor (`thor-session`, from `/etc/profile.d/thor-session.sh`, starts the user service `clamshell.service`, `clamshell --drm`; its readiness brings up `graphical-session.target` with udiskie; see process-control.md); foot's config (through `XDG_CONFIG_DIRS`, the user's own first); the home's starting files where missing, at each session start (`thor-home`: the starter `library.json` with its folders, the dock's first pins, mpv's and RetroArch's configs and RetroArch's menu theme, `.hushlogin`); Steam's starter (`steam`, `steam-setup`, `steam.desktop`); the Maintenance app (`thor-maintain`: Claude Code with the `/maintain` playbook in `~/.local/share/thor/maintenance`) |
 | `clamshell` | ClamShell and the fan daemon `clamshell-fan` (a system service from early in boot: the fan's speed every 3 s from the mean of the three hottest CPU and GPU sensors, smoothed, on Armada's moderate curve with its ramp, by the mode ClamShell's Fan setting writes to `/run/clamshell-fan`; stopped or failed, `--safe` leaves it at half speed); the boot splash `clamshell-splash` (sysinit.target's: the logo on the top screen from msm's start to ClamShell's first frame, see `docs/architecture.md`); the power group (sysusers); `clamshell-android` |
 | `turnip-devel` | the Adreno Turnip Vulkan driver from a pinned Mesa main, built without LLVM, installed beside the system's `vulkan-freedreno` with its manifest outside the loader's search path: the Vulkan driver setting's "Mesa newest" (runners.md) |
@@ -230,7 +230,7 @@ What the image adds:
 | Part | Source |
 |---|---|
 | Bootloader | not in the image: stock U-Boot (UEFI; this unit has it), else OpenABL or, last, ROCKNIX's ABL, flashed once (see below) |
-| FAT `ROCKNIX` (GPT name `system`, legacy-boot attribute, at 16 MiB, 512 MiB; an EFI system partition) | the loader's config and entry with our command line (`root=LABEL=THOR_ROOT rw` + ROCKNIX's SM8550 parameters, `fbcon=rotate:1`, `psi=1 cgroup_disable=pressure`, `ufshcd_core.uic_cmd_timeout=3000`, `panic=30`; thor-boot adds the quiet boot's options), ROCKNIX's `/KERNEL` as the header thor-boot repacks; thor-boot then fills it |
+| FAT `ROCKNIX` (GPT name `system`, legacy-boot attribute, at 16 MiB, 512 MiB; an EFI system partition) | the loader's config and entry with our command line (`rw` + ROCKNIX's SM8550 parameters, `fbcon=rotate:1`, `psi=1 cgroup_disable=pressure`, `ufshcd_core.uic_cmd_timeout=3000`, `panic=30`; thor-boot sets `root=PARTUUID=` and adds the quiet boot's options), ROCKNIX's `/KERNEL` as the header thor-boot repacks; thor-boot then fills it |
 | Root: ext4 `THOR_ROOT` | `pacstrap` from Arch Linux ARM's mirrors (unpinned) and the local `[thor]`: base, sudo, NetworkManager, OpenSSH, Xwayland, Mesa + `vulkan-freedreno`, PipeWire, Noto, vim, gptfdisk; RetroArch with cores for NES, SNES, N64, Game Boy, GBA, DS, Mega Drive, PlayStation and Dreamcast and XMB's assets, mpv, ffmpeg; evtest, alsa-utils; for maintenance pacman-contrib, base-devel, squashfs-tools, git, rsync; the Thor's packages (their dependencies bring foot, udiskie, zram-generator) |
 | System | hostname `thor`, time zone UTC (`THOR_TIMEZONE` for another), locale (`THOR_LOCALE`, default `en_US.UTF-8`); from the packages: systemd-timesyncd, NetworkManager and Bluetooth on (their install scripts), sudo for wheel (`/etc/sudoers.d/10-thor-wheel`), UPower hibernating at 3 % (power off if it can't; `UPower.conf.d/50-thor.conf`); sshd installed but off; `[thor]` in pacman.conf, its database and packages signed (`SigLevel = Required`) |
 | User | `thor` (groups wheel, video, input, audio, power), its account locked until a password is set in ClamShell's Device view; sudo for wheel with that password (one timestamp for all the user's processes only during a maintenance pass: thor-maintain); the session's packages name it |
@@ -242,6 +242,52 @@ partition (GPT name `system`, legacy-boot attribute, FAT label `ROCKNIX`) holdin
 2 `THOR_ROOT` with ROCKNIX's modules (7.2.0), its firmware (161 MB: `qcom/sm8550/a740_zap.mbn` for the
 GPU, `AYN-Thor-tplg.bin` for audio, `ayn/`), its UCM profiles (`AYN/Thor`), no Arch kernel package, the
 session and the program. Not booted anywhere: the first boot is on the device.
+
+### Internal storage
+
+`thor-install` (thor-system) copies the running system from the SD card to internal storage, beside
+Android, with everything on it: the packages, the settings, Wi-Fi's networks, the calibrations and the
+home (Steam and its games, saves). The card isn't written and still boots as before. Internal storage is
+`/dev/sda`: 949 GiB of UFS, 4096-byte sectors, Android's GPT (up to 32 entries). thor-install finds it as
+the disk other than the root's with a partition named `userdata`. Its layout afterwards, aligned to 1 MiB:
+
+| Partition | What |
+|---|---|
+| 1–16 | Android's, unchanged (1 is `nvdata1`); `metadata` among them is cleared when userdata changes size |
+| 17 `userdata` | Android's data, shrunk to 16 GiB (`--userdata GIB`), its start, type, unique GUID and name kept. Changing its size clears its start and `metadata`, so that Android formats both at its next start |
+| 18 `thor-boot` | 512 MiB, EFI system partition, FAT32 `THOR-BOOT`: what the card's FAT partition holds (systemd-boot, the `thor-a`/`thor-b` slots, `/KERNEL`, the loader entry), filled by thor-boot |
+| 19 `thor-swap` | 16 GiB, swap, which the system resumes from after hibernating (`resume=PARTUUID=`); no swap file |
+| 20 `thor-root` | the rest, btrfs `thor-root`, mounted `noatime,compress=zstd:1`: subvolumes `@` (/) and `@home` (/home), so that snapshots are possible later (nothing takes them yet) |
+
+The steps:
+
+1. Boot from the card. Set a password and turn on Remote login (ClamShell's Device view), and ssh in
+   from a PC (or log in on a second console with a USB keyboard): thor-install stops the session, so it
+   refuses to run from a terminal in it.
+2. `sudo thor-install`. It says what it will do (userdata's new size and whether Android's data is
+   erased, the partitions it deletes and makes, the space for the root) and asks for `yes`. Then it
+   stops the session (the first console's login and the users' services: ClamShell, games, Steam), which
+   stays stopped; clears `metadata` and userdata's start and shrinks userdata (only if its size
+   differs); deletes its own partitions from an earlier run and makes the three anew; formats them and
+   makes the subvolumes; copies / and /home (`rsync -aHAXx --numeric-ids`, without `/swapfile`, the
+   bring-up leftovers `/etc/sudoers.d/90-bringup`, `/etc/thor/no-session` and
+   `/usr/bin/clamshell.packaged`, pacman's package cache and `/var/tmp`); writes the copy's fstab (/ and
+   /home by PARTUUID with their subvolumes and options, the swap partition); marks its first boot done
+   (`/var/lib/thor-firstboot`); copies the card's FAT partition to thor-boot and runs thor-boot in the
+   copy (chrooted, with /dev, /proc, /sys and /run): the initramfs with btrfs, a slot, `/KERNEL` and the
+   entry with `root=PARTUUID=<thor-root> rootflags=subvol=@,noatime,compress=zstd:1` and
+   `resume=PARTUUID=<thor-swap>`.
+3. Power off (`sudo poweroff`), take the card out, power on (Switch Boot mode at UEFI).
+
+A second run keeps userdata if it has the size asked already, and Android's data with it. A partition
+after userdata other than these three, a missing `metadata` partition, or a partition of the disk in use
+(mounted or swap) is refused before anything changes. Tried (2026-11-26) in the package tests (sfdisk on
+image files with 4096-byte sectors) and as root in the x86 test machine, on a 4096-byte-sector disk laid
+out as Android's (hot-plugged over QMP): everything up to the boot, which the x86 machine can't try. Not
+known yet: which disk U-Boot's `bootefi bootmgr` boots with the card and internal storage both bootable
+(both have `\EFI\BOOT\BOOTAA64.EFI`); whether U-Boot's FAT driver reads a partition with 4096-byte
+sectors; whether Android formats the cleared userdata and metadata by itself or needs its recovery's
+factory reset.
 
 What ROCKNIX's system showed (used by the build):
 
@@ -906,6 +952,11 @@ Each subsystem, then hibernate with each in use (hibernate matters more to me th
 - [ ] First boot: the root fills the card (`df -h /`), `/swapfile` is on (`swapon`), both command lines
       have `resume=` and `resume_offset=` (`cat /proc/cmdline` on the second boot, under each boot path),
       `journalctl -u thor-firstboot`. Time (timesyncd, `timedatectl`) and locale (`locale`).
+- [ ] Internal storage (see "Internal storage"): `sudo thor-install` over ssh, then a boot without the
+      card: `findmnt /` (btrfs on `sda20`, `subvol=/@`), `findmnt /home`, `swapon` (zram and `sda19`),
+      `cat /proc/cmdline` (`root=PARTUUID=`, `rootflags=`, `resume=PARTUUID=`), `sudo thor-selftest
+      --now`; Steam, saves and Wi-Fi as on the card. Then with the card in: which one boots. Android:
+      whether it formats its data by itself.
 - [ ] Screenshot: Print on a USB keyboard (`clamshell ctl screenshot`, the compositor's capture).
 - [ ] Suspend and hibernate. Expect suspend to fail at first: ROCKNIX 20261001 turns SM8550's sleep off
       ("Sleep is currently broken": its `030-suspend_mode` quirk, power key ignored, a fake suspend
