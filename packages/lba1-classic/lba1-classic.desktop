@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Little Big Adventure
+Comment=Adeline's 1994 engine on SDL 3; needs the game's files (the Steam release, found by itself)
+Exec=lba1-classic
+Terminal=false
+Categories=Game;AdventureGame;

@@ -1,0 +1,56 @@
+# Little Big Adventure (1994), Adeline's engine source as released for preservation, ported to SDL 3:
+# robinei's fork of the community repository (github.com/robinei/lba1-classic-community, branch
+# sdl3-port) at a pinned commit. The game's files aren't ours to give: the program finds the Steam
+# release's (Twinsen's Little Big Adventure Classic) in Steam's library by itself, or takes a data
+# folder as its argument or in LBA_DATA. Saves and LBA.CFG go to ~/.local/share/lba1-classic. The
+# program reads its texts (the CSV files) from its own folder, so it lives in /usr/lib/lba1-classic with
+# a launcher in /usr/bin; the desktop file has the Library list it among the games.
+pkgname=lba1-classic
+pkgver=r237.c0a99ad
+pkgrel=1
+_commit=c0a99add841c6975fd2969c4aa6d39bcebbcf7b0
+pkgdesc='Little Big Adventure, the original engine on SDL 3 (the game files not included)'
+arch=(aarch64)
+url=https://github.com/robinei/lba1-classic-community
+license=(GPL-2.0-only)
+depends=(glibc sdl3 mpg123)
+makedepends=(cmake git)
+source=("git+https://github.com/robinei/lba1-classic-community.git#commit=$_commit"
+        lba1-classic
+        lba1-classic.desktop)
+sha256sums=(SKIP
+            69f540c3760428e14f5503cc0a529ca376b922bb06372be4d0b5c9c1fe9f7945
+            a2c13fd22cdd113ebaf603f0068caf167d916393b156779440d0ad1d21dec7bb)
+
+build() {
+    local cross=()
+    # (Cross-compiled on the PC: tools/repo/build.sh's compiler and sysroot.)
+    if [ -n "${THOR_CROSS_CC:-}" ]; then
+        printf '%s\n' 'set(CMAKE_SYSTEM_NAME Linux)' 'set(CMAKE_SYSTEM_PROCESSOR aarch64)' \
+            "set(CMAKE_C_COMPILER \"$THOR_CROSS_CC\")" "set(CMAKE_AR llvm-ar)" "set(CMAKE_RANLIB llvm-ranlib)" \
+            "set(CMAKE_SYSROOT \"$THOR_CROSS_SYSROOT\")" "set(CMAKE_FIND_ROOT_PATH \"$THOR_CROSS_SYSROOT\")" \
+            'set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)' 'set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)' \
+            'set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)' 'set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)' \
+            > toolchain.cmake
+        cross=(-DCMAKE_TOOLCHAIN_FILE="$srcdir/toolchain.cmake")
+        export PKG_CONFIG_SYSROOT_DIR="$THOR_CROSS_SYSROOT"
+        export PKG_CONFIG_LIBDIR="$THOR_CROSS_SYSROOT/usr/lib/pkgconfig:$THOR_CROSS_SYSROOT/usr/share/pkgconfig"
+    fi
+    cmake -S lba1-classic-community -B build -G 'Unix Makefiles' "${cross[@]}" -DBUILD_SDL3=ON \
+        -DCMAKE_BUILD_TYPE=Release
+    cmake --build build -j "${THOR_BUILD_JOBS:-$(nproc)}"
+}
+
+check() {
+    readelf -h build/bin/lba | grep -q 'Machine:.*AArch64'
+    readelf -d build/bin/lba | grep -q 'NEEDED.*libSDL3.so.0'
+}
+
+package() {
+    install -Dm755 build/bin/lba "$pkgdir/usr/lib/lba1-classic/lba"
+    "${THOR_CROSS_STRIP:-strip}" --strip-unneeded "$pkgdir/usr/lib/lba1-classic/lba"
+    install -m644 build/bin/*.csv "$pkgdir/usr/lib/lba1-classic/"
+    install -Dm755 lba1-classic "$pkgdir/usr/bin/lba1-classic"
+    install -Dm644 lba1-classic.desktop "$pkgdir/usr/share/applications/lba1-classic.desktop"
+    install -Dm644 lba1-classic-community/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

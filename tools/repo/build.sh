@@ -32,9 +32,9 @@ for p in "${PACKAGES[@]}"; do
 done
 if [ "$ARCH" = aarch64 ]; then
     export THOR_REPO_DIR=$CACHE/repo
-    [ ${#PACKAGES[@]} -gt 0 ] || PACKAGES=(thor-keyring thor-ucm linux-thor thor-sensors turnip-devel clamshell thor-system thor-session thor thor-firmware dethrace)
-    # Regenerate a sysroot that predates dethrace's SDL 2.
-    [ -e "$SYSROOT/usr/lib/pkgconfig/sdl2.pc" ] || "$HERE/sysroot.sh"
+    [ ${#PACKAGES[@]} -gt 0 ] || PACKAGES=(thor-keyring thor-ucm linux-thor thor-sensors turnip-devel clamshell thor-system thor-session thor thor-firmware dethrace lba1-classic)
+    # Regenerate a sysroot that predates lba1-classic's SDL 3.
+    [ -e "$SYSROOT/usr/lib/pkgconfig/sdl3.pc" ] || "$HERE/sysroot.sh"
     # The x86 guest's, for turnip-devel's fex-guest: again when its day of Arch's archive changes.
     GUEST_SYSROOT=$CACHE/sysroot-guest
     if [[ " ${PACKAGES[*]} " = *" turnip-devel "* ]] \

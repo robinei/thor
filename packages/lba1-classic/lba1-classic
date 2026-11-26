@@ -1,0 +1,3 @@
+#!/bin/sh
+# Little Big Adventure: the program, from its own folder (where it reads its texts).
+exec /usr/lib/lba1-classic/lba "$@"
