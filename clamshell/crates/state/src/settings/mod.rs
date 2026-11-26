@@ -106,6 +106,9 @@ pub enum Setting {
     Scrolling,
     /// What closing the lid does (see [`LidClosed`]): sleep, or only turn the screens off. Global only.
     LidSleep,
+    /// The scale a program's Wayland windows are drawn at, through fractional scaling (see [`UiScale`]).
+    /// The compositor's alone.
+    UiScale,
 }
 
 /// A setting whose values are named choices. It is an enum, and each variant is stored as its value (see
@@ -407,7 +410,34 @@ choices!(
     }
 );
 
-pub const COUNT: usize = 37;
+choices!(
+    /// [`Setting::UiScale`]: the scale a program's Wayland windows are drawn at, as a percentage: they are
+    /// configured to their screen's size divided by it and told it as their preferred scale
+    /// (`docs/picture.md`). A game's windows are always at 1, whatever this says: a game's size on the
+    /// screen is its Resolution's. X11 windows are at 1 too.
+    UiScale for UiScale, default Auto {
+        /// The screen's own (the device profile's `ui_scale`): 1.5 on the Thor's top screen, 1.75 on its
+        /// denser second one, 1 nested on a desktop.
+        Auto = 0, "UI auto", Stock;
+        One = 100, "UI 1×", Changes;
+        OneAndAQuarter = 125, "UI 1.25×", Changes;
+        OneAndAHalf = 150, "UI 1.5×", Changes;
+        OneAndThreeQuarters = 175, "UI 1.75×", Changes;
+        Two = 200, "UI 2×", Changes;
+    }
+);
+
+impl UiScale {
+    /// The scale in percent on a screen whose own is `screen` (see [`UiScale::Auto`]).
+    pub fn percent(self, screen: u16) -> u16 {
+        match self {
+            UiScale::Auto => screen,
+            other => other.value(),
+        }
+    }
+}
+
+pub const COUNT: usize = 38;
 
 /// What a value does, for the tile's colour. It is the stock value and does nothing, or it saves power
 /// or eases the load, costs power, or changes how the game looks or plays.
@@ -459,6 +489,7 @@ names!(Setting {
     VulkanDriver: "vkdriver";
     Scrolling: "scrolling";
     LidSleep: "lidsleep";
+    UiScale: "uiscale";
 });
 
 const _: () = assert!(Setting::ALL.len() == COUNT, "every setting in the list");
@@ -518,6 +549,7 @@ impl Setting {
             Setting::VulkanDriver => Some(&VulkanDriver::TABLE),
             Setting::Scrolling => Some(&Scrolling::TABLE),
             Setting::LidSleep => Some(&LidClosed::TABLE),
+            Setting::UiScale => Some(&UiScale::TABLE),
             Setting::FpsCap | Setting::Refresh | Setting::Curve | Setting::Lights | Setting::HdrPeak | Setting::CpuMax | Setting::GpuMax | Setting::Sharpen => {
                 None
             }
@@ -622,6 +654,7 @@ impl Setting {
             Setting::VulkanDriver => "Vulkan driver",
             Setting::Scrolling => "Touchpad scrolling",
             Setting::LidSleep => "Sleep when lid closed",
+            Setting::UiScale => "UI scale",
         }
     }
 

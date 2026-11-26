@@ -15,6 +15,20 @@ impl Display for Percent {
     }
 }
 
+/// A percentage as a factor, with the decimals it needs: 100 is "1", 125 "1.25", 150 "1.5".
+pub struct Factor(pub u16);
+
+impl Display for Factor {
+    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+        let (whole, hundredths) = (self.0 / 100, self.0 % 100);
+        match hundredths {
+            0 => write!(f, "{whole}"),
+            h if h % 10 == 0 => write!(f, "{whole}.{}", h / 10),
+            h => write!(f, "{whole}.{h:02}"),
+        }
+    }
+}
+
 /// A share (0-1) as a percentage. Below 10 % it has one decimal, so small shares don't all read 0 %.
 pub struct Share(pub f32);
 
@@ -201,6 +215,10 @@ mod tests {
         assert_eq!(show(Fan(None)), "");
         assert_eq!(show(Level(Some(40), " %")), "40 %");
         assert_eq!(show(Level(None, "")), "-");
+        assert_eq!(show(Factor(100)), "1");
+        assert_eq!(show(Factor(150)), "1.5");
+        assert_eq!(show(Factor(175)), "1.75");
+        assert_eq!(show(Factor(205)), "2.05");
     }
 
     #[test]

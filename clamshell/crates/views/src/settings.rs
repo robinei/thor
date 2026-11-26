@@ -134,7 +134,8 @@ fn note(no_effect: bool) -> &'static str {
 }
 
 /// How `value` of `setting` reads, on its tile and in its menu: the keymap's, the curve's and the lights'
-/// names, and the resolution's size on the top screen once the compositor has said it.
+/// names, the resolution's size on the top screen once the compositor has said it, and the scale the UI
+/// scale's Auto gives: 1 for a game, else the top screen's own.
 fn value_text(s: &State, setting: Setting, value: u16) -> Fmt<32> {
     let resolution: clamshell_state::settings::Resolution = clamshell_state::settings::Choice::of(value);
     match setting {
@@ -146,6 +147,10 @@ fn value_text(s: &State, setting: Setting, value: u16) -> Fmt<32> {
                 Some((x, y)) if x == y && x * w == screen.0 && y * h == screen.1 => Fmt::of(format_args!("{w}×{h} ({x}×)")),
                 _ => Fmt::of(format_args!("{w}×{h}")),
             }
+        }
+        Setting::UiScale if value == clamshell_state::settings::UiScale::Auto.value() => {
+            let screen = if s.ui_scale_inert() { 100 } else { s.profile().top.ui_scale };
+            Fmt::of(format_args!("UI auto {}×", super::format::Factor(screen)))
         }
         k if k.is_keymap() => Fmt::of(format_args!("{}", s.keymapping().name(value))),
         Setting::Curve => Fmt::of(format_args!("{}", s.curving().name(value))),
@@ -215,6 +220,8 @@ fn face(s: &State, tile: Tile) -> Face {
             let text = value_text(s, setting, value);
             // At Integer the picture is nearest-neighbour, whatever Scaling says.
             let overruled = setting == Setting::Scaling && p.tile_value(Setting::Size) == clamshell_state::settings::Size::Integer as u16;
+            // A game's windows are at 1 whatever the UI scale says.
+            let native = setting == Setting::UiScale && s.ui_scale_inert();
             // With several players, a keymap tile says whose it is in its corner (Keymap 2).
             let player = setting.keymap_player().filter(|_| p.players() != clamshell_state::device_view::controllers::Player::ONE);
             Face {
@@ -228,7 +235,8 @@ fn face(s: &State, tile: Tile) -> Face {
                     && (setting != Setting::Fan || s.profile().fan.is_some())
                     && (setting != Setting::Lights || s.profile().lights.is_some())
                     && !(setting.through_launch() && p.handed_over())
-                    && !overruled,
+                    && !overruled
+                    && !native,
                 note: if !s.setting_available(setting, value) {
                     "not installed"
                 } else if let Some(player) = player {
@@ -243,7 +251,7 @@ fn face(s: &State, tile: Tile) -> Face {
                     // As is, but a rate the cap divides while it is set.
                     "for the cap"
                 } else {
-                    note((setting.through_launch() && p.handed_over()) || overruled)
+                    note((setting.through_launch() && p.handed_over()) || overruled || native)
                 },
             }
         }

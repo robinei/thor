@@ -89,12 +89,12 @@ power-full.png 753c504985ed15d9
 power-menu.png 255604c8053dabb4
 power.png 20703ae522d96eb2
 settings-env.png 2a7976081d3cd20a
-settings-global.png eaeffd1516113ef9
+settings-global.png e432734d73dc6cab
 settings-menu.png 0cb5b4d2be1a4d45
-settings-running.png ee112b7978bbb5b5
+settings-running.png 6e3b95e7fb1408dd
 settings-vulkan-installed.png 000a04f0fa32f78d
 settings-vulkan-missing.png f13fe9241061b566
-settings.png d12ffd461e6a5d15
+settings.png 2d44222c6b000094
 setup-password.png bc21c471ddcd9b06
 setup-problem.png eb5f8f4e7ff3a240
 setup-typing.png a57d1d0dc99de9bf

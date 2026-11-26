@@ -147,7 +147,7 @@ pub const GRID_COLUMNS: usize = 5;
 /// The keymap's tile stands for one per player, player 1's first (see [`Panel::grid`]). The settings for
 /// the device rather than a program, the charge limit and idle, are on the Power tab; touchpad scrolling,
 /// also the device's, is a tile here, where it sets the one value for all programs.
-const GRID: [crate::id::SettingsId; 24] = {
+const GRID: [crate::id::SettingsId; 25] = {
     use crate::id::SettingsId::{Env, Tile};
     [
         Tile(Setting::Power),
@@ -158,6 +158,7 @@ const GRID: [crate::id::SettingsId; 24] = {
         Tile(Setting::Resolution),
         Tile(Setting::Scaling),
         Tile(Setting::Size),
+        Tile(Setting::UiScale),
         Tile(Setting::AntiAliasing),
         Tile(Setting::Sharpen),
         Tile(Setting::Keymap),

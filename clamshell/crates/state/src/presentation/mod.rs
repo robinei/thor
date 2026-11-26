@@ -250,6 +250,48 @@ impl crate::State {
         Clarity { resolution: v.choice(), scaling: v.choice(), integer, anti_aliasing: v.choice(), sharpen: v.get(Setting::Sharpen) }
     }
 
+    /// The UI scale window `id` is drawn at, as a factor (see [`crate::settings::UiScale`]): the one in the
+    /// settings in force for the program running it, on the screen it is on; 1 for a game's window and an
+    /// X11 one. A window no launch runs takes All's.
+    pub fn window_ui_scale(&self, id: i64) -> f64 {
+        let Some(window) = self.session().window(id) else { return 1.0 };
+        if window.x11 {
+            return 1.0;
+        }
+        let running = self.session().running_of(window);
+        let game = running.and_then(|r| r.entry.as_deref()).is_some_and(crate::Entry::is_game);
+        self.ui_scale(running.map(|r| &*r.id), game, self.session().below(id))
+    }
+
+    /// The UI scale of a client's process (see [`crate::State::process_game`]) before its windows are known, as
+    /// [`crate::State::window_ui_scale`] gives it on the top screen: what its surfaces are told when they are
+    /// made, until a window of theirs is placed.
+    pub fn process_ui_scale(&self, unit: Option<&str>, game: Option<&str>) -> f64 {
+        let id = self.session().entry_of_process(unit, game);
+        let is_game = id.as_deref().and_then(|id| self.session().settings_entry(self.library_view().library(), id)).is_some_and(crate::Entry::is_game);
+        self.ui_scale(id.as_deref(), is_game, false)
+    }
+
+    /// The UI scale of `entry`'s windows on the bottom screen if `below`, else the top: 1 for a game's,
+    /// else its setting, whose Auto is the screen's (the device profile's). With no entry, All's.
+    fn ui_scale(&self, entry: Option<&str>, game: bool, below: bool) -> f64 {
+        use crate::settings::UiScale;
+        if game {
+            return 1.0;
+        }
+        let values = entry.map_or(self.prefs().settings().global, |id| self.settings_of(id));
+        let screen = if below { self.profile().bottom.ui_scale } else { self.profile().top.ui_scale };
+        f64::from(values.choice::<UiScale>().percent(screen).max(1)) / 100.0
+    }
+
+    /// Whether the UI scale does nothing for what the settings panel edits: a game, or the runner of the
+    /// game the panel is about (see [`crate::State::window_ui_scale`]).
+    pub fn ui_scale_inert(&self) -> bool {
+        let panel = self.panel();
+        let game = |id: &str| self.session().settings_entry(self.library_view().library(), id).is_some_and(crate::Entry::is_game);
+        panel.editing().is_some() && panel.context().is_some_and(|c| game(&c.id))
+    }
+
     /// The game a client's process is (see [`crate::session::Session::running_of_process`]): its resolution,
     /// and whether it shows a window on the second screen (a dual-screen emulator, by its rule to move one
     /// down). None for a process of anything else.
@@ -312,6 +354,76 @@ mod tests {
         assert_eq!(s.window_fps_cap(7), Some(30));
         assert_eq!(s.window_fps_cap(99), None, "no such window");
     }
+    /// A program's Wayland windows are drawn at its UI scale. Auto is the screen's own, from the device
+    /// profile, so a window moved down takes the second screen's; a game's windows and X11 windows are at
+    /// 1 whatever the setting says. A client's process is told its entry's scale on the top screen.
+    #[test]
+    fn a_windows_ui_scale_is_its_screens_unless_set_and_a_games_is_one() {
+        use crate::settings::{Setting, Settings};
+        use crate::testkit::*;
+        let mut s = started(crate::Init { profile: crate::DeviceProfile::thor(), ..init() });
+        let game = launch(&mut s, "zelda-lttp");
+        show_window(&mut s, "zelda-lttp", 7);
+        launch_now(&mut s, "desktop:foot");
+        start(&mut s, "desktop:foot");
+        let foot = s.session().units().iter().find(|u| u.key == clamshell_library::key_of("desktop:foot")).map(crate::LaunchUnit::service);
+        // (Opened, not observed: the game's window stays.)
+        s.applied(crate::WindowEvent::Opened(WindowFacts { unit: foot.clone(), ..win(8, "foot") }).into());
+        s.applied(crate::WindowEvent::Activate(8).into());
+        assert_eq!(s.session().windows().len(), 2);
+        assert_eq!((s.window_ui_scale(7), s.window_ui_scale(8)), (1.0, 1.5), "a game's at 1, an app's at the top screen's");
+        assert_eq!(s.process_ui_scale(foot.as_deref(), None), 1.5);
+        assert_eq!(s.process_ui_scale(Some(&game.service()), None), 1.0);
+        assert_eq!(s.process_ui_scale(None, None), 1.5, "no entry's: All's");
+        s.applied(crate::Event::HardwareKey(crate::HardwareKey::WindowDown));
+        assert!(s.session().below(8));
+        assert_eq!(s.window_ui_scale(8), 1.75, "the second screen's");
+        let set = |s: &mut crate::State, entry: Option<&str>, percent| {
+            let entry: Option<std::sync::Arc<str>> = entry.map(Into::into);
+            Settings::set(s.settings_mut(), entry.as_ref(), Setting::UiScale, Some(percent));
+        };
+        set(&mut s, Some("desktop:foot"), 125);
+        set(&mut s, Some("zelda-lttp"), 200);
+        assert_eq!((s.window_ui_scale(7), s.window_ui_scale(8)), (1.0, 1.25), "set: on either screen; a game's still at 1");
+        assert_eq!(s.process_ui_scale(foot.as_deref(), None), 1.25);
+        set(&mut s, None, 200);
+        assert_eq!(s.window_ui_scale(8), 1.25, "its own over All's");
+        s.applied(crate::WindowEvent::Opened(WindowFacts { x11: true, unit: foot, ..win(9, "xterm") }).into());
+        assert_eq!(s.window_ui_scale(9), 1.0, "an X11 window's");
+        assert_eq!(s.window_ui_scale(99), 1.0, "no such window");
+    }
+
+    /// The UI scale's tile steps through its scales and applies to the program's windows at once; for a
+    /// game it does nothing.
+    #[test]
+    fn the_ui_scale_tile_applies_at_once_and_does_nothing_for_a_game() {
+        use crate::settings::Setting;
+        use crate::testkit::*;
+        use crate::{Id, SettingsId, Tab};
+        let mut s = started(crate::Init { profile: crate::DeviceProfile::thor(), ..init() });
+        launch_now(&mut s, "desktop:foot");
+        start(&mut s, "desktop:foot");
+        show_window(&mut s, "desktop:foot", 8);
+        tap(&mut s, Id::Tab(Tab::Settings));
+        assert_eq!(s.panel().context().map(|c| &*c.id), Some("desktop:foot"));
+        assert!(!s.ui_scale_inert());
+        let mut seen = Vec::new();
+        for _ in 0..6 {
+            tap(&mut s, Id::Settings(SettingsId::Tile(Setting::UiScale)));
+            seen.push((s.panel().tile_value(Setting::UiScale), s.window_ui_scale(8)));
+        }
+        assert_eq!(seen, [(100, 1.0), (125, 1.25), (150, 1.5), (175, 1.75), (200, 2.0), (0, 1.5)]);
+        launch(&mut s, "zelda-lttp");
+        show_window(&mut s, "zelda-lttp", 7);
+        tap(&mut s, Id::Tab(Tab::Settings));
+        assert_eq!(s.panel().context().map(|c| &*c.id), Some("zelda-lttp"));
+        assert!(s.ui_scale_inert(), "a game's own level");
+        tap(&mut s, Id::Settings(SettingsId::Tile(Setting::UiScale)));
+        assert_eq!(s.window_ui_scale(7), 1.0);
+        tap(&mut s, Id::Settings(SettingsId::Scope(crate::SettingsLevel::Global)));
+        assert!(!s.ui_scale_inert(), "All's is the apps' too");
+    }
+
     /// A game is told its resolution when it starts: a change waits for its next start, and the tile says
     /// so until the setting is back to what it was told, or the game starts again.
     #[test]

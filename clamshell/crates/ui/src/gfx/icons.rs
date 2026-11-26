@@ -32,6 +32,8 @@ pub enum Icon {
     AntiAlias,
     /// Sharpening: a triangle.
     Sharpen,
+    /// A program's UI scale: a small letter A beside a large one.
+    UiScale,
     ScreenOff,
     Cores,
     Fan,
@@ -302,6 +304,12 @@ pub fn draw(c: &mut Painter, icon: Icon, r: Rect, color: Color) {
         Icon::Cpu => cpu(p),
         Icon::Gpu => gpu(p),
         Icon::Emulation => emulation(p),
+        Icon::UiScale => {
+            p.line(&[(2.5, 20.0), (6.5, 11.0), (10.5, 20.0)], LINE);
+            p.line(&[(4.3, 16.5), (8.7, 16.5)], LINE);
+            p.line(&[(10.5, 20.0), (16.0, 4.0), (21.5, 20.0)], LINE);
+            p.line(&[(12.6, 14.0), (19.4, 14.0)], LINE);
+        }
         Icon::Env => {
             p.frame((2.0, 4.0, 20.0, 16.0), 2.0, LINE);
             p.line(&[(6.0, 9.0), (9.5, 12.0), (6.0, 15.0)], LINE);
@@ -649,6 +657,7 @@ mod tests {
             Icon::Cpu,
             Icon::Gpu,
             Icon::Emulation,
+            Icon::UiScale,
             Icon::Env,
             Icon::Reset,
             Icon::Gamepad,
@@ -701,7 +710,7 @@ mod tests {
         for icon in &all {
             seen.insert(variant(*icon));
         }
-        assert_eq!(seen.len(), 63, "a variant is missing from the list");
+        assert_eq!(seen.len(), 64, "a variant is missing from the list");
         all
     }
 
@@ -771,6 +780,7 @@ mod tests {
             Icon::Close => 67,
             Icon::Lights => 68,
             Icon::Emulation => 69,
+            Icon::UiScale => 70,
         }
     }
 

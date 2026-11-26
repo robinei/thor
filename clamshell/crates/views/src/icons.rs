@@ -50,6 +50,7 @@ pub(super) fn setting(s: Setting) -> Icon {
         Setting::VulkanDriver => Icon::Gpu,
         Setting::Scrolling => Icon::Touchpad,
         Setting::LidSleep => Icon::Moon,
+        Setting::UiScale => Icon::UiScale,
     }
 }
 
