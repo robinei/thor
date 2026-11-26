@@ -23,6 +23,10 @@ pub struct Screen {
     /// The panel's width and height in millimetres, in its own orientation as its connector gives them,
     /// for a connector that gives none.
     pub millimetres: Option<(u16, u16)>,
+    /// The UI scale, in percent, that programs other than games are shown at on this screen unless their
+    /// settings choose another (`Setting::UiScale`): about its density over a desktop monitor's, in
+    /// quarters. 100 where the screen is a window on a desktop or its density is unknown.
+    pub ui_scale: u16,
 }
 /// Clockwise orientation of the physical panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,6 +127,8 @@ impl DeviceProfile {
                 backlight_minimum: 0,
                 colour: PanelColour::icna3520(),
                 millimetres: None,
+                // 1920 by 1080 pixels on about 6 inches, 370 per inch: a desktop of 1280 by 720.
+                ui_scale: 150,
             },
             bottom: Screen {
                 connector: "DSI-1",
@@ -132,6 +138,8 @@ impl DeviceProfile {
                 colour: PanelColour { link_bits_per_channel: Some(8), ..PanelColour::srgb() },
                 // 1080 by 1240 pixels, at 16.5 per millimetre.
                 millimetres: Some((65, 75)),
+                // 419 pixels per inch, denser than the top screen: about the same size there.
+                ui_scale: 175,
             },
             touchscreens: THOR_TOUCH,
             refresh_calibration: Some(THOR_REFRESH),
@@ -154,6 +162,7 @@ impl DeviceProfile {
                 backlight_minimum: 0,
                 colour: PanelColour::virtual_screen(),
                 millimetres: None,
+                ui_scale: 100,
             },
             bottom: Screen {
                 connector: "Virtual-2",
@@ -162,6 +171,7 @@ impl DeviceProfile {
                 backlight_minimum: 0,
                 colour: PanelColour::virtual_screen(),
                 millimetres: None,
+                ui_scale: 100,
             },
             touchscreens: VM_TOUCH,
             refresh_calibration: None,
@@ -198,6 +208,7 @@ impl DeviceProfile {
                 backlight_minimum: 0,
                 colour: PanelColour::srgb(),
                 millimetres: None,
+                ui_scale: 100,
             },
             bottom: Screen {
                 connector: "ClamShell-Bottom",
@@ -206,6 +217,7 @@ impl DeviceProfile {
                 backlight_minimum: 0,
                 colour: PanelColour::srgb(),
                 millimetres: None,
+                ui_scale: 100,
             },
             touchscreens: &[],
             refresh_calibration: None,
