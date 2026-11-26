@@ -6,9 +6,9 @@
 # program reads its texts (the CSV files) from its own folder, so it lives in /usr/lib/lba1-classic with
 # a launcher in /usr/bin; the desktop file has the Library list it among the games.
 pkgname=lba1-classic
-pkgver=r237.c0a99ad
+pkgver=r238.cb6f427
 pkgrel=1
-_commit=c0a99add841c6975fd2969c4aa6d39bcebbcf7b0
+_commit=cb6f4278a7e9b5b27d169ce9d1f3a387a1bb4310
 pkgdesc='Little Big Adventure, the original engine on SDL 3 (the game files not included)'
 arch=(aarch64)
 url=https://github.com/robinei/lba1-classic-community
@@ -20,7 +20,7 @@ source=("git+https://github.com/robinei/lba1-classic-community.git#commit=$_comm
         lba1-classic.desktop)
 sha256sums=(SKIP
             69f540c3760428e14f5503cc0a529ca376b922bb06372be4d0b5c9c1fe9f7945
-            a2c13fd22cdd113ebaf603f0068caf167d916393b156779440d0ad1d21dec7bb)
+            8bea91fb87cb8b6e64e92a9459f2f44bc0745ec060567608228ab1fc43b32643)
 
 build() {
     local cross=()
@@ -52,5 +52,6 @@ package() {
     install -m644 build/bin/*.csv "$pkgdir/usr/lib/lba1-classic/"
     install -Dm755 lba1-classic "$pkgdir/usr/bin/lba1-classic"
     install -Dm644 lba1-classic.desktop "$pkgdir/usr/share/applications/lba1-classic.desktop"
+    install -Dm644 lba1-classic-community/packaging/lba1.png "$pkgdir/usr/share/pixmaps/lba1-classic.png"
     install -Dm644 lba1-classic-community/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
