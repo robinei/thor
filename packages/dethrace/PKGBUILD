@@ -6,10 +6,10 @@
 # with [Games] c1 set to the game's folder) and the desktop file, through which the Library lists it
 # among the games.
 pkgname=dethrace
-pkgver=0.10.1.r716.g4cc9eaf
+pkgver=0.10.1.r787.gc169f21
 pkgrel=1
-_commit=4cc9eafb7d1c58461b84da2287d43eac900d1b17
-_brender=8dd048fcfdcf971e87794f069569abf72469c236
+_commit=c169f21836684c8db8fe9320e32fb5f2c38f079f
+_brender=d63897991cfe3ce9d20bd5983b7b20f99f4c3393
 pkgdesc='Carmageddon reimplemented (the game files not included)'
 arch=(aarch64)
 url=https://github.com/robinei/dethrace
