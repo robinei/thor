@@ -387,14 +387,15 @@ impl Pipeline {
             let headroom = server.colour.screen_headroom(placed.below) as f32;
             let mut clarity = client.shown.clarity;
             let hdr_peak = client.shown.hdr_peak;
-            // The picture's surface (see `Surface::picture_surface`), and whether it shows its buffer unscaled.
+            // The picture's surface (see `Surface::picture_surface`), and whether its buffer's pixels are shown
+            // one to one on the screen's: unscaled, or drawn for the window's UI scale and shown at it.
             let picture = client.window.picture_surface().map(|surface| {
-                let unscaled = smithay::backend::renderer::utils::with_renderer_surface_state(&surface, |state| {
-                    state.buffer_size().zip(state.surface_size()).is_some_and(|(buffer, shown)| buffer.w == shown.w && buffer.h == shown.h)
+                let one_to_one = smithay::backend::renderer::utils::with_renderer_surface_state(&surface, |state| {
+                    state.buffer_size().zip(state.surface_size()).is_some_and(|(buffer, size)| placed.geometry.one_to_one(buffer, size))
                 });
-                (surface, unscaled.unwrap_or(false))
+                (surface, one_to_one.unwrap_or(false))
             });
-            let one_to_one = placed.geometry.one_to_one() && picture.as_ref().is_some_and(|(_, unscaled)| *unscaled);
+            let one_to_one = picture.as_ref().is_some_and(|(_, one_to_one)| *one_to_one);
             // FSR shown one to one would upscale nothing: sampled as it is, its sharpening CAS's.
             if one_to_one && clarity.scaling == clamshell_state::settings::Scaling::Fsr {
                 clarity.scaling = clamshell_state::settings::Scaling::Bilinear;

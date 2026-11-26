@@ -230,6 +230,9 @@ rules and launch context.
   `--gpu`, on a desktop with a render node and a Vulkan driver (and Wayland-capable `vkcube`), requires
   native dmabuf submission. A failed run keeps its directory with the screenshots and protocol logs, and
   prints it.
+- `clamshell/tests/ui-scale.py` (built as above): an app with fractional scaling at a UI scale of 1.5,
+  then 1.75, nested: configured in its own size, drawn for the scale and shown pixel for pixel, the
+  pointer in its own coordinates, and on the second screen. It runs in `tools/check.sh` too.
 - `clamshell/tests/real-apps.py` (after `cargo build`): the apps installed on this computer (RetroArch,
   Firefox, Wine's Notepad, Lutris, Heroic; the missing skipped) started in nested ClamShell, each checked
   to open in front, draw, cause no compositor error and end when ClamShell closes its window. `--gpu` as

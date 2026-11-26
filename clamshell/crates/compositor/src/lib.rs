@@ -42,6 +42,7 @@ mod software;
 mod surface;
 mod touch;
 pub mod trace;
+mod ui_scale;
 mod ui_scanout;
 mod window_scanout;
 mod windows;

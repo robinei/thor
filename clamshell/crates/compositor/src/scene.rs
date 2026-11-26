@@ -250,12 +250,19 @@ impl Server {
         {
             return Some(DrawnOn::Cursor);
         }
+        let window = self.window_of(surface)?;
+        Some(self.scene.window(window.id).map_or(DrawnOn::Nowhere, |placed| DrawnOn::Part(usize::from(placed.below))))
+    }
+
+    /// The window `surface` is part of: its own surface or a subsurface, one of its xdg popups or their
+    /// subsurfaces, or one of an X11 window's popups.
+    pub(crate) fn window_of(&self, surface: &WlSurface) -> Option<&ClientWindow> {
+        let root = root_of(surface);
         let root = match self.popups.find_popup(&root) {
             Some(popup) => root_of(&smithay::desktop::find_popup_root_surface(&popup).ok()?),
             None => root,
         };
-        let window = self.windows.iter().find(|w| w.window.root().as_ref() == Some(&root) || w.window.x11_popups().iter().any(|p| p.surface == root))?;
-        Some(self.scene.window(window.id).map_or(DrawnOn::Nowhere, |placed| DrawnOn::Part(usize::from(placed.below))))
+        self.windows.iter().find(|w| w.window.root().as_ref() == Some(&root) || w.window.x11_popups().iter().any(|p| p.surface == root))
     }
 
     /// Places the windows shown, front first, into `shown`: the top screen's stack, or while the overview
@@ -310,7 +317,7 @@ impl Server {
         }
         let (size, place) = client.window.picture().unzip();
         let picture = crate::geometry::Picture { size, place };
-        Geometry::new(area, client.window.geometry(), client.shown.presentation?, picture)
+        Geometry::new(area, client.window.geometry(), client.shown.presentation?, picture, client.shown.ui_scale)
     }
 
     /// Where window `id` is shown, if it is (see [`Server::place_windows`]).

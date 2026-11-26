@@ -24,3 +24,5 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-it
 cargo build --quiet
 cargo build --package clamshell-compositor --examples --quiet
 python3 tests/nested-compositor.py
+# An app at a UI scale, drawn for it and shown pixel for pixel.
+python3 tests/ui-scale.py

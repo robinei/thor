@@ -1085,7 +1085,7 @@ once `Visible` says how many rows fit, unless the list was scrolled meanwhile
 | installed graphics unknown/known --startup or driver tile tap/long press [ReadInstalled]--> refreshed versions, through `Reading::Installed`; missing, appearing, removed or repeated readings never rewrite the saved choice or apply a running program's settings. Newest is dimmed when missing, still tappable. Its version requires the package record, library and manifest; system version prefers vulkan-freedreno over mesa | `the_vulkan_choice_is_kept_when_its_package_appears_and_vanishes`; system `package_versions_are_exact_and_presence_requires_both_manifest_and_library`; snapshots `settings-vulkan-{missing,installed}.png`; randomized events and no-alloc test |
 | Newest launch --package removed or files missing--> warn and use loader defaults; resolve on the launch thread or in the one-shot Steam hook, never the compositor. Settings, controller ignore, user Env, private compositor displays follow in that order | system `package_removal_between_launches_uses_system_without_hiding_user_overrides`, `the_launch_thread_keeps_setting_then_user_then_display_order`; binary integration `launch_env_resolves_the_driver_and_preserves_the_env_override_under_a_session_lock`. Adreno execution and the path through pressure-vessel need the device (steam-android-plan 2.6) |
 | dimming: a `through_launch` tile and the Env tile are dimmed "no effect" where the launch hands its app over (`Panel::handed_over`: Android). x86 emulation is otherwise lit everywhere: whether an entry runs x86 code isn't known (a Steam game may be native arm64, a Heroic or Lutris game runs through Wine, a runner's command may be an x86 program), and its variable does nothing where FEX doesn't run | views `face`; status `an_app_handed_over_is_known_by_its_app_id_and_edited_without_what_it_cant_get` |
-| UI scale (`Setting::UiScale`, file key `uiscale`): Auto (0, the default), 100, 125, 150, 175, 200 (percent), at every level; the settings in force's for a window's program, on the screen the window is on, is its scale (`State::window_ui_scale`; Auto is the device profile's `Screen::ui_scale`: the Thor's top 150, bottom 175, else 100), 1 for a game's window and an X11 window whatever is set; a change applies at once (`docs/picture.md`, "UI scale"). The tile reads "UI auto 1.5×" (the top screen's Auto) and, dimmed "no effect", "UI auto 1×" where the panel edits a game or its runner (`State::ui_scale_inert`) | `a_windows_ui_scale_is_its_screens_unless_set_and_a_games_is_one`, `the_ui_scale_tile_applies_at_once_and_does_nothing_for_a_game` |
+| UI scale (`Setting::UiScale`, file key `uiscale`): Auto (0, the default), 100, 125, 150, 175, 200 (percent), at every level; the settings in force's for a window's program, on the screen the window is on, is its scale (`State::window_ui_scale`; Auto is the device profile's `Screen::ui_scale`: the Thor's top 150, bottom 175, else 100), 1 for a game's window and an X11 window whatever is set; a change applies at once (`docs/picture.md`, "UI scale"). The tile reads "UI auto 1.5×" (the top screen's Auto) and, dimmed "no effect", "UI auto 1×" where the panel edits a game or its runner (`State::ui_scale_inert`) | `a_windows_ui_scale_is_its_screens_unless_set_and_a_games_is_one`, `the_ui_scale_tile_applies_at_once_and_does_nothing_for_a_game`; the compositor's in "Presentation and geometry" |
 | touchpad scrolling (`Setting::Scrolling`, file key `scrolling`): Natural (0, the default) or Reversed (1), at every level; the settings in force's goes to the compositor (`Compositor::Scrolling`, see Sync's resends and Input's Scrolling) | `the_scroll_direction_follows_the_settings_in_force`; compositor `a_finger_scroll_reaches_the_window_with_its_source_and_stop_in_the_settings_direction` |
 | shared profiles are saved under `named-` file names, apart from the entries' and runners' own; a save naming one file twice fails before any saved data is replaced | system `named_entry_and_runner_profiles_survive_save_and_rename_for_every_kind`, `duplicate_profile_files_fail_before_replacing_saved_data` |
 
@@ -1505,6 +1505,18 @@ as Wine's game subsurface), in the picture's own shape when that differs from it
 Native never scales up. A press on the black around a top window reaches neither the window nor the Library
 behind it.
 
+A Wayland window at a UI scale (`docs/picture.md`, "UI scale") is configured in its own size, its area
+divided by the scale and rounded down, with the bounds the same, and shown at the scale: Native shows it at
+most at the UI scale rather than at most at 1, and the `Geometry` that draws it gives input in its own
+coordinates. Its surfaces, its subsurfaces and popups with them, are told the scale (`Server::prefer_scales`)
+as the windows are configured, before the configure that goes with it. Tests: geometry
+`a_window_at_a_ui_scale_is_configured_to_its_area_over_the_scale_and_shown_at_it`,
+`at_a_scale_that_doesnt_divide_the_screen_a_buffer_drawn_for_it_is_shown_one_to_one`,
+`a_dialog_at_a_ui_scale_is_centred_at_it_and_one_too_large_fitted_down`; the compositor's
+`a_window_at_a_ui_scale_is_configured_by_it_shown_at_it_and_follows_a_change`,
+`a_games_window_is_at_one_whatever_its_ui_scale`, `ui_scale::tests::a_client_without_fractional_scaling_draws_at_the_whole_scale_above`;
+`tests/ui-scale.py` below.
+
 What is shown where is placed in one list, the scene (`scene.rs`), front first: the cursor while it
 shows, the UI's software surfaces (its overlays and screens, with the part of each shown) and the windows
 shown, each with its `Geometry` and whether input reaches it (not the overview's on the top screen, which
@@ -1532,6 +1544,8 @@ configures and outputs are told again only when the state, the windows or the ar
     filling window, fullscreen --unset_fullscreen, or _NET_WM_STATE remove/toggle FULLSCREEN--> maximized [configure]
     centred window --set_fullscreen or unset_fullscreen--> the same [the configure it has]
     window --moved below or above--> a new area [configure to it; until the client answers, its old buffer is fitted]
+    window at UI scale s --the setting changed, or moved to the other screen--> at s' [its surfaces told s', then configure to its area over s'; its old buffer shown at s' until it draws again]
+    surface made --part of a Wayland window--> told the window's scale | --of no window yet--> told its client's entry's on the top screen | --Xwayland's--> told nothing
 
 Tests: in the state `dialogs_and_fixed_windows_are_centred_and_games_fit_ignored_sizes`,
 `a_game_window_fixed_at_its_screens_mode_fills_the_screen`,
@@ -2339,13 +2353,20 @@ and the copy outliving foot; the offers following keyboard focus have no unit te
 paste there depend on them. The VM suite's `clipboard` check runs on the DRM host. The X11 side is under
 X11.
 
-### Real clients (tests/nested-compositor.py)
+### Real clients (tests/nested-compositor.py, tests/ui-scale.py)
 
 `examples/egl-client`, a winit Wayland EGL client that clears to one colour, beside foot: on top, moved
 below and back, ended with exit 0 by `clamshell ctl window close` (Home+B), foot left on top. With `--gpu`,
 `vkcube --wsi wayland`: changing frames on top, still presenting with SMAA on (its edges blended), below
 after the resize, and back on top, and exit 0 on close. Home, the clipboard and the window event ring are
 checked after both. Screenshots and the clients' `WAYLAND_DEBUG` logs stay in the directory it prints.
+
+`tests/ui-scale.py` runs `examples/fractional-client`, which draws a 1-pixel checker at the scale it is
+told, with the UI scale at 1.5 for All: configured to 640×360 on the 960×540 top screen and told 1.5 (and
+2), it covers the screen pixel for pixel, and the pointer at the screen's middle is at (320, 180) on it.
+The tile stepped to 1.75 reaches it at once (548×308, drawn 959×539, pixel for pixel); moved down, it is
+configured to the second screen's area over 1.75, which 1.75 doesn't divide, and still shown pixel for
+pixel.
 
 The harness's waits give each screenshot or control probe only what is left of their deadline; a probe
 past it is killed and reaped, and the error names the wait, so the session is torn down; a predicate true

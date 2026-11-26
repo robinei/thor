@@ -148,6 +148,67 @@ Resolution and Scaling replace it. The curve profiles stay as they are, as the c
 **Licences:** FSR 1 (EASU, RCAS) and CAS are MIT; SMAA is MIT with its lookup textures; the filters are
 ours.
 
+## UI scale
+
+The Thor's top screen is about 6 inches at 1920×1080, some 370 pixels per inch; a desktop program at
+scale 1 shows its text and controls at about a third of their size on a desktop monitor. The UI scale
+draws programs other than games larger by Wayland's fractional scaling.
+
+**The setting** (`Setting::UiScale`, file key `uiscale`): Auto (the default), 1, 1.25, 1.5, 1.75, 2, at
+every level, as the other tiles are. Auto is the screen's own scale, a fact of the device profile
+(`Screen::ui_scale`): 1.5 on the Thor's top screen (a desktop of 1280×720), 1.75 on its second (1240×1080
+at 419 pixels per inch, denser than the top: about the same size there), 1 on the VM and nested on a
+desktop. A chosen value is the same on both screens. A game's windows are always at 1, whatever the
+setting says: a game's size on the screen is its Resolution's, which goes on as before; the tile is dimmed
+"no effect" on a game's levels and reads "UI auto 1×" there, "UI auto 1.5×" elsewhere (the top screen's).
+A window no launch runs (a program started from a terminal) takes All's.
+
+**The mechanism** (`compositor/src/ui_scale.rs`, `geometry.rs`): the state gives each window its scale
+(`State::window_ui_scale`: its program's setting on the screen the window is on). The compositor
+
+- tells each of the window's surfaces, its subsurfaces and popups with it, the scale as their preferred
+  fractional scale (wp_fractional_scale_v1), and the whole scale above it as their preferred buffer scale
+  (wl_surface version 6, so `wl_compositor` is offered at 6), for a client without fractional scaling.
+  Each is sent only when it changes. A surface made before its window is known (a client may ask for its
+  scale before it gives the surface a role) is told its client's entry's scale on the top screen (`State::process_ui_scale`, by the
+  process the client was identified as), and its window's once it is part of one;
+- configures the window in its own size: its area divided by the scale, rounded down (1280×720 at 1.5 on
+  the top screen; 1097×617 at 1.75), with the bounds the same;
+- shows it at the scale (a Native window's `Geometry` scale is at most the UI scale instead of at most 1;
+  fitted down if larger, as before). A client that draws for the scale gives a buffer of its size times
+  the scale, rounded, in a viewport of its size, and its pixels are shown one to one: at 1.75, 1097 wide
+  is shown 1919.75 wide and drawn to whole pixels, the buffer's 1920. One that draws at the whole scale
+  above (2 for 1.5) is drawn down from it; one that knows neither is drawn up from scale 1, blurred but at
+  the right size;
+- gives input in the window's coordinates through the same `Geometry`: a touch or the pointer at the top
+  screen's middle is at (640, 360) in a window at 1.5.
+
+The picture passes count a window drawn for its scale as shown one to one (`Geometry::one_to_one` takes the
+buffer's size and the surface's), so FSR and anti-aliasing in the final pass behave as at scale 1. Direct
+scanout works as before for a buffer in a viewport; one with a buffer scale other than 1 is composed.
+
+**When it applies:** at once, as the other settings in force do. A change of the setting, or the window
+moved to the other screen, gives the window a new scale with the state's revision: its surfaces are told
+it before the configure with its new size, and until the client draws again its old buffer is shown at
+the new scale.
+
+**Not done:** X11 windows (Xwayland, one client for all of them) stay at 1; Steam has a UI scale of its own.
+The cursor a client sets is drawn at its surface's size, so it is no larger at a UI scale.
+
+**Tests:** state `a_windows_ui_scale_is_its_screens_unless_set_and_a_games_is_one`,
+`the_ui_scale_tile_applies_at_once_and_does_nothing_for_a_game`; geometry
+`a_window_at_a_ui_scale_is_configured_to_its_area_over_the_scale_and_shown_at_it`,
+`at_a_scale_that_doesnt_divide_the_screen_a_buffer_drawn_for_it_is_shown_one_to_one`,
+`a_dialog_at_a_ui_scale_is_centred_at_it_and_one_too_large_fitted_down`; the compositor's
+`a_window_at_a_ui_scale_is_configured_by_it_shown_at_it_and_follows_a_change` (a real client with a
+subsurface and a popup: the scales told, the configure, the geometry, a touch and the pointer, the setting
+changed) and `a_games_window_is_at_one_whatever_its_ui_scale`; `tests/ui-scale.py`, nested, with
+`examples/fractional-client` drawing a 1-pixel checker: at 1.5 and, after the tile, 1.75 it covers the
+top screen pixel for pixel, the pointer lands at its own middle, and moved to the second screen (where
+1.75 doesn't divide the area) it is still shown pixel for pixel. GTK 4 and foot were looked at by eye,
+nested at 1.5: sharp, at one and a half times their size. On the device: whether 1.5 and 1.75 are the
+right sizes, and the apps people use (Firefox, Qt 6).
+
 ## The headroom mode
 
 The Thor's panels take no HDR signal (no PQ, no metadata; an 8-bit DSI link with DSC), so HDR is done

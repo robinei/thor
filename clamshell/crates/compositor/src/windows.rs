@@ -31,13 +31,21 @@ pub(crate) struct ClientWindow {
 /// How the state says a window is shown: its presentation and its entry's settings for the picture.
 /// Each is a search of the library for the window's entry, so they are read once per state revision
 /// ([`Server::refresh_shown`], as the scene is placed), not on every frame and commit.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Shown {
     pub presentation: Option<clamshell_state::presentation::WindowPresentation>,
     pub clarity: clamshell_state::presentation::Clarity,
     pub curve: Option<clamshell_state::curve::Curve>,
     pub hdr_peak: u16,
     pub fps_cap: Option<u16>,
+    /// The scale its surfaces are told and its size is configured by (`State::window_ui_scale`).
+    pub ui_scale: f64,
+}
+
+impl Default for Shown {
+    fn default() -> Shown {
+        Shown { presentation: None, clarity: Default::default(), curve: None, hdr_peak: 0, fps_cap: None, ui_scale: 1.0 }
+    }
 }
 
 impl Shown {
@@ -48,6 +56,7 @@ impl Shown {
             curve: state.window_curve(id),
             hdr_peak: state.window_hdr_peak(id),
             fps_cap: state.window_fps_cap(id),
+            ui_scale: state.window_ui_scale(id),
         }
     }
 }
@@ -220,6 +229,8 @@ impl Server {
             return;
         }
         self.configured_from = Some(from);
+        // Before the configures: a window is told its scale before the size that goes with it.
+        self.prefer_scales();
         #[cfg(test)]
         {
             self.configures += 1;
@@ -245,7 +256,7 @@ impl Server {
                 let Some(configure) = crate::geometry::configure(window, &client.shown, area, None, None, client.fullscreen) else { continue };
                 surface.with_pending_state(|pending| {
                     pending.size = configure.size;
-                    pending.bounds = Some(area.size);
+                    pending.bounds = Some(crate::geometry::logical(area.size, client.shown.ui_scale));
                     use crate::geometry::Told;
                     use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State;
                     for (state, on) in [(State::Maximized, configure.told == Told::Maximized), (State::Fullscreen, configure.told == Told::Fullscreen)] {

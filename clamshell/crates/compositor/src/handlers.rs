@@ -43,6 +43,7 @@ impl CompositorHandler for Server {
     /// client's rendering in the compositor's frame, and a late frame would hold up the screen instead of
     /// the screen showing the previous one.
     fn new_surface(&mut self, surface: &WlSurface) {
+        self.prefer_new_surface_scale(surface);
         compositor::add_pre_commit_hook::<Self, _>(surface, |server, _dh, surface| {
             let (acquire, dmabuf) = compositor::with_states(surface, |states| {
                 let acquire = states.cached_state.get::<smithay::wayland::drm_syncobj::DrmSyncobjCachedState>().pending().acquire_point.clone();
@@ -188,11 +189,11 @@ impl OutputHandler for Server {
     }
 }
 impl PointerConstraintsHandler for Server {}
+/// A surface's UI scale is told as it is made, and so to its fractional scale object as that is made; told
+/// again here for a surface whose window is known by then (see `ui_scale`).
 impl smithay::wayland::fractional_scale::FractionalScaleHandler for Server {
     fn new_fractional_scale(&mut self, surface: WlSurface) {
-        smithay::wayland::compositor::with_states(&surface, |states| {
-            smithay::wayland::fractional_scale::with_fractional_scale(states, |scale| scale.set_preferred_scale(1.0));
-        });
+        self.prefer_new_surface_scale(&surface);
     }
 }
 

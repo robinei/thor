@@ -24,6 +24,9 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Client {
         if let wl_pointer::Event::Enter { serial, .. } = event {
             state.cursor_enter = serial;
         }
+        if let wl_pointer::Event::Enter { surface_x, surface_y, .. } | wl_pointer::Event::Motion { surface_x, surface_y, .. } = event {
+            state.pointer_at = Some((surface_x, surface_y));
+        }
         if let wl_pointer::Event::Button { serial, state: wayland_client::WEnum::Value(wl_pointer::ButtonState::Pressed), .. } = event {
             state.pointer_serial = serial;
         }

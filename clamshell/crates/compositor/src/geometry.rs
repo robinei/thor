@@ -2,6 +2,11 @@
 //! (native, fitted, integer, stretched; for a game, its picture brought to the screen), and the size it is
 //! configured to. Drawing and input use the same [`Geometry`], so a touch lands where the picture is drawn,
 //! and the black around a window is no window's.
+//!
+//! A window at a UI scale (`State::window_ui_scale`) is configured in its own, logical, size: its area
+//! divided by the scale. At its own size it is shown at the scale, so its surfaces' coordinates, which
+//! input is given in, are logical, and a client that drew its buffer for the scale has its pixels shown
+//! one to one.
 
 use clamshell_state::presentation::{WindowLayout, WindowPresentation, WindowScale};
 use clamshell_state::session::windows::WindowFacts;
@@ -31,8 +36,9 @@ impl Geometry {
     /// it is its `picture`'s place that is brought to it (the window around it, Wine's bars, follows): a
     /// buffer whose shape is more than 2 % off its place's (a mode a viewport stretches over the screen) is
     /// fitted in its own shape, between bars; at Integer the picture is shown at the largest whole multiple
-    /// of its buffer that fits (fitted as usual if even once doesn't); at Stretch it fills the viewport.
-    pub fn new(viewport: Rectangle<i32, Logical>, native: Rectangle<i32, Logical>, policy: WindowPresentation, picture: Picture) -> Option<Self> {
+    /// of its buffer that fits (fitted as usual if even once doesn't); at Stretch it fills the viewport. At
+    /// its own size (Native) it is shown at the UI scale `ui`, fitted down if larger.
+    pub fn new(viewport: Rectangle<i32, Logical>, native: Rectangle<i32, Logical>, policy: WindowPresentation, picture: Picture, ui: f64) -> Option<Self> {
         if native.size.w <= 0 || native.size.h <= 0 {
             return None;
         }
@@ -52,7 +58,7 @@ impl Geometry {
             None if policy.scale == WindowScale::Stretch => (viewport.size.w as f64, viewport.size.h as f64),
             None => {
                 let fit = (viewport.size.w as f64 / shape.w as f64).min(viewport.size.h as f64 / shape.h as f64);
-                let fit = if policy.scale == WindowScale::Native { fit.min(1.0) } else { fit };
+                let fit = if policy.scale == WindowScale::Native { fit.min(ui) } else { fit };
                 (shape.w as f64 * fit, shape.h as f64 * fit)
             }
         };
@@ -81,10 +87,20 @@ impl Geometry {
         Self { viewport, native: self.native, origin: point(self.origin), scale: Scale::from((self.scale.x * k, self.scale.y * k)) }
     }
 
-    /// Whether the window is shown at its own size.
-    pub fn one_to_one(&self) -> bool {
-        self.scale.x == 1.0 && self.scale.y == 1.0
+    /// Whether a surface of `size` with a buffer of `buffer` pixels has them shown one to one, to within the
+    /// rounding to whole pixels drawing does: at its own size, or drawn for the scale it is shown at (a
+    /// window at a UI scale: at 1.75 a window 1097 wide has a buffer 1920 wide, shown 1919.75 wide).
+    pub fn one_to_one(&self, buffer: Size<i32, Logical>, size: Size<i32, Logical>) -> bool {
+        let near = |b: i32, s: i32, scale: f64| (f64::from(b) - f64::from(s) * scale).abs() < 0.5;
+        near(buffer.w, size.w, self.scale.x) && near(buffer.h, size.h, self.scale.y)
     }
+}
+
+/// An area of `area` as a window at UI scale `ui` takes it, in its own coordinates: divided by the scale,
+/// rounded down, so that the window at the scale fits.
+pub(crate) fn logical(area: Size<i32, Logical>, ui: f64) -> Size<i32, Logical> {
+    let ui = if ui > 0.0 { ui } else { 1.0 };
+    ((f64::from(area.w) / ui).floor() as i32, (f64::from(area.h) / ui).floor() as i32).into()
 }
 
 /// How a window is configured: its size (`None`: the client chooses, within its bounds), where it is
@@ -108,9 +124,10 @@ pub(crate) enum Told {
 }
 
 /// The configure of a window of `facts` shown as `shown` says in `area`, whose own size is `own`, the same
-/// for X11 and Wayland: a fixed size as it is, a filling window the size it fills (the area, or the
-/// resolution its game is set to, which [`Geometry`] scales up to the area), and any other its own size
-/// within the area. `emulated` is the mode Xwayland emulates for an X11 game that switched to one: a
+/// for X11 and Wayland, in the window's own coordinates (the area divided by its UI scale, see
+/// [`logical`]): a fixed size as it is, a filling window the size it fills (the area, or the resolution
+/// its game is set to, which [`Geometry`] scales up to the area), and any other its own size within the
+/// area. `emulated` is the mode Xwayland emulates for an X11 game that switched to one: a
 /// filling window is configured to it, and Xwayland scales it to the screen. `asked` is whether the
 /// client asked to be fullscreen: a filling window is told fullscreen if so, else maximized. `None` while
 /// the state has no presentation for it.
@@ -123,6 +140,7 @@ pub(crate) fn configure(
     asked: bool,
 ) -> Option<Configure> {
     let policy = shown.presentation?;
+    let area = Rectangle::new(area.loc, logical(area.size, shown.ui_scale));
     let fills = policy.layout == WindowLayout::Fullscreen;
     let size = if let Some((w, h)) = facts.limits.fixed_size() {
         Some((i32::try_from(w).unwrap_or(i32::MAX), i32::try_from(h).unwrap_or(i32::MAX)).into())
@@ -169,7 +187,7 @@ mod tests {
     fn fitting_preserves_aspect_and_uses_the_same_inverse_for_input() {
         let viewport = Rectangle::from_size((960, 540).into());
         let native = Rectangle::new((10, 20).into(), (640, 480).into());
-        let geometry = Geometry::new(viewport, native, WindowFacts::default().presentation(true, &[], Size::Default), Picture::default()).unwrap();
+        let geometry = Geometry::new(viewport, native, WindowFacts::default().presentation(true, &[], Size::Default), Picture::default(), 1.0).unwrap();
         assert_eq!(geometry.scale, Scale::from(1.125));
         let screen = geometry.origin + Point::from((330.0 * geometry.scale.x, 260.0 * geometry.scale.y));
         assert_eq!(geometry.surface_coords(screen), (330.0, 260.0).into());
@@ -178,11 +196,13 @@ mod tests {
     #[test]
     fn native_size_is_sharp_and_oversized_fixed_windows_scale_down() {
         let policy = WindowFacts { parent: Some(1), ..WindowFacts::default() }.presentation(false, &[], Size::Default);
-        let geometry = Geometry::new(Rectangle::from_size((960, 540).into()), Rectangle::from_size((400, 300).into()), policy, Picture::default()).unwrap();
+        let geometry =
+            Geometry::new(Rectangle::from_size((960, 540).into()), Rectangle::from_size((400, 300).into()), policy, Picture::default(), 1.0).unwrap();
         assert_eq!(geometry.scale, Scale::from(1.0));
         assert_eq!(geometry.origin, (280.0, 120.0).into());
         let small =
-            Geometry::new(Rectangle::new((960, 40).into(), (620, 500).into()), Rectangle::from_size((1240, 1000).into()), policy, Picture::default()).unwrap();
+            Geometry::new(Rectangle::new((960, 40).into(), (620, 500).into()), Rectangle::from_size((1240, 1000).into()), policy, Picture::default(), 1.0)
+                .unwrap();
         assert_eq!(small.scale, Scale::from(0.5));
         assert_eq!(small.surface_coords((1270.0, 290.0).into()), (620.0, 500.0).into());
     }
@@ -253,8 +273,68 @@ mod tests {
         let configured = configure(&game, &shown, area, Some((400, 300).into()), None, false).unwrap();
         assert_eq!(configured, Configure { size: Some((1280, 720).into()), offset: (0, 0).into(), told: Told::Maximized });
         let size = configured.size.unwrap();
-        let geometry = Geometry::new(area, Rectangle::from_size(size), shown.presentation.unwrap(), Picture::default()).unwrap();
+        let geometry = Geometry::new(area, Rectangle::from_size(size), shown.presentation.unwrap(), Picture::default(), 1.0).unwrap();
         assert_eq!((geometry.scale, geometry.origin), (Scale::from(1.5), (0.0, 0.0).into()), "filling the screen");
+    }
+
+    /// How the state shows an app's window at UI scale `ui`.
+    fn at_scale(facts: &WindowFacts, ui: f64) -> Shown {
+        Shown { presentation: Some(facts.presentation(false, &[], Size::Default)), ui_scale: ui, ..Shown::default() }
+    }
+
+    #[test]
+    fn a_window_at_a_ui_scale_is_configured_to_its_area_over_the_scale_and_shown_at_it() {
+        let app = WindowFacts::default();
+        let thor = Rectangle::from_size((1920, 1080).into());
+        let shown = at_scale(&app, 1.5);
+        let configured = configure(&app, &shown, thor, None, None, false).unwrap();
+        assert_eq!(configured, Configure { size: Some((1280, 720).into()), offset: (0, 0).into(), told: Told::Maximized });
+        // Drawn for the scale: a 1920x1080 buffer in its 1280x720 surface, shown filling the screen.
+        let drawn = Picture { size: Some((1920, 1080).into()), place: Some(Rectangle::from_size((1280, 720).into())) };
+        let g = Geometry::new(thor, Rectangle::from_size((1280, 720).into()), shown.presentation.unwrap(), drawn, 1.5).unwrap();
+        assert_eq!((g.scale, g.origin), (Scale::from(1.5), (0.0, 0.0).into()));
+        assert!(g.one_to_one((1920, 1080).into(), (1280, 720).into()), "its pixels one to one");
+        assert_eq!(g.surface_coords((960.0, 540.0).into()), (640.0, 360.0).into(), "input in its own coordinates");
+        // Drawn at 1, by a client without fractional scaling: the same place, scaled up.
+        let plain = Picture { size: Some((1280, 720).into()), place: Some(Rectangle::from_size((1280, 720).into())) };
+        let g = Geometry::new(thor, Rectangle::from_size((1280, 720).into()), shown.presentation.unwrap(), plain, 1.5).unwrap();
+        assert_eq!(g.scale, Scale::from(1.5));
+        assert!(!g.one_to_one((1280, 720).into(), (1280, 720).into()));
+    }
+
+    #[test]
+    fn at_a_scale_that_doesnt_divide_the_screen_a_buffer_drawn_for_it_is_shown_one_to_one() {
+        // 1920 / 1.75 is 1097.14: the window is 1097x617 and shown 1919.75x1079.75 from the corner; its
+        // buffer, rounded to 1920x1080, is drawn to whole pixels, one to one.
+        let app = WindowFacts::default();
+        let thor = Rectangle::from_size((1920, 1080).into());
+        let configured = configure(&app, &at_scale(&app, 1.75), thor, None, None, false).unwrap();
+        assert_eq!(configured.size, Some((1097, 617).into()));
+        let policy = app.presentation(false, &[], Size::Default);
+        let window = Rectangle::from_size((1097, 617).into());
+        let g = Geometry::new(thor, window, policy, Picture::default(), 1.75).unwrap();
+        assert_eq!((g.scale, g.origin), (Scale::from(1.75), (0.0, 0.0).into()));
+        assert!(g.one_to_one((1920, 1080).into(), (1097, 617).into()));
+        assert!(!g.one_to_one((1097, 617).into(), (1097, 617).into()), "drawn at 1 and scaled up");
+        // The second screen's area, as a window there takes it.
+        assert_eq!(logical((1240, 1080).into(), 1.75), (708, 617).into());
+        assert_eq!(logical((1240, 1080).into(), 1.0), (1240, 1080).into());
+    }
+
+    #[test]
+    fn a_dialog_at_a_ui_scale_is_centred_at_it_and_one_too_large_fitted_down() {
+        let dialog = WindowFacts { parent: Some(1), ..WindowFacts::default() };
+        let thor = Rectangle::from_size((1920, 1080).into());
+        let policy = dialog.presentation(false, &[], Size::Default);
+        let g = Geometry::new(thor, Rectangle::from_size((400, 300).into()), policy, Picture::default(), 1.5).unwrap();
+        assert_eq!((g.scale, g.origin), (Scale::from(1.5), (660.0, 315.0).into()));
+        assert_eq!(g.surface_coords((660.0 + 300.0, 315.0 + 225.0).into()), (200.0, 150.0).into());
+        // Its own size clamped to the area over the scale, as it is configured.
+        let configured = configure(&dialog, &at_scale(&dialog, 1.5), thor, Some((1600, 900).into()), None, false).unwrap();
+        assert_eq!(configured.size, Some((1280, 720).into()));
+        // A fixed size larger than the screen at the scale: fitted down, as at 1.
+        let fixed = Rectangle::from_size((1600, 900).into());
+        assert_eq!(Geometry::new(thor, fixed, policy, Picture::default(), 1.5).unwrap().scale, Scale::from(1.2));
     }
 
     #[test]
@@ -263,7 +343,7 @@ mod tests {
         // is scaled by a quarter and centred in the cell, 135 high.
         let screen = Rectangle::from_size((1920, 1080).into());
         let policy = WindowFacts { parent: Some(1), ..WindowFacts::default() }.presentation(true, &[], Size::Default);
-        let dialog = Geometry::new(screen, Rectangle::from_size((400, 300).into()), policy, Picture::default()).unwrap();
+        let dialog = Geometry::new(screen, Rectangle::from_size((400, 300).into()), policy, Picture::default(), 1.0).unwrap();
         assert_eq!(dialog.origin, (760.0, 390.0).into());
         let cell = Rectangle::new((100, 50).into(), (480, 480).into());
         let shown = dialog.mapped(screen, cell);
@@ -278,15 +358,15 @@ mod tests {
         let policy = WindowFacts::default().presentation(true, &[], Size::Default);
         let screen = Rectangle::from_size((960, 540).into());
         let stretched = Picture { size: Some((640, 480).into()), place: None };
-        let geometry = Geometry::new(screen, screen, policy, stretched).unwrap();
+        let geometry = Geometry::new(screen, screen, policy, stretched, 1.0).unwrap();
         assert_eq!(geometry.scale, Scale::from((0.75, 1.0)));
         assert_eq!(geometry.origin, (120.0, 0.0).into());
         assert_eq!(geometry.surface_coords((480.0, 270.0).into()), (480.0, 270.0).into(), "the middle is the middle");
         assert_eq!(geometry.surface_coords((120.0, 0.0).into()), (0.0, 0.0).into(), "the picture's corner");
         let dialog = WindowFacts { parent: Some(1), ..WindowFacts::default() }.presentation(true, &[], Size::Default);
-        assert_eq!(Geometry::new(screen, screen, dialog, stretched).unwrap().scale, Scale::from(1.0), "only fullscreen");
+        assert_eq!(Geometry::new(screen, screen, dialog, stretched, 1.0).unwrap().scale, Scale::from(1.0), "only fullscreen");
         let app = WindowFacts::default().presentation(false, &[], Size::Default);
-        assert_eq!(Geometry::new(screen, screen, app, stretched).unwrap().scale, Scale::from(1.0), "only a game's");
+        assert_eq!(Geometry::new(screen, screen, app, stretched, 1.0).unwrap().scale, Scale::from(1.0), "only a game's");
     }
 
     #[test]
@@ -295,19 +375,19 @@ mod tests {
         let thor = Rectangle::from_size((1920, 1080).into());
         let whole = |size: (i32, i32)| Picture { size: Some(size.into()), place: None };
         // A 640x480 mode stretched over the screen: twice, 1280x960, centred.
-        let g = Geometry::new(thor, thor, game, whole((640, 480))).unwrap();
+        let g = Geometry::new(thor, thor, game, whole((640, 480)), 1.0).unwrap();
         assert_eq!((g.scale, g.origin), (Scale::from((1280.0 / 1920.0, 960.0 / 1080.0)), (320.0, 60.0).into()));
         // Wine's: a 600x336 picture in a 1200x675 window, on a 1200x675 screen: twice, 1200x672.
         let nested = Rectangle::from_size((1200, 675).into());
-        let g = Geometry::new(nested, nested, game, whole((600, 336))).unwrap();
+        let g = Geometry::new(nested, nested, game, whole((600, 336)), 1.0).unwrap();
         assert_eq!(g.scale, Scale::from((1.0, 672.0 / 675.0)));
         assert_eq!(g.origin, (0.0, 1.0).into(), "whole pixels: the 3 rows left over, 1 above and 2 below");
         // A third of the Thor's screen: exactly three times.
         let window = Rectangle::from_size((640, 360).into());
-        assert_eq!(Geometry::new(thor, window, game, whole((640, 360))).unwrap().scale, Scale::from(3.0));
+        assert_eq!(Geometry::new(thor, window, game, whole((640, 360)), 1.0).unwrap().scale, Scale::from(3.0));
         // Larger than the screen: fitted as usual.
-        assert_eq!(Geometry::new(thor, thor, game, whole((2560, 1440))).unwrap().scale, Scale::from(1.0));
-        assert_eq!(Geometry::new(thor, Rectangle::from_size((2560, 1440).into()), game, whole((2560, 1440))).unwrap().scale, Scale::from(0.75));
+        assert_eq!(Geometry::new(thor, thor, game, whole((2560, 1440)), 1.0).unwrap().scale, Scale::from(1.0));
+        assert_eq!(Geometry::new(thor, Rectangle::from_size((2560, 1440).into()), game, whole((2560, 1440)), 1.0).unwrap().scale, Scale::from(0.75));
     }
 
     #[test]
@@ -316,21 +396,21 @@ mod tests {
         let game = WindowFacts::default().presentation(true, &[], Size::Default);
         let screen = Rectangle::from_size((960, 540).into());
         let wine = Picture { size: Some((640, 480).into()), place: Some(Rectangle::new((120, 0).into(), (720, 540).into())) };
-        let g = Geometry::new(screen, screen, game, wine).unwrap();
+        let g = Geometry::new(screen, screen, game, wine, 1.0).unwrap();
         assert_eq!((g.scale, g.origin), (Scale::from(1.0), (0.0, 0.0).into()), "already fitted: as it is");
         // Integer: once, 640x480, centred; the window around it follows.
         let integer = WindowFacts::default().presentation(true, &[], Size::Integer);
-        let g = Geometry::new(screen, screen, integer, wine).unwrap();
+        let g = Geometry::new(screen, screen, integer, wine, 1.0).unwrap();
         assert_eq!(g.scale, Scale::from((640.0 / 720.0, 480.0 / 540.0)));
         let corner = g.origin + Point::from(((120.0 * g.scale.x).round(), 0.0));
         assert_eq!(corner, (160.0, 30.0).into(), "the picture's corner, as drawn");
         // On a larger screen, the picture fills its height.
         let thor = Rectangle::from_size((1920, 1080).into());
-        let g = Geometry::new(thor, screen, game, wine).unwrap();
+        let g = Geometry::new(thor, screen, game, wine, 1.0).unwrap();
         assert_eq!((g.scale, g.surface_coords((240.0, 0.0).into())), (Scale::from(2.0), (120.0, 0.0).into()));
         // Stretch: the picture fills the screen, its shape aside.
         let stretch = WindowFacts::default().presentation(true, &[], Size::Stretch);
-        let g = Geometry::new(screen, screen, stretch, wine).unwrap();
+        let g = Geometry::new(screen, screen, stretch, wine, 1.0).unwrap();
         assert_eq!(g.scale, Scale::from((960.0 / 720.0, 1.0)));
         assert_eq!(g.origin + Point::from(((120.0 * g.scale.x).round(), 0.0)), (0.0, 0.0).into(), "the picture's corner, as drawn");
     }

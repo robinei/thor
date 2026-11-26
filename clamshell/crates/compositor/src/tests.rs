@@ -63,6 +63,13 @@ pub(crate) struct Client {
     /// The outputs the surfaces entered (true) and left (false), by the outputs' protocol ids, in the
     /// order they came.
     surface_outputs: Vec<(u32, bool)>,
+    /// The preferred buffer scales the surfaces were told, in the order they came.
+    buffer_scales: Vec<i32>,
+    /// The preferred fractional scales the surfaces were told, in 120ths, with the names their scale objects
+    /// were made with, in the order they came (see `ui_scale_tests`).
+    scaled: Vec<(&'static str, u32)>,
+    /// Where the pointer last entered or moved to on a surface, in its coordinates.
+    pointer_at: Option<(f64, f64)>,
 }
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Client {
@@ -119,6 +126,7 @@ impl Dispatch<wl_surface::WlSurface, ()> for Client {
         match event {
             wl_surface::Event::Enter { output } => state.surface_outputs.push((output.id().protocol_id(), true)),
             wl_surface::Event::Leave { output } => state.surface_outputs.push((output.id().protocol_id(), false)),
+            wl_surface::Event::PreferredBufferScale { factor } => state.buffer_scales.push(factor),
             _ => {}
         }
     }
@@ -1108,6 +1116,7 @@ mod presentation_tests;
 
 mod configure_tests;
 mod scene_tests;
+mod ui_scale_tests;
 mod x11_popup_tests;
 
 #[test]

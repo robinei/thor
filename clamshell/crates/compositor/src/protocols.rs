@@ -48,15 +48,17 @@ impl Protocols {
         // composed (see `Server::release_timed_commits`). Mesa's Vulkan times FIFO frames by it.
         smithay::wayland::commit_timing::CommitTimingManagerState::new::<Server>(dh);
         crate::x11::shell::install(dh);
-        // The screens' scale, 1, said as the fraction clients may size their buffers by (mpv's software
-        // output sets a zero viewport size, a protocol error, when not told it).
+        // Each window's UI scale, said as the fraction its client sizes its buffers by (see `ui_scale`; mpv's
+        // software output sets a zero viewport size, a protocol error, when not told one).
         smithay::wayland::fractional_scale::FractionalScaleManagerState::new::<Server>(dh);
         // Dialogs marked as such (GTK 4, Qt 6, SDL 3), whatever their parent: their role (see `Server::facts`).
         smithay::wayland::shell::xdg::dialog::XdgDialogState::new::<Server>(dh);
         // Server-side decorations, that is none (see `Server::new_decoration`).
         smithay::wayland::shell::xdg::decoration::XdgDecorationState::new::<Server>(dh);
         Protocols {
-            compositor: CompositorState::new::<Server>(dh),
+            // Version 6, so that a client without fractional scaling is told the whole scale to draw at
+            // (`wl_surface.preferred_buffer_scale`, see `ui_scale`).
+            compositor: CompositorState::new_v6::<Server>(dh),
             shell: XdgShellState::new::<Server>(dh),
             activation: smithay::wayland::xdg_activation::XdgActivationState::new::<Server>(dh),
             shm: ShmState::new::<Server>(dh, vec![smithay::reexports::wayland_server::protocol::wl_shm::Format::Abgr8888]),
