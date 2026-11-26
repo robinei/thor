@@ -7,6 +7,7 @@ import hashlib
 import importlib.machinery
 import importlib.util
 import io
+import json
 import os
 import shutil
 import sys
@@ -610,6 +611,211 @@ touch {m.root}/active''')
         self.assertFalse((low.root / 'active').exists())
         self.assertFalse((low.root / 'boots').exists())
         self.assertTrue((low.root / 'var/lib/thor-firstboot').exists())
+
+
+ESP = 'c12a7328-f81f-11d2-ba4b-00a0c93ec93b'
+GIB = 1024 ** 3
+
+
+@unittest.skipUnless(shutil.which('sfdisk'), 'no sfdisk here')
+class InternalInstall(unittest.TestCase):
+    """thor-install's partitioning with util-linux's own sfdisk, on image files laid out as the Thor's
+    internal storage (4096-byte sectors, Android's partitions ending in userdata) and as our SD card; the
+    devices, the formatting, the copy and the chroot are stand-ins that record what they were asked."""
+
+    def machine(self, android=None):
+        m = Machine()
+        self.addCleanup(m.close)
+        # (Sparse files: the sizes cost nothing.)
+        m.ufs = m.root / 'ufs.img'
+        m.sd = m.root / 'sd.img'
+        for path, size in [(m.ufs, 949 * GIB), (m.sd, 64 * GIB)]:
+            with open(path, 'wb') as f:
+                f.truncate(size)
+        if android is None:
+            android = [f'size=8MiB, type=ebd0a0a2-b9e5-4433-87c0-68b6b72699c7, name="nvdata{i}"' for i in range(1, 16)]
+            android += ['size=16MiB, type=0fc63daf-8483-4772-8e79-3d69d8477de4, name="metadata"',
+                        'type=0fc63daf-8483-4772-8e79-3d69d8477de4, name="userdata"']
+        self.sfdisk(m, ['--sector-size', '4096', m.ufs], 'label: gpt\ntable-length: 32\n' + ''.join(f'{p}\n' for p in android))
+        self.sfdisk(m, [m.sd], f'label: gpt\nstart=16MiB, size=512MiB, type={ESP}, name="system"\nname="THOR_ROOT"\n')
+        m.file('etc/fstab', '# root is on the command line\n/swapfile none swap defaults 0 0\n')
+        m.file('proc/self/cgroup', '0::/user.slice/user-1000.slice/session-3.scope\n')
+        m.file('run/.keep')
+        # sfdisk on the image files for the disks, their nodes named as the devices' would be.
+        m.file('bin/sfdisk', f'''#!/bin/bash
+args=() size=512
+for a; do
+    case $a in
+        /dev/sda) args+=({m.ufs}) size=4096 ;;
+        /dev/mmcblk0) args+=({m.sd}) ;;
+        *) args+=("$a") ;;
+    esac
+done
+echo "sfdisk $*" >> {m.root}/events
+/usr/bin/sfdisk --sector-size $size "${{args[@]}}" | sed 's|{m.ufs}|/dev/sda|g; s|{m.sd}\\([0-9]\\)|/dev/mmcblk0p\\1|g'
+exit ${{PIPESTATUS[0]}}''').chmod(0o755)
+        m.command('findmnt', 'echo /dev/mmcblk0p2')
+        m.command('lsblk', '''case "$*" in
+    *PKNAME*) echo mmcblk0 ;;
+    *NAME,TYPE*) printf '/dev/mmcblk0 disk\\n/dev/sda disk\\n/dev/sdb disk\\n' ;;
+    *PARTLABEL*/dev/sda) printf '\\nnvdata1\\nuserdata\\n' ;;
+    *PARTLABEL*) printf '\\nTHOR_ROOT\\n' ;;
+    *MOUNTPOINTS*) echo ;;
+esac''')
+        m.command('blockdev', 'echo 4096')
+        m.command('df', f"printf 'Used\\n{40 * GIB}\\n'")
+        m.command('stat', f'echo {16 * GIB}')
+        m.command('tty', 'echo /dev/pts/0')
+        m.command('pgrep', 'exit 1')
+        m.command('swapon')
+        for name in ['systemctl', 'udevadm', 'dd', 'mkfs.vfat', 'mkswap', 'mkfs.btrfs', 'btrfs', 'mount', 'umount', 'chroot', 'cp', 'sync', 'flock']:
+            m.command(name, f'echo "{name} $*" >> {m.root}/events')
+        # (The copy: the card's fstab and its first boot's marker, as rsync would bring them.)
+        m.command('rsync', f'''echo "rsync $*" >> {m.root}/events
+case "$*" in *" / "*) mkdir -p {m.root}/run/thor-install/root/etc && /usr/bin/cp -p {m.root}/etc/fstab {m.root}/run/thor-install/root/etc/ ;; esac''')
+        m.file('swapfile', 'swap')
+        return m
+
+    def sfdisk(self, m, args, text):
+        subprocess.run(['sfdisk', '-q', *map(str, args)], input=text, text=True, check=True, capture_output=True)
+
+    def run_install(self, m, answer='yes\n', *args):
+        source = (REPO / 'packages/thor-system/root/usr/bin/thor-install').read_text()
+        # (The paths as the script names them, not where they end others' paths: \$work/root/etc/fstab.)
+        roots = ['/run/thor-install', '/run/thor-boot.lock', '/etc/fstab', '/proc/self/cgroup', '/swapfile']
+        source = re.sub('(?<![\\w/])(' + '|'.join(re.escape(prefix) for prefix in roots) + ')', lambda match: f'{m.root}{match.group()}', source)
+        source = source.replace('[ "$(id -u)" = 0 ]', 'true')
+        script = m.file('script', source)
+        return subprocess.run(['bash', script, *args], env=m.env, input=answer, capture_output=True, text=True, timeout=30)
+
+    def table(self, m):
+        out = subprocess.run(['sfdisk', '--sector-size', '4096', '--json', m.ufs], capture_output=True, text=True, check=True).stdout
+        return {int(p['node'][len(str(m.ufs)):]): p for p in json.loads(out)['partitiontable']['partitions']}
+
+    def events(self, m):
+        path = m.root / 'events'
+        return path.read_text().splitlines() if path.exists() else []
+
+    def test_a_first_install_shrinks_userdata_and_lays_out_its_three_partitions_after_it(self):
+        m = self.machine()
+        before = self.table(m)
+        result = self.run_install(m)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        after = self.table(m)
+        mib = 256
+        # userdata: 16 GiB, its start, type, GUID and name as they were; 1 to 16 untouched.
+        self.assertEqual(after[17]['size'], 16 * 1024 * mib)
+        for key in ['start', 'type', 'uuid', 'name']:
+            self.assertEqual(after[17][key], before[17][key])
+        self.assertEqual([after[n] for n in range(1, 17)], [before[n] for n in range(1, 17)])
+        # Ours after it, aligned to 1 MiB: the EFI system partition, swap, Linux to the disk's end.
+        boot, swap, root = after[18], after[19], after[20]
+        self.assertEqual((boot['name'], boot['type'].lower(), boot['size']), ('thor-boot', ESP, 512 * mib))
+        self.assertEqual((swap['name'], swap['type'].lower(), swap['size']), ('thor-swap', '0657fd6d-a4ab-43c4-84e5-0933c84b4f4f', 16 * 1024 * mib))
+        self.assertEqual((root['name'], root['type'].lower()), ('thor-root', '0fc63daf-8483-4772-8e79-3d69d8477de4'))
+        self.assertEqual(boot['start'] % mib, 0)
+        self.assertGreaterEqual(boot['start'], after[17]['start'] + after[17]['size'])
+        self.assertEqual(swap['start'], boot['start'] + boot['size'])
+        self.assertEqual(root['start'], swap['start'] + swap['size'])
+        self.assertGreater(root['size'] * 4096, 900 * GIB)
+        events = self.events(m)
+        # Android's data cleared before userdata's resize, and the session stopped before any of it.
+        clears = [e for e in events if e.startswith('dd ')]
+        self.assertEqual([c.split()[2] for c in clears], ['of=/dev/sda16', 'of=/dev/sda17'])
+        self.assertIn(f'count={16 * 1024 * 1024}', clears[0])
+        self.assertLess(events.index('systemctl stop getty@tty1.service user@*.service'), events.index(clears[0]))
+        self.assertLess(events.index(clears[1]), next(i for i, e in enumerate(events) if e.startswith('sfdisk -q -N 17')))
+        self.assertIn('mkfs.vfat -F 32 -n THOR-BOOT /dev/sda18', events)
+        self.assertIn('mkswap -L thor-swap /dev/sda19', events)
+        self.assertIn('mkfs.btrfs -q -f -L thor-root /dev/sda20', events)
+        self.assertIn(f'btrfs -q subvolume create {m.root}/run/thor-install/top/@ {m.root}/run/thor-install/top/@home', events)
+        self.assertIn(f'mount -o subvol=@,noatime,compress=zstd:1 /dev/sda20 {m.root}/run/thor-install/root', events)
+        self.assertIn(f'mount -o subvol=@home,noatime,compress=zstd:1 /dev/sda20 {m.root}/run/thor-install/root/home', events)
+        copy = next(e for e in events if e.startswith('rsync') and ' / ' in e)
+        for excluded in ['/home/*', f'{m.root}/swapfile', '/etc/sudoers.d/90-bringup', '/etc/thor/no-session*', '/usr/bin/clamshell.packaged']:
+            self.assertIn(f'--exclude={excluded} ', copy)
+        self.assertIn('-aHAXx --numeric-ids', copy)
+        # The copy's fstab: the card's swap file gone; root, home and swap by PARTUUID.
+        rootid, swapid = root['uuid'].lower(), swap['uuid'].lower()
+        self.assertEqual((m.root / 'run/thor-install/root/etc/fstab').read_text(),
+                         '# root is on the command line\n'
+                         f'PARTUUID={rootid} / btrfs subvol=@,noatime,compress=zstd:1 0 0\n'
+                         f'PARTUUID={rootid} /home btrfs subvol=@home,noatime,compress=zstd:1 0 0\n'
+                         f'PARTUUID={swapid} none swap defaults 0 0\n')
+        self.assertTrue((m.root / 'run/thor-install/root/var/lib/thor-firstboot').exists())
+        # The card's boot files into the new boot partition; then thor-boot in the copy.
+        self.assertIn(f'mount /dev/mmcblk0p1 {m.root}/run/thor-install/sd-boot', events)
+        self.assertIn(f'cp -r {m.root}/run/thor-install/sd-boot/. {m.root}/run/thor-install/boot/', events)
+        self.assertIn(f'chroot {m.root}/run/thor-install/root thor-boot', events)
+        self.assertLess(events.index(f'mount --bind /run {m.root}/run/thor-install/root/run'), events.index(f'chroot {m.root}/run/thor-install/root thor-boot'))
+        self.assertIn('power off', result.stdout)
+        # The card itself: never written.
+        self.assertFalse([e for e in events if e.startswith('sfdisk') and '/dev/mmcblk0' in e and ' -d ' not in f' {e} '])
+
+    def test_a_second_run_keeps_userdata_and_lays_out_its_own_partitions_anew(self):
+        m = self.machine()
+        self.assertEqual(self.run_install(m).returncode, 0)
+        first = self.table(m)
+        (m.root / 'events').unlink()
+        result = self.run_install(m)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('16 GiB already: kept', result.stdout)
+        second = self.table(m)
+        self.assertEqual(second[17], first[17])
+        self.assertEqual([second[n]['name'] for n in (18, 19, 20)], ['thor-boot', 'thor-swap', 'thor-root'])
+        self.assertNotEqual(second[20]['uuid'], first[20]['uuid'])
+        self.assertFalse([e for e in self.events(m) if e.startswith('dd ')])
+
+    def test_a_different_userdata_size_clears_android_again(self):
+        m = self.machine()
+        self.assertEqual(self.run_install(m).returncode, 0)
+        (m.root / 'events').unlink()
+        result = self.run_install(m, 'yes\n', '--userdata', '32')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.table(m)[17]['size'], 32 * 1024 * 256)
+        self.assertEqual(len([e for e in self.events(m) if e.startswith('dd ')]), 2)
+
+    def test_what_it_refuses_leaves_the_disk_and_the_session_as_they_were(self):
+        android = [f'size=8MiB, name="nvdata{i}"' for i in range(1, 16)] + ['size=16MiB, name="metadata"']
+        cases = [
+            ('a partition after userdata', android + ['size=64GiB, name="userdata"', 'size=1GiB, name="other"'], {}, 'partitions after userdata'),
+            ('no metadata', [f'size=8MiB, name="nvdata{i}"' for i in range(1, 16)] + ['name="userdata"'], {}, 'no partition named metadata'),
+            ('not confirmed', None, {'answer': 'no\n'}, 'nothing changed'),
+            ('from the session', None, {'cgroup': '0::/user.slice/user-1000.slice/user@1000.service/app.slice/foot.scope\n'}, 'not from a terminal in the session'),
+            ('too small', None, {'args': ['--userdata', '920']}, 'thor-root would have'),
+            ('a size that is not a number', None, {'args': ['--userdata', '16G']}, 'whole number of GiB'),
+            ('in use', None, {'mounted': True}, 'is in use'),
+        ]
+        for name, layout, how, said in cases:
+            with self.subTest(name):
+                m = self.machine(layout)
+                if 'cgroup' in how:
+                    m.file('proc/self/cgroup', how['cgroup'])
+                if how.get('mounted'):
+                    m.command('lsblk', '''case "$*" in
+    *PKNAME*) echo mmcblk0 ;;
+    *NAME,TYPE*) printf '/dev/mmcblk0 disk\\n/dev/sda disk\\n' ;;
+    *PARTLABEL*/dev/sda) echo userdata ;;
+    *MOUNTPOINTS*) printf '\\n/mnt\\n' ;;
+esac''')
+                before = self.table(m)
+                result = self.run_install(m, how.get('answer', 'yes\n'), *how.get('args', []))
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(said, result.stderr)
+                self.assertEqual(self.table(m), before)
+                self.assertFalse([e for e in self.events(m) if not e.startswith('sfdisk -d')])
+
+    def test_internal_storage_is_found_only_off_the_roots_disk(self):
+        m = self.machine()
+        m.command('findmnt', 'echo /dev/sda20')
+        m.command('lsblk', '''case "$*" in
+    *PKNAME*) echo sda ;;
+    *NAME,TYPE*) printf '/dev/mmcblk0 disk\\n/dev/sda disk\\n' ;;
+    *PARTLABEL*/dev/sda) echo userdata ;;
+esac''')
+        result = self.run_install(m)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('runs from internal storage already', result.stderr)
 
 
 class BootImage(unittest.TestCase):

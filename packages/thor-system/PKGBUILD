@@ -7,17 +7,18 @@
 # the x86 guest's setup for Valve's FEX tool (fex-guest-setup, through pkexec: Valve's x86 libraries
 # around fex-guest's files, and their removal with it), the touchscreens' and uinput's udev entries, the
 # check before pacman's transactions that stops one leaving our ffmpeg behind a newer one of Arch Linux
-# ARM's (thor-ffmpeg-check). Built from the checkout this PKGBUILD is in.
+# ARM's (thor-ffmpeg-check), the copy of the system from the SD card to internal storage (thor-install).
+# Built from the checkout this PKGBUILD is in.
 pkgname=thor-system
 pkgver=0
 pkgrel=1
-pkgdesc="The AYN Thor's system files: power access, zram, sleep, boot, checks at boot"
+pkgdesc="The AYN Thor's system files: power access, zram, sleep, boot, checks at boot, install to internal storage"
 arch=(any)
 url=https://github.com/robinei/thor
 license=('MIT OR Apache-2.0')
 # (Not linux-thor: the test machine's image has Arch's kernel, which thor-boot leaves alone.)
 depends=(clamshell systemd polkit sudo openssh terminus-font python mkinitcpio gzip util-linux e2fsprogs cloud-guest-utils
-         gptfdisk zram-generator pipewire upower curl zstd)
+         gptfdisk zram-generator pipewire upower curl zstd btrfs-progs dosfstools rsync)
 optdepends=('linux-thor: the Thor'"'"'s kernel'
             'thor-firmware: the Thor'"'"'s firmware (built locally from ROCKNIX'"'"'s release)'
             'thor-ucm: the Thor'"'"'s sound profiles')

@@ -1,0 +1,248 @@
+#!/bin/bash
+# Copies the running system from the SD card to the Thor's internal storage (UFS), beside Android, with
+# everything in it: the packages, the settings, Wi-Fi's networks, the calibrations, the user's home (Steam
+# and its games, saves). The SD card is left as it was and still boots. Run as root, from ssh (ClamShell's
+# Device view: Remote login) or a console, not from a terminal in the session: it stops the session (the
+# first console's autologin and the users' services: ClamShell, games, Steam) so that nothing writes
+# while it copies, and leaves it stopped; power off afterwards.
+#
+#   thor-install [--userdata GIB]
+#
+# Internal storage is the other disk with Android's partitions (the one with userdata). Its layout:
+# Android's partitions as they are, but userdata, the last of them, at GIB GiB (16 by default; its start,
+# type, GUID and name kept), and after it, aligned to 1 MiB:
+#
+#   thor-boot  512 MiB   EFI system partition, FAT32: systemd-boot, the thor-a/thor-b slots, /KERNEL
+#   thor-swap  16 GiB    swap, which the system resumes from after hibernating
+#   thor-root  the rest  btrfs (noatime, compress=zstd:1), subvolumes @ (/) and @home (/home)
+#
+# Changing userdata's size erases Android's data: its start (the filesystem's superblocks) and Android's
+# metadata partition (its encryption's keys) are cleared, so that Android formats both at its next start.
+# Partitions named thor-boot, thor-swap and thor-root are this script's, and laid out anew at each run;
+# any other partition after userdata, or a table that isn't Android's, is refused, as is any of the
+# disk's partitions in use. It asks before changing anything.
+#
+# The copy: / and /home with rsync (hard links, ACLs, extended attributes, numeric owners, this
+# filesystem only), without the swap file (the swap partition replaces it), the bring-up leftovers
+# (/etc/sudoers.d/90-bringup, /etc/thor/no-session, /usr/bin/clamshell.packaged) and pacman's package
+# cache and /var/tmp; then its fstab: / and /home by PARTUUID with their subvolumes, the swap partition;
+# its first boot marked done (thor-firstboot: the root already fills its partition, and the swap partition
+# is there). Last, the boot partition: the SD card's boot files copied, then thor-boot run in the copy
+# (chrooted), which builds the initramfs (btrfs) and fills a slot and /KERNEL with the copy's command line
+# (root= and resume= by PARTUUID).
+set -euo pipefail
+ESP=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+SWAP=0657fd6d-a4ab-43c4-84e5-0933c84b4f4f
+LINUX=0fc63daf-8483-4772-8e79-3d69d8477de4
+BOOT_MIB=512
+SWAP_GIB=16
+OPTIONS=noatime,compress=zstd:1
+work=/run/thor-install
+
+say() { echo "thor-install: $*"; }
+die() { echo "thor-install: $*" >&2; exit 1; }
+
+userdata_gib=16
+while [ $# -gt 0 ]; do
+    case $1 in
+        --userdata) userdata_gib=${2:-}; shift 2 || shift ;;
+        --userdata=*) userdata_gib=${1#*=}; shift ;;
+        *) echo "usage: thor-install [--userdata GIB]" >&2; exit 2 ;;
+    esac
+done
+[[ $userdata_gib =~ ^[1-9][0-9]*$ ]] || die "--userdata takes a whole number of GiB: $userdata_gib"
+[ "$(id -u)" = 0 ] || die "run as root: sudo thor-install"
+
+# The partitions in a table (sfdisk -d's): node, number, start, size (sectors), type, PARTUUID, name; a
+# line each, separated by tabs (lowercase GUIDs).
+table() {
+    awk -v OFS='\t' '
+        function field(name,   v) {
+            if (!match($0, name "= *[^,]*")) return ""
+            v = substr($0, RSTART, RLENGTH); sub(/^[^=]*= */, "", v); return v
+        }
+        / : start=/ {
+            number = $1; sub(/.*[^0-9]/, "", number)
+            name = ""
+            if (match($0, /name="[^"]*"/)) name = substr($0, RSTART + 6, RLENGTH - 7)
+            print $1, number, field("start"), field("size"), tolower(field("type")), tolower(field("uuid")), name
+        }' <<< "$1"
+}
+
+# Not from within the session, which it stops (and this with it).
+case $(cat /proc/self/cgroup) in
+    */user@*) die "run from ssh or a console, not from a terminal in the session: thor-install stops the session" ;;
+esac
+[ "$(tty 2> /dev/null)" != /dev/tty1 ] || die "run from ssh or another console, not the first: thor-install stops its login"
+
+# --- What there is: the root's disk (the SD card) and internal storage.
+part=$(findmnt -nvo SOURCE /)
+sd=/dev/$(lsblk -ndo PKNAME "$part")
+disk=
+for d in $(lsblk -dnrpo NAME,TYPE | awk '$2 == "disk" { print $1 }'); do
+    if lsblk -nrpo PARTLABEL "$d" | grep -x userdata > /dev/null; then
+        disk="$disk $d"
+    fi
+done
+disk=${disk# }
+[ -n "$disk" ] || die "no disk with Android's partitions (userdata): no internal storage found"
+[ "$(wc -w <<< "$disk")" = 1 ] || die "several disks with a userdata partition: $disk"
+[ "$disk" != "$sd" ] || die "the system runs from internal storage already ($part)"
+dump=$(sfdisk -d "$disk")
+grep -x 'label: gpt' <<< "$dump" > /dev/null || die "$disk has no GPT"
+sector=$(blockdev --getss "$disk")
+mib=$(( 1048576 / sector ))
+last=$(awk '$1 == "last-lba:" { print $2 }' <<< "$dump")
+slots=$(awk '$1 == "table-length:" { print $2 }' <<< "$dump")
+in_use=$( { lsblk -nrpo MOUNTPOINTS "$disk" | grep . ; swapon --show=NAME --noheadings | grep "^$disk" ; } || true)
+[ -z "$in_use" ] || die "$disk is in use (mounted or swap): $(tr '\n' ' ' <<< "$in_use")"
+
+parts=$(table "$dump")
+ours=$(awk -F '\t' '$7 == "thor-boot" || $7 == "thor-swap" || $7 == "thor-root"' <<< "$parts")
+android=$(awk -F '\t' '!($7 == "thor-boot" || $7 == "thor-swap" || $7 == "thor-root")' <<< "$parts" | sort -t "$(printf '\t')" -k3,3n)
+userdata=$(tail -1 <<< "$android")
+IFS=$'\t' read -r ud_node ud_num ud_start ud_size _ _ ud_name <<< "$userdata"
+if [ "$ud_name" != userdata ]; then
+    after=$(awk -F '\t' '$7 == "userdata" { found = 1; next } found { printf "%s (%s) ", $2, $7 }' <<< "$android")
+    die "partitions after userdata that aren't thor-install's: ${after:-?}; delete them first (sfdisk --delete $disk NUMBER...), or this is not the layout expected"
+fi
+metadata=$(awk -F '\t' '$7 == "metadata" { print $1 "\t" $4 }' <<< "$android")
+[ -n "$metadata" ] || die "no partition named metadata on $disk: not Android's layout"
+IFS=$'\t' read -r md_node md_size <<< "$metadata"
+[ "$(( $(wc -l <<< "$android") + 3 ))" -le "$slots" ] || die "the partition table of $disk has $slots entries: no room for three more"
+esp=$(table "$(sfdisk -d "$sd")" | awk -F '\t' -v t="$ESP" '$5 == t { print $1 }')
+[ "$(wc -w <<< "$esp")" = 1 ] || die "not one EFI system partition on $sd: ${esp:-none}"
+
+# --- The layout.
+ud_want=$(( userdata_gib * 1024 * mib ))
+boot_start=$(( (ud_start + ud_want + mib - 1) / mib * mib ))
+swap_start=$(( boot_start + BOOT_MIB * mib ))
+root_start=$(( swap_start + SWAP_GIB * 1024 * mib ))
+root_gib=$(( (last + 1 - root_start) / 1024 / mib ))
+# (What the copy takes: the root's use, less the swap file.)
+used=$(df --output=used -B1 / | tail -1)
+[ ! -f /swapfile ] || used=$(( used - $(stat -c %s /swapfile) ))
+used_gib=$(( used / 1073741824 + 1 ))
+[ "$root_gib" -ge "$(( used_gib + 8 ))" ] || die "thor-root would have $root_gib GiB, for $used_gib GiB used here (and 8 GiB free): --userdata smaller"
+
+gib() { echo "$(( $1 * sector / 1073741824 )) GiB"; }
+echo "Internal storage: $disk, $(gib "$((last + 1))"), $sector-byte sectors. The system to copy: $part, $used_gib GiB used."
+if [ "$ud_size" = "$ud_want" ]; then
+    echo "  userdata (partition $ud_num) is $userdata_gib GiB already: kept, with Android's data."
+else
+    echo "  userdata (partition $ud_num): $(gib "$ud_size") to $userdata_gib GiB. Android's data is erased: its apps, settings and"
+    echo "    files (Android formats userdata and metadata at its next start)."
+fi
+if [ -n "$ours" ]; then
+    echo "  Deleted, thor-install's from before: $(awk -F '\t' '{ printf "%s (%s) ", $2, $7 }' <<< "$ours")"
+fi
+echo "  New: thor-boot $BOOT_MIB MiB, thor-swap $SWAP_GIB GiB, thor-root $root_gib GiB (btrfs), formatted."
+echo "  The session (ClamShell, games, Steam) is stopped for the copy, and stays stopped: power off after."
+echo "  The SD card isn't changed."
+read -rp "Type yes to go on: " answer || true
+[ "${answer:-}" = yes ] || die "nothing changed"
+
+# --- The session stopped, so that nothing writes to what is copied.
+say "stopping the session (the first console's login, the users' services)"
+systemctl stop getty@tty1.service 'user@*.service'
+for _ in $(seq 30); do
+    pgrep -x clamshell > /dev/null || break
+    sleep 1
+done
+! pgrep -x clamshell > /dev/null || die "ClamShell still runs after 30 s"
+
+mkdir -p "$work/top" "$work/root" "$work/boot" "$work/sd-boot"
+cleanup() {
+    status=$?
+    umount -R "$work/root" 2> /dev/null || true
+    umount "$work/top" "$work/boot" "$work/sd-boot" 2> /dev/null || true
+    if [ "$status" != 0 ]; then
+        echo "thor-install: failed; the SD card is as it was. The session is stopped: reboot, or start it with sudo systemctl start getty@tty1" >&2
+    fi
+}
+trap cleanup EXIT
+
+# --- The partitions. (Android's data first, so that a run cut off before the resize clears it again.)
+if [ -n "$ours" ]; then
+    say "deleting thor-install's partitions from before"
+    # (The numbers as words.)
+    sfdisk -q --delete "$disk" $(cut -f2 <<< "$ours")
+fi
+if [ "$ud_size" != "$ud_want" ]; then
+    say "clearing Android's metadata ($md_node) and the start of userdata ($ud_node); userdata to $userdata_gib GiB"
+    dd if=/dev/zero of="$md_node" bs=1M count="$(( md_size * sector ))" iflag=count_bytes conv=fsync status=none
+    dd if=/dev/zero of="$ud_node" bs=1M count=64 conv=fsync status=none
+    echo ",$ud_want" | sfdisk -q -N "$ud_num" "$disk"
+fi
+say "making thor-boot, thor-swap, thor-root"
+sfdisk -q --append "$disk" <<EOF
+start=$boot_start, size=$(( BOOT_MIB * mib )), type=$ESP, name="thor-boot"
+start=$swap_start, size=$(( SWAP_GIB * 1024 * mib )), type=$SWAP, name="thor-swap"
+start=$root_start, type=$LINUX, name="thor-root"
+EOF
+udevadm settle
+parts=$(table "$(sfdisk -d "$disk")")
+node() { awk -F '\t' -v n="$1" '$7 == n { print $1 }' <<< "$parts"; }
+uuid() { awk -F '\t' -v n="$1" '$7 == n { print $6 }' <<< "$parts"; }
+boot=$(node thor-boot) swap=$(node thor-swap) root=$(node thor-root)
+for p in "$boot" "$swap" "$root"; do
+    lsblk -ndo NAME "$p" > /dev/null 2>&1 || die "no device $p after partitioning"
+done
+
+say "formatting"
+mkfs.vfat -F 32 -n THOR-BOOT "$boot" > /dev/null
+mkswap -L thor-swap "$swap" > /dev/null
+mkfs.btrfs -q -f -L thor-root "$root"
+mount "$root" "$work/top"
+btrfs -q subvolume create "$work/top/@" "$work/top/@home"
+umount "$work/top"
+mount -o "subvol=@,$OPTIONS" "$root" "$work/root"
+mkdir -p "$work/root/home"
+mount -o "subvol=@home,$OPTIONS" "$root" "$work/root/home"
+
+# --- The copy. (rsync's 24: files that vanished while copying, as the journal's.)
+copy() {
+    rsync -aHAXx --numeric-ids --info=progress2 "$@" || [ $? = 24 ]
+}
+say "copying / ($used_gib GiB with /home)"
+copy --exclude='/home/*' --exclude=/swapfile --exclude=/swapfile.new --exclude=/etc/sudoers.d/90-bringup \
+    --exclude='/etc/thor/no-session*' --exclude=/usr/bin/clamshell.packaged --exclude='/var/cache/pacman/pkg/*' \
+    --exclude='/var/tmp/*' --exclude=/lost+found / "$work/root/"
+say "copying /home"
+copy /home/ "$work/root/home/"
+# Its fstab: the card's, less its swap and any root or home, and the copy's own.
+{
+    awk '$3 != "swap" && $2 != "/" && $2 != "/home"' /etc/fstab
+    echo "PARTUUID=$(uuid thor-root) / btrfs subvol=@,$OPTIONS 0 0"
+    echo "PARTUUID=$(uuid thor-root) /home btrfs subvol=@home,$OPTIONS 0 0"
+    echo "PARTUUID=$(uuid thor-swap) none swap defaults 0 0"
+} > "$work/root/etc/fstab.new"
+mv "$work/root/etc/fstab.new" "$work/root/etc/fstab"
+mkdir -p "$work/root/var/lib"
+touch "$work/root/var/lib/thor-firstboot"
+
+# --- The boot partition: the card's files, then thor-boot in the copy.
+say "the boot partition: the SD card's boot files, then thor-boot in the copy"
+mount "$boot" "$work/boot"
+# (Under thor-boot's lock, which an update on the card takes to change them. Not mounted read-only: it
+# can be mounted already, as the test machine's /boot, and a second mount can't differ in that.)
+(
+    flock 9
+    mount "$esp" "$work/sd-boot"
+    cp -r "$work/sd-boot/." "$work/boot/"
+    umount "$work/sd-boot"
+) 9> /run/thor-boot.lock
+umount "$work/boot"
+for d in dev proc sys run; do
+    mount --bind "/$d" "$work/root/$d"
+done
+chroot "$work/root" thor-boot
+umount -R "$work/root"
+sync
+
+say "done: the system is on internal storage ($root), the SD card as it was."
+echo "Next: power off (sudo poweroff), take the SD card out, and power on: U-Boot (the boot mode UEFI) boots"
+echo "systemd-boot from internal storage. (With the card in, which of the two boots first isn't known.)"
+if [ "$ud_size" != "$ud_want" ]; then
+    echo "Android, when started, formats its data first."
+fi
