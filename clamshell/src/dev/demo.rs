@@ -243,12 +243,21 @@ pub fn power(now: u64) -> Vec<Event> {
     ]
 }
 
-/// A stick calibration halfway through. The centres are taken, the left stick has been turned up and
-/// right so far, and the right stick is resting.
+/// A calibration of the Thor's controller at its pulls. The sticks have been turned around their edges
+/// and rest, the left trigger is being pulled, and the right one rests.
 pub fn calibration_progress() -> clamshell_state::device_view::calibration::Progress {
-    use clamshell_state::device_view::calibration::{Phase, Progress, StickAxis};
+    use clamshell_state::device_view::calibration::{Phase, Progress, StickAxis, TriggerAxis};
     let axis = |low, high| StickAxis { low, centre: 0, high };
-    Progress { phase: Phase::Turn, now: [620, -540, 10, -5], seen: [axis(-80, 760), axis(-700, 60), axis(-10, 15), axis(-8, 6)], min: -1024, max: 1024 }
+    Progress {
+        phase: Phase::Pull,
+        now: [10, -5, 0, 4],
+        seen: [axis(-820, 790), axis(-760, 800), axis(-810, 780), axis(-790, 805)],
+        min: -1024,
+        max: 1024,
+        pulled: [1100, 74],
+        triggers: [TriggerAxis { rest: 145, full: 1100 }, TriggerAxis { rest: 71, full: 74 }],
+        trigger_ranges: [(0, 1552); 2],
+    }
 }
 
 /// A sample of the time zones as timedated lists them, with Europe/Oslo set.

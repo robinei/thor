@@ -663,7 +663,7 @@ tests no clock is given and the ticks alone set it. Test: ui
 | Ssh with a password → `Account(Ssh)`; further taps do nothing until AccountChanged, at most 30 s | `remote_login_needs_a_password`, `remote_login_waits_for_its_answer_before_another_tap`, `remote_login_is_asked_again_after_30_s_without_an_answer` |
 | the account through the device's own helper: read from its recorded status, changed through pkexec from ClamShell's user service, thor-system's polkit rule and `thor-account` (the first password from Setup, launches held until then and running after, Remote login off and on, each recorded), on the packaged system; the status recorded at boot by thor-account.service, root's and readable by all, and read at ClamShell's start without pkexec (`session_units`) | the VM's `account` check (`tools/vm/vm-checks.py`); the helper's rules alone: `Account` in `tools/tests/package-recovery.py` |
 | thor-account's status (as `thor-account status` says it) recorded in `/run/thor-account`, root's, readable by all, written beside it and renamed over it: by `thor-account record` from thor-account.service at boot, before the user's sessions, for `thor`; and by thor-account after each password or ssh request, done or refused; one that can't be written is removed (so not read stale) and said on stderr. A change made otherwise (passwd, systemctl) shows from the next boot or `record` | `Account` in `tools/tests/package-recovery.py`: `test_record_at_boot_writes_the_status_readable_by_all`, `test_each_change_records_the_status_again_by_renaming_over_it`, `test_a_status_that_cant_be_recorded_removes_the_file_and_says_so`, `test_record_through_pkexec_needs_a_caller_and_status_without_one_fails`; the unit enabled: `SystemInstall` |
-| Calibration → `CalibrateController`; progress; done saves or fails; further taps do nothing until done, or 30 s without progress | `a_sticks_calibration_shows_its_progress_…`, `the_sticks_calibration_waits_for_its_end_before_another_tap`, `the_sticks_calibration_is_asked_again_after_30_s_without_word` |
+| Calibration (the sticks and triggers) → `CalibrateController`; progress; done saves or fails; further taps do nothing until done, or 30 s without progress | `a_calibration_shows_its_progress_and_keeps_its_result`, `the_calibration_waits_for_its_end_before_another_tap`, `the_calibration_is_asked_again_after_30_s_without_word` |
 | Gyro → notice + `CalibrateGyro`; result notice; without one the notice goes after 30 s. The pad thread opens a closed gyro for the calibration and closes it after (see "The gyro's stream"), and always answers: `GyroCalibrated(false)` at once with no gyro, and 3 s after the request when the gyro sent too few samples to end it (a sensor hub not up yet) | `the_gyros_hold_still_shows_until_it_answers_at_most_30_s`; system `a_gyro_calibration_without_a_gyro_is_answered`, `a_calibration_without_samples_fails_in_time` |
 | Players and controllers (`device_view::controllers`): a count of players, 1 to 8 (1 at first), and every controller the pad thread takes, remembered by its key with its name and player, in the order first seen; both saved (`Save(Controllers)`). `--Controller(Connected{key, name})-->` unknown: listed as player 1, connected, notice (`Controller(name, 1)`), saved; known: connected (a new name saved). `--Disconnected(key)-->` listed, not connected (shown dimmed, never dropped). The count's row (tap, or `StepCount(±1)` from the pad's left and right) steps it round 1..8, and the controllers of players gone go to player 1. A controller's row (tap, or `Step(i, ±1)`) steps its player round 1..count; with one player, or a row not there, nothing. Each change → `Save(Controllers)`, `Players{count, by key}`. The pad thread is sent `Players` only on a change, and at start from the same file the state reads: a controller not among them is player 1 there as here. The Device view shows them on its right side (in place of a stick calibration while one runs): the count, then each controller with its player, a disconnected one's value dimmed, ‹› where there is another value to step to; the pad's left and right on a row step it (views `left_and_right_step_the_players_and_a_controllers_player`; snapshot `device-controllers.png`) | `a_new_controller_joins_player_1_with_a_notice_and_is_remembered`, `a_row_tapped_or_stepped_cycles_its_player_within_the_count`, `lowering_the_count_moves_controllers_of_players_gone_to_player_1`, `a_disconnected_controller_keeps_its_player_and_can_be_given_another`, `players_step_round_within_the_count`, `the_saved_form_has_no_connection` |
 | Refresh → `CalibrateRefresh` once at a time, the bottom screen off (`Outputs`) while it runs; `CalibrationRate(hz)` from the tool (`clamshell ctl calibration rate HZ`) → `Refresh(hz)` while it runs, nothing otherwise; result → the bottom screen's power and the rate given back (`Outputs`, `Refresh(0)`), one turned off by hand meanwhile staying off | `the_refresh_calibration_runs_once_at_a_time_…`; tests `a_refresh_calibration_sets_the_screens_and_then_gives_them_back` |
@@ -727,7 +727,7 @@ the virtual devices outlive runs and controllers.
     run --panic--> no run: pads at rest, HomeHeld(false), the controllers said gone; found again at once
 
 Each turn of a run takes the commands waiting, then routes the input read since the last turn, ticks the
-routers, feeds the stick calibrations and sets the motors, and works out when the next turn is due
+routers, feeds the calibrations of the sticks and triggers and sets the motors, and works out when the next turn is due
 without input; then it waits. So a command that changes what time does or what the motors play (the
 route, Rumble, a keymap, a calibration) takes effect at once, not at the next input
 (`the_turn_after_a_command_works_out_the_wake_time`).
@@ -735,12 +735,41 @@ route, Rumble, a keymap, a calibration) takes effect at once, not at the next in
 A player's controllers are merged: a button is down while any holds it, each stick, trigger and hat axis
 is the one furthest from rest (the first controller on a tie), a controller's D-pad buttons are its hat;
 each controller's axes are put in the virtual pad's ranges first, from its own rest and range, after its
-own stick calibration. Rumble on a player's pad goes to that player's controllers with force feedback
+own calibration of its sticks and triggers (below). Rumble on a player's pad goes to that player's controllers with force feedback
 (player 1's only while the game has the pad; its keymap's buzz to player 1's). A controller's failed
 rumble write is tried again after 1 s, and five in a row leave it without rumble until it is taken again
 (`a_rumble_is_given_up_only_after_failures_in_a_row`). Programs launched are told
-to ignore every controller grabbed (`SDL_GAMECONTROLLER_IGNORE_DEVICES`). Sticks calibration is of the
+to ignore every controller grabbed (`SDL_GAMECONTROLLER_IGNORE_DEVICES`). A calibration is of the
 controller used last.
+
+A controller's sticks and triggers are calibrated (`device_view::calibration`, the pad thread's
+`calibrate` and `calibrator`). A calibrated controller's raw values are corrected in its own range
+before anything reads them: a stick axis from its centre and extremes; a trigger from its rest, with a
+band of 2% of its range above it reading as released (the Thor's triggers rest at about 145 and 71 of
+1552 and scatter about 11 counts after a release), to its full pull. A value past what was recorded
+widens it for the session: a stick's extreme moves out, a trigger's rest down or its full pull up. An
+uncalibrated controller's values are as they are (so the Thor's triggers read about 23 and 11 of 255
+at rest until calibrated). A calibration withholds the sticks and triggers from the router while it runs:
+
+    let go --everything still 1 s (each stick axis within 4% of half its range, each trigger within 4% of its range)--> turn [centres; each trigger's rest the lowest it read while still]
+    turn --every stick axis turned half way to each end--> pull
+    pull --each trigger the controller has pulled 80% of the way from its rest to its end (none: at once)--> release
+    release --everything still 0.5 s--> done [Calibration(Done(name, Some)), kept for the controller]
+    turn, pull, release: each value widens the extremes, rests and full pulls
+    any --30 s from the start--> given up [Calibration(Done(name, None))]
+
+Tests: state `a_raw_stick_value_maps_through_its_centre_and_extremes`, `a_stick_extreme_passed_widens`,
+`a_trigger_reads_its_minimum_at_rest_and_its_maximum_at_a_full_pull`,
+`a_trigger_that_rests_at_its_minimum_keeps_its_range`, `a_trigger_below_its_rest_or_past_its_full_pull_widens`;
+calibrator `let_go_turned_around_pulled_then_let_go_calibrates`, `a_controller_without_triggers_skips_the_pulls`,
+`not_turned_far_enough_in_time_fails`, `not_pulled_far_enough_in_time_fails`,
+`moving_sticks_or_triggers_keep_it_from_taking_the_rests`; calibrate
+`stick_and_trigger_values_are_corrected_and_the_rest_left_alone`, `the_thors_triggers_read_0_released_and_255_pulled`,
+`an_uncalibrated_trigger_is_as_it_is`, `the_snapshot_at_the_start_is_corrected`,
+`a_calibration_takes_the_sticks_and_triggers_from_the_router_and_reports_its_end`. The Device view draws
+each stick as a circle and its trigger above it as a bar, each with its dot and the range reached
+(snapshot `device-calibration.png`). On the device: the Thor's triggers read 0 on the virtual pad at rest
+and 255 at a full pull after a calibration (`evtest` on "clamshell pad (Xbox 360)").
 
 Tests: merge `axes_are_put_in_the_virtual_pads_ranges_from_each_controllers_rest`,
 `a_button_is_down_while_any_controller_holds_it`, `each_axis_is_the_controller_furthest_from_rest`,
@@ -752,7 +781,7 @@ Tests: merge `axes_are_put_in_the_virtual_pads_ranges_from_each_controllers_rest
 Grabbing, hotplug over USB and Bluetooth, uinput pads and real rumble: the VM suite (`pad_*`, one fake
 pad) and on the device with several controllers.
 
-The sticks' calibrations and the controllers' players saved are read once as the session is prepared,
+The controllers' calibrations and players saved are read once as the session is prepared,
 and the state and the pad thread are given the same; with nothing saved, both get the defaults. The
 x86 emulation presets are written before either host starts, and the host's start only sends the
 prepared input. Checked by reading (`clamshell/src/session.rs` `saved`) and by every session the nested

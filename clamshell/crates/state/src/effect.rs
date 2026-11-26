@@ -187,7 +187,7 @@ pub enum Effect {
     /// Calibrate the gyro from its next second of readings, with the device held still. The result comes
     /// back as [`crate::Event::GyroCalibrated`].
     CalibrateGyro,
-    /// Calibrate the sticks, on the pad thread (`clamshell_system`'s `input::pad::calibrator`). Progress
+    /// Calibrate the sticks and triggers, on the pad thread (`clamshell_system`'s `input::pad::calibrator`). Progress
     /// and the end come back as [`crate::Event::Calibration`].
     CalibrateController,
     /// How many players there are and the players by controller key, for the pad thread, sent when they
@@ -317,7 +317,7 @@ pub enum Save {
     TwelveHour(bool),
     /// The first start is over, because Setup was finished with Done. It doesn't show by itself again.
     FirstStartDone,
-    /// The sticks' calibrations, by controller.
+    /// The controllers' calibrations, by name.
     Calibrations(crate::device_view::calibration::Calibrations),
     /// How many players there are, and every controller seen with its player.
     Controllers(crate::device_view::controllers::Saved),

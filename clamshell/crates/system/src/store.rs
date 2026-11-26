@@ -326,7 +326,7 @@ impl Store {
         read_json::<FirstStartFile>(&self.file("first-start.json")).is_some_and(|f| f.done)
     }
 
-    /// The sticks' calibrations, by controller.
+    /// The controllers' calibrations, by name.
     pub fn calibrations(&self) -> clamshell_state::device_view::calibration::Calibrations {
         read_json(&self.file("calibration.json")).unwrap_or_default()
     }

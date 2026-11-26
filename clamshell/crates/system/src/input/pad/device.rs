@@ -89,6 +89,12 @@ impl Capabilities {
         self.axes.iter().find(|(c, _)| *c == AbsoluteAxisCode::ABS_X).map_or(Range::STICK, |(_, a)| Range { min: a.minimum(), max: a.maximum() })
     }
 
+    /// Its triggers' ranges, the left one's then the right one's, for those it has.
+    pub(crate) fn trigger_ranges(&self) -> [Option<Range>; 2] {
+        [AbsoluteAxisCode::ABS_Z, AbsoluteAxisCode::ABS_RZ]
+            .map(|code| self.axes.iter().find(|(c, _)| *c == code).map(|(_, a)| Range { min: a.minimum(), max: a.maximum() }))
+    }
+
     /// The axes as they are now, raw.
     pub(crate) fn snapshot(&self) -> PadSnapshot {
         PadSnapshot::new(self.axes.iter().map(|(code, a)| Axis { code: *code, value: a.value(), rest: a.value() }).collect())

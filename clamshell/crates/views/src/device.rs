@@ -1,14 +1,15 @@
 //! The Device view, shown on the main screen in place of the Library (see `clamshell_state::setup`). It
 //! has one row per setting, styled like the time tab's rows: Wi-Fi (opens its tab), the time zone (opens
 //! the time tab), the password (typed in the second screen's editor and shown as dots there), remote
-//! login, calibrating the sticks and the gyro, and calibrating the top screen's refresh rate. The last
+//! login, calibrating the sticks and triggers and the gyro, and calibrating the top screen's refresh rate. The last
 //! button is Done at the first start and Close otherwise.
 //!
 //! The right side has the Controllers section: how many players there are, then every controller seen
 //! with its player, a disconnected one dimmed (see `clamshell_state::device_view::controllers`). A tap
 //! on a row, or the pad's left and right on it, steps its value; ‹› marks a value there is another to
-//! step to. While the sticks are being calibrated, the right side shows what to do instead, and draws each
-//! stick as a circle with its dot and the extremes reached so far. Off the device, where there is no helper, the
+//! step to. While the sticks and triggers are being calibrated, the right side shows what to do instead,
+//! and draws each stick as a circle with its dot and the extremes reached so far, its trigger above it
+//! as a bar the same way. Off the device, where there is no helper, the
 //! password and remote login show as unavailable.
 
 use clamshell_state::device_view::Refresh;
@@ -33,7 +34,7 @@ const ROWS: f32 = 9.0 + 3.0 * GAP;
 /// The gap between groups of rows, as a fraction of a row.
 const GAP: f32 = 0.3;
 /// A stick's circle as a fraction of the right half's width, and the dot's radius as a fraction of the
-/// circle's.
+/// circle's. A trigger's bar is as wide as the circle and as high as the dot.
 const STICK: f32 = 0.36;
 const DOT: f32 = 0.07;
 
@@ -94,14 +95,16 @@ pub(super) fn app(f: &mut Frame, screen: Rect) {
 
     // The controller and the screen.
     col.skip(row_h * GAP);
-    let sticks = col.take(row_h);
+    let calibration = col.take(row_h);
     let value = match (device.calibration(), device.calibration_failed(), device.calibrations().is_empty()) {
         (Some(_), _, _) => "Calibrating",
         (None, true, _) => "Not calibrated: again?",
         (None, false, false) => "Calibrated",
         (None, false, true) => "Calibrate",
     };
-    f.button(Id::Device(DeviceId::Calibration), sticks, Look::ROW, |f| widgets::value_row(f, sticks, size, "Sticks", value, device.calibration().is_none()));
+    f.button(Id::Device(DeviceId::Calibration), calibration, Look::ROW, |f| {
+        widgets::value_row(f, calibration, size, "Sticks and triggers", value, device.calibration().is_none())
+    });
     let gyro = col.take(row_h);
     f.button(Id::Device(DeviceId::Gyro), gyro, Look::ROW, |f| widgets::value_row(f, gyro, size, "Gyro (held still)", "Calibrate", true));
     let refresh = col.take(row_h);
@@ -126,7 +129,7 @@ pub(super) fn app(f: &mut Frame, screen: Rect) {
     f.text_button(Id::Device(DeviceId::Close), inner, size, Tone::Fn, "Close", Align::Start);
 
     match device.calibration() {
-        Some(p) => draw_sticks(f, right.inset(pad), p, size),
+        Some(p) => draw_calibration(f, right.inset(pad), p, size),
         None => controllers(f, right, row_h, size),
     }
 }
@@ -176,31 +179,49 @@ fn moves(s: &State, m: PadMove) -> Option<Option<Event>> {
     }
 }
 
-/// A sticks calibration in progress: what to do, and each stick.
-fn draw_sticks(f: &mut Frame, area: Rect, p: &Progress, size: f32) {
+/// A calibration in progress: what to do, and each trigger above its stick. A stick is a circle with its
+/// dot and the extremes reached as a box; a trigger the same along a bar, its rest and full pull as the
+/// box. The box is drawn once the rests are taken.
+fn draw_calibration(f: &mut Frame, area: Rect, p: &Progress, size: f32) {
     let say = match p.phase {
-        Phase::LetGo => "Let go of the sticks",
+        Phase::LetGo | Phase::Release => "Let go of the sticks and triggers",
         Phase::Turn => "Turn each stick around its edge",
-        Phase::Release => "Let go of the sticks",
+        Phase::Pull => "Pull each trigger all the way",
     };
     f.c.text_fit(area.top_line(size), size, Tone::Normal, say, Keep::Start);
     let r = area.w * STICK / 2.0;
-    let cy = area.y + size * 2.0 + r * 1.2;
+    let dot = r * DOT;
+    let bar_y = area.y + size * 2.0;
+    let cy = bar_y + dot * 2.0 + size + r;
+    let taken = p.phase != Phase::LetGo;
     for (i, cx) in [area.x + area.w * 0.27, area.x + area.w * 0.73].into_iter().enumerate() {
         let (x, y) = (i * 2, i * 2 + 1);
         f.c.circle(cx, cy, r, SURFACE_HI);
         let to = |v: i32| (v - (p.min + p.max) / 2) as f32 / ((p.max - p.min) as f32 / 2.0) * r;
-        // The extremes reached, as a box. Nothing is drawn until the centre has been taken.
-        if p.phase != Phase::LetGo {
+        if taken {
             let (ax, ay) = (axis(p, x), axis(p, y));
             let b = Rect::new(cx + to(ax.low), cy + to(ay.low), to(ax.high) - to(ax.low), to(ay.high) - to(ay.low));
             f.c.outline(b, 2.0, 2.0, Tone::Dim.color());
         }
         let now = |i: usize| p.now.get(i).copied().unwrap_or(0);
-        f.c.circle(cx + to(now(x)), cy + to(now(y)), r * DOT, Tone::Accent.color());
+        f.c.circle(cx + to(now(x)), cy + to(now(y)), dot, Tone::Accent.color());
+
+        // The trigger, along a bar as wide as the stick's circle.
+        let bar = Rect::new(cx - r, bar_y, r * 2.0, dot * 2.0);
+        f.c.rounded(bar, dot, SURFACE_HI);
+        let (min, max) = p.trigger_ranges.get(i).copied().unwrap_or((0, 0));
+        // A trigger the controller doesn't have is the bar alone.
+        if max > min {
+            let along = |v: i32| bar.x + (v - min).clamp(0, max - min) as f32 / (max - min) as f32 * bar.w;
+            let t = p.triggers.get(i).copied().unwrap_or_default();
+            if taken {
+                f.c.outline(Rect::new(along(t.rest), bar.y, along(t.full) - along(t.rest), bar.h), 2.0, 2.0, Tone::Dim.color());
+            }
+            f.c.circle(along(p.pulled.get(i).copied().unwrap_or(min)), bar.y + dot, dot, Tone::Accent.color());
+        }
     }
 }
 
 fn axis(p: &Progress, i: usize) -> StickAxis {
-    p.seen.get(i).copied().unwrap_or(StickAxis { low: 0, centre: 0, high: 0 })
+    p.seen.get(i).copied().unwrap_or_default()
 }

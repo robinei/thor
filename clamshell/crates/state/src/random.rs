@@ -638,13 +638,11 @@ fn draw_once(rng: &mut Rng, s: &State, w: &mut World, clock: &mut u64) -> Option
                     w.sticks = false;
                     Event::Calibration(CalibrationEvent::Done("pad".into(), None))
                 } else {
-                    let rest = crate::device_view::calibration::StickAxis { low: 0, centre: 0, high: 0 };
                     let p = crate::device_view::calibration::Progress {
                         phase: crate::device_view::calibration::Phase::Turn,
-                        now: [0; 4],
-                        seen: [rest; 4],
                         min: -1024,
                         max: 1024,
+                        ..Default::default()
                     };
                     Event::Calibration(CalibrationEvent::Progress(p))
                 }

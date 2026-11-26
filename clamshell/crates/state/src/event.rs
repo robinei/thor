@@ -132,7 +132,7 @@ pub enum Event {
     /// logind refused what the Power tab asked of it ([`crate::Effect::Power`]), or couldn't be reached,
     /// with the reason.
     PowerFailed(crate::power::PowerAct, String),
-    /// Progress or the end of a stick calibration (see [`crate::setup`]).
+    /// Progress or the end of a calibration of the sticks and triggers (see [`crate::setup`]).
     Calibration(crate::device_view::CalibrationEvent),
     /// A controller taken or gone, or a controller's player stepped (see
     /// [`crate::device_view::controllers`]).

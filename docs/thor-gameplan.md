@@ -970,9 +970,10 @@ From the review of 2026-10-21 (what Armada, ROCKNIX, Thorch and Kettle do, taken
       kernel boots from it with its modules (a deliberately broken kernel). And the FAT partition's
       room (`df -h` of it with KERNEL, KERNEL.new, both slots and the initramfs).
 
-- [ ] The Device view (Tools, Device; it opens by itself at the first start): the sticks calibrated
-      (let go, turn each around its edge, let go: the extremes drawn as they are reached; then
-      `evtest` on the virtual pad: centred at rest, the ends at the corners), the gyro calibrated, the
+- [ ] The Device view (Tools, Device; it opens by itself at the first start): the sticks and triggers
+      calibrated (let go, turn each stick around its edge, pull each trigger, let go: the extremes drawn
+      as they are reached; then `evtest` on the virtual pad: centred at rest, the ends at the corners,
+      the triggers 0 released and 255 pulled), the gyro calibrated, the
       top panel's refresh calibrated (about two minutes, the bottom screen off meanwhile; it says each
       rate before and after: ROCKNIX's Thor went 118.63 to 120.09 Hz, 59.90 to 60.04 Hz; after a reboot
       the boot checks show the values applied).
@@ -1084,10 +1085,12 @@ Controls
 - A pad button slow to wake the screens, or the pad laggy with them on: the MCU's report interval
   (thor-0009), slower while `/sys/bus/serial/devices/serial1-0/idle` reads 1, which ClamShell sets only
   with the screens off; the slow interval is `rsinput.idle_interval` (50 ms).
-- The sticks don't reach their corners, or pass them, or drift at rest: Tools, Device, Sticks (ClamShell
-  calibrates this unit's centres and extremes: `device_view::calibration`, saved in its `calibration.json`; PB-OS found
-  the real travel about ±740-1000 of 1408 per unit). The range in `thor-rsinput.conf` is only the
-  scale the calibration maps to.
+- The sticks don't reach their corners, or pass them, or drift at rest, or a trigger reads pulled at
+  rest (a game braking all the time): Tools, Device, Sticks and triggers (ClamShell calibrates this
+  unit's centres and extremes, and its triggers' rests and full pulls: `device_view::calibration`,
+  saved in its `calibration.json`; PB-OS found the real travel about ±740-1000 of 1408 per unit, and
+  the triggers rest at about 145 and 71 of 1552). The range in `thor-rsinput.conf` is only the scale
+  the calibration maps to.
 - The pad dead after waking ("failed to resume: error -110"): Kettle's `kettle-rsinput` system-sleep
   hook, which binds the serdev device again.
 - Rumble still a click, or too strong: the hv-haptics node's `qcom,vmax-mv` (thor-0001; Armada's RP6

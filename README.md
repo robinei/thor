@@ -64,7 +64,7 @@ and the rules the code follows are in `docs/architecture.md`. What it has:
 - The top screen shows the program in front, or one of ClamShell's own screens: the Library (the entries
   `library.json` declares, in tabs and folders; also the file picker apps get through
   xdg-desktop-portal), the Device view (Wi-Fi, the time zone, the password and remote login, the
-  controllers and their players, calibrating the sticks, the gyro and the refresh rate, editing the
+  controllers and their players, calibrating the sticks and triggers, the gyro and the refresh rate, editing the
   library), Help (the controls and what is good to know), and Setup at the first start (the password,
   Wi-Fi, the time zone).
 - The second screen has a bar of tabs: the dock (pinned and running programs, the tab at the first
@@ -175,7 +175,7 @@ Covers, screenshots, descriptions, developers and years are fetched in the backg
 `crates/system/src/library/meta/`.
 
 What ClamShell keeps (play time, favourites, settings, keymaps, tone curves, stick lights, the controllers
-and their players, the sticks' calibrations, window rules, the dock's pins, where the Library was,
+and their players, the sticks' and triggers' calibrations, window rules, the dock's pins, where the Library was,
 brightness) is in JSON files in `~/.local/share/clamshell`, readable and editable by hand; which
 file holds what: `crates/system/src/store.rs`.
 

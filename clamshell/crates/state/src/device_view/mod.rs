@@ -7,7 +7,7 @@
 //! - Wi-Fi, which opens its tab;
 //! - the time zone, which opens the time tab;
 //! - the password and remote login (see [`crate::setup::account`]);
-//! - calibrating the controller's sticks ([`calibration`]) and gyro;
+//! - calibrating the controller's sticks and triggers ([`calibration`]) and gyro;
 //! - the controllers and their players ([`controllers`]);
 //! - calibrating the top screen's refresh rate (thor-panel-calibration).
 
@@ -40,16 +40,16 @@ pub enum Refresh {
 /// The Device view's own state: its calibrations, and the requests waiting for their answers.
 #[derive(Debug, Clone, Default)]
 pub struct DeviceView {
-    /// When a stick calibration was asked for or last reported progress (monotonic seconds), until it
+    /// When a calibration was asked for or last reported progress (monotonic seconds), until it
     /// ends. Another isn't asked for until it has, or until [`ANSWER_WAIT`] has passed with no word from
     /// the pad thread, in case it died.
     calibration_asked: Option<u64>,
-    /// How far a running stick calibration has got.
+    /// How far a running calibration has got.
     calibration: Option<Progress>,
-    /// The last stick calibration failed. Cleared when another starts.
+    /// The last calibration failed. Cleared when another starts.
     calibration_failed: bool,
     refresh: Refresh,
-    /// The stick calibrations by controller. They are saved, and the pad thread has them too.
+    /// The calibrations by controller. They are saved, and the pad thread has them too.
     calibrations: Calibrations,
     /// Every controller seen, with its player.
     controllers: Controllers,
@@ -59,7 +59,7 @@ pub struct DeviceView {
 }
 
 /// How long a request of the Device view waits for its answer, in seconds, before another tap may ask
-/// again: the sticks' calibration, remote login, and the gyro's notice to hold still.
+/// again: the sticks' and triggers' calibration, remote login, and the gyro's notice to hold still.
 pub(crate) const ANSWER_WAIT: u64 = 30;
 
 /// Whether a request made at `asked` still waits for its answer at `now`.
@@ -67,11 +67,11 @@ fn waits(asked: Option<u64>, now: u64) -> bool {
     asked.is_some_and(|at| now < at + ANSWER_WAIT)
 }
 
-/// What the pad thread reports about a stick calibration.
+/// What the pad thread reports about a calibration of the sticks and triggers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CalibrationEvent {
     Progress(Progress),
-    /// Done, with the controller's name and its sticks, or `None` if it was given up.
+    /// Done, with the controller's name and its calibration, or `None` if it was given up.
     Done(String, Option<Calibration>),
 }
 
@@ -106,7 +106,7 @@ impl DeviceView {
         &self.refresh
     }
 
-    /// Whether the sticks of the controller named `name` are calibrated.
+    /// Whether the controller named `name` are calibrated.
     pub fn calibrated(&self, name: &str) -> bool {
         self.calibrations.contains_key(name)
     }
@@ -161,7 +161,7 @@ impl DeviceView {
         }
     }
 
-    /// A report from the pad thread on a stick calibration at `now`. Progress is shown. A result is kept, and the
+    /// A report from the pad thread on a calibration at `now`. Progress is shown. A result is kept, and the
     /// pad thread already uses it. A failure is shown. The calibrations are saved after one that worked.
     pub(crate) fn calibration_event(&mut self, event: CalibrationEvent, now: u64, out: &mut Out) {
         match event {
@@ -428,7 +428,7 @@ mod tests {
     }
 
     #[test]
-    fn the_sticks_calibration_waits_for_its_end_before_another_tap() {
+    fn the_calibration_waits_for_its_end_before_another_tap() {
         let mut s = State::new(init());
         s.sent_at_start();
         assert_eq!(tap(&mut s, DeviceId::Calibration), vec![Effect::CalibrateController]);
@@ -437,16 +437,15 @@ mod tests {
         assert_eq!(tap(&mut s, DeviceId::Calibration), vec![Effect::CalibrateController], "ended: again");
     }
 
-    /// A pad thread that died mid-calibration doesn't block the sticks for good: with no word from it for
+    /// A pad thread that died mid-calibration doesn't block the calibration for good: with no word from it for
     /// [`ANSWER_WAIT`], a tap asks again. Progress counts as word, so a slow calibration isn't asked twice.
     #[test]
-    fn the_sticks_calibration_is_asked_again_after_30_s_without_word() {
+    fn the_calibration_is_asked_again_after_30_s_without_word() {
         let mut s = State::new(init());
         s.applied(Event::tick(1000));
         assert_eq!(tap(&mut s, DeviceId::Calibration), vec![Effect::CalibrateController]);
         s.applied(Event::tick(1020));
-        let rest = crate::device_view::calibration::StickAxis { low: 0, centre: 0, high: 0 };
-        let p = Progress { phase: crate::device_view::calibration::Phase::Turn, now: [0; 4], seen: [rest; 4], min: -1024, max: 1024 };
+        let p = Progress { phase: crate::device_view::calibration::Phase::Turn, min: -1024, max: 1024, ..Progress::default() };
         s.applied(Event::Calibration(CalibrationEvent::Progress(p)));
         s.applied(Event::tick(1049));
         assert!(tap(&mut s, DeviceId::Calibration).is_empty(), "29 s since its progress: still waiting");
@@ -472,18 +471,18 @@ mod tests {
     }
 
     #[test]
-    fn a_sticks_calibration_shows_its_progress_and_keeps_its_result() {
+    fn a_calibration_shows_its_progress_and_keeps_its_result() {
         let mut s = State::new(init());
         s.sent_at_start();
         assert_eq!(tap(&mut s, DeviceId::Calibration), vec![Effect::CalibrateController]);
-        let rest = crate::device_view::calibration::StickAxis { low: 0, centre: 0, high: 0 };
-        let p = Progress { phase: crate::device_view::calibration::Phase::LetGo, now: [0; 4], seen: [rest; 4], min: -1024, max: 1024 };
+        let p = Progress { phase: crate::device_view::calibration::Phase::LetGo, min: -1024, max: 1024, ..Progress::default() };
         s.applied(Event::Calibration(CalibrationEvent::Progress(p)));
         assert!(s.device_view().calibration().is_some());
         assert!(tap(&mut s, DeviceId::Calibration).is_empty(), "one at a time");
-        let sticks =
-            Calibration { sticks: [crate::device_view::calibration::StickAxis { low: -900, centre: 0, high: 900 }; crate::device_view::calibration::AXES] };
-        let effects = s.applied(Event::Calibration(CalibrationEvent::Done("pad".into(), Some(sticks))));
+        use crate::device_view::calibration::{STICK_AXES, StickAxis, TRIGGERS, TriggerAxis};
+        let calibration =
+            Calibration { sticks: [StickAxis { low: -900, centre: 0, high: 900 }; STICK_AXES], triggers: [TriggerAxis { rest: 145, full: 1552 }; TRIGGERS] };
+        let effects = s.applied(Event::Calibration(CalibrationEvent::Done("pad".into(), Some(calibration))));
         assert!(s.device_view().calibrated("pad"));
         assert!(effects.iter().any(|e| matches!(e, Effect::Save(Save::Calibrations(c)) if c.contains_key("pad"))), "{effects:?}");
         s.applied(Event::Calibration(CalibrationEvent::Done("pad".into(), None)));

@@ -9,7 +9,7 @@ use clamshell_state::Control;
 use clamshell_state::DeviceId;
 use clamshell_state::bottom::keyboard::{self, Key, Modifier};
 use clamshell_state::device_view::CalibrationEvent;
-use clamshell_state::device_view::calibration::{Phase, Progress, StickAxis};
+use clamshell_state::device_view::calibration::{Phase, Progress};
 use clamshell_state::keymap::{Button, Input, Keymaps, Layer, Param, Side};
 use clamshell_state::library_view::edit::EditId;
 use clamshell_state::lights::screens::LightsId;
@@ -88,10 +88,9 @@ fn controllers() -> Vec<Event> {
     ]
 }
 
-/// A sticks calibration as it starts, waiting for the sticks to be let go.
+/// A calibration as it starts, waiting for the sticks and triggers to be let go.
 fn calibrating() -> Progress {
-    let rest = StickAxis { low: 0, centre: 0, high: 0 };
-    Progress { phase: Phase::LetGo, now: [0; 4], seen: [rest; 4], min: -1024, max: 1024 }
+    Progress { phase: Phase::LetGo, min: -1024, max: 1024, trigger_ranges: [(0, 1552); 2], ..Progress::default() }
 }
 
 /// A program's notification, which stays until dismissed; the third is critical.
@@ -435,7 +434,7 @@ fn warm_frames_do_not_allocate() {
             [device(), vec![Event::Reading(Reading::Account(account())), tap(Id::Device(DeviceId::Password)), key(Key::Char('a'))]].concat(),
         ),
         (
-            "device, the sticks calibrating",
+            "device, the sticks and triggers calibrating",
             [device(), vec![tap(Id::Device(DeviceId::Calibration)), Event::Calibration(CalibrationEvent::Progress(calibrating()))]].concat(),
         ),
         ("keyboard, Fn", vec![tap(Id::Tab(Tab::Keyboard)), key(Key::Mod(Modifier::Fn))]),

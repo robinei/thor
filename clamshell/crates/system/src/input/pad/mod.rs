@@ -114,10 +114,10 @@ pub(crate) enum Command {
     Sleep(Ack),
     /// The system is awake again, so the gyro is found again if it is wanted.
     Woke,
-    /// Calibrate the sticks of the controller used last (see [`calibrate`]). The progress and the end go to
+    /// Calibrate the sticks and triggers of the controller used last (see [`calibrate`]). The progress and the end go to
     /// the state.
     CalibrateController,
-    /// The sticks' calibrations, by controller. They are sent at start, and a calibration made here is
+    /// The controllers' calibrations, by name. They are sent at start, and a calibration made here is
     /// kept here too.
     Calibrations(clamshell_state::device_view::calibration::Calibrations),
     /// How many players there are, and the controllers' players by key. They are sent at start and whenever
@@ -277,7 +277,7 @@ struct PadThread<S> {
     keymaps: [Keymap; Player::MOST],
     devices: Option<Devices>,
     rumble_setting: RumbleStrength,
-    /// The sticks' calibrations, by controller.
+    /// The controllers' calibrations, by name.
     calibrations: clamshell_state::device_view::calibration::Calibrations,
     /// How many players there are, and the controllers' players by key.
     players: Players,
@@ -315,7 +315,7 @@ struct Pads {
     motion: Option<(Box<dyn MotionSource>, u32)>,
     /// The slot the next controller gets.
     next_slot: u32,
-    /// The controller whose input came last, whose sticks a calibration is for.
+    /// The controller whose input came last, which a calibration is of.
     last_used: Option<u32>,
     raws: Vec<Raw>,
     samples: Vec<Sample>,
@@ -381,7 +381,7 @@ struct Controller {
     builtin: bool,
     /// The AYN button's device, with the built-in controller on the Thor.
     ayn: Option<AuxiliaryKey>,
-    /// Its sticks: their calibration, and any calibration in progress.
+    /// Its sticks and triggers: their calibration, and any calibration in progress.
     axes: calibrate::Correction,
     /// Its driver's slower rate, if it has one.
     idle: Option<IdleRate>,
@@ -493,7 +493,7 @@ impl<S: Sink> PadThread<S> {
     }
 
     fn nothing_to_calibrate(&mut self) {
-        log::info!("pad: no controller to calibrate the sticks of");
+        log::info!("pad: no controller to calibrate");
         if self.sink.send(Event::Calibration(CalibrationEvent::Done(String::new(), None))).is_err() {
             log::debug!("pad: the UI is gone");
         }
@@ -592,7 +592,7 @@ impl<S: Sink> PadThread<S> {
         let letters = device::letter_codes(self.controls, driver.as_deref());
         let builtin = driver.is_some() && driver.as_deref() == self.controls.builtin_driver;
         let mut snapshot = caps.snapshot();
-        let correction = calibrate::Correction::new(caps.stick_range(), self.calibrations.get(&name).copied(), &mut snapshot);
+        let correction = calibrate::Correction::new(caps.stick_range(), caps.trigger_ranges(), self.calibrations.get(&name).copied(), &mut snapshot);
         let normalise = caps.normalise();
         // Set either way: an earlier ClamShell may have left it slow.
         let idle = IdleRate::of(&path);
@@ -963,7 +963,7 @@ where
 
 /// Reads a controller's events since the last read into `raws`, in the virtual pad's terms. If the
 /// kernel dropped events, returns the controller as it is instead. The letters are swapped where the
-/// controller has them the other way, the sticks go through their calibration, and the AYN button's
+/// controller has them the other way, the sticks and triggers go through their calibration, and the AYN button's
 /// events are added. An AYN button that fails is left out, and the controller goes on.
 fn read_controller(c: &mut Controller, controls: clamshell_device::input::Controls, raws: &mut Vec<Raw>) -> io::Result<Option<Inputs>> {
     raws.clear();
@@ -974,7 +974,7 @@ fn read_controller(c: &mut Controller, controls: clamshell_device::input::Contro
             down.iter_mut().for_each(|k| *k = device::swap_key(*k));
         }
         down.iter_mut().for_each(|key| key.0 = controls.normalise_button(key.0));
-        // The axes go through the sticks' calibration as any event does.
+        // The axes go through the calibration as any event does.
         raws.extend(axes.iter().map(|&(code, value)| Raw::abs(code, value)));
         c.axes.take(raws);
         let axes: Vec<_> = raws.drain(..).filter_map(Raw::as_abs).collect();
@@ -985,7 +985,7 @@ fn read_controller(c: &mut Controller, controls: clamshell_device::input::Contro
         device::swap_xy(raws);
     }
     device::normalise_controls(controls, raws);
-    // The sticks go through their calibration. While a calibration is in progress, they go only to it.
+    // The sticks and triggers go through their calibration. While a calibration is in progress, they go only to it.
     c.axes.take(raws);
     if let Some(a) = c.ayn.as_mut()
         && let Err(e) = a.fetch(raws)
@@ -1229,7 +1229,7 @@ impl<S: Sink> PadThread<S> {
                     let slot = pads.last_used.or_else(|| pads.controllers.first().map(|c| c.slot));
                     match pads.controllers.iter_mut().find(|c| Some(c.slot) == slot) {
                         Some(c) => {
-                            log::info!("pad: calibrating the sticks of {}", c.name);
+                            log::info!("pad: calibrating the sticks and triggers of {}", c.name);
                             c.axes.calibrate(Instant::now());
                         }
                         None => self.nothing_to_calibrate(),
@@ -1257,7 +1257,7 @@ impl<S: Sink> PadThread<S> {
         match said {
             Some(calibrate::Said::Progress(p)) => self.sink.send(Event::Calibration(CalibrationEvent::Progress(p))),
             Some(calibrate::Said::Done(result)) => {
-                log::info!("pad: the sticks of {name} {}", if result.is_some() { "calibrated" } else { "not calibrated (given up)" });
+                log::info!("pad: the sticks and triggers of {name} {}", if result.is_some() { "calibrated" } else { "not calibrated (given up)" });
                 if let Some(s) = result {
                     self.calibrations.insert(name.to_owned(), s);
                 }

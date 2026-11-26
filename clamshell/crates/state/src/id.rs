@@ -301,7 +301,7 @@ pub enum DeviceId {
     Zone,
     Password,
     Ssh,
-    /// Calibrates the sticks.
+    /// Calibrates the sticks and triggers.
     Calibration,
     /// Calibrates the gyro.
     Gyro,

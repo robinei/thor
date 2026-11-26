@@ -17,7 +17,7 @@
 //! - [`settings`]: the settings table and panel, the environment variables, and the fan mode;
 //! - [`builtin_apps`]: what each of ClamShell's own apps on the main screen does (see
 //!   [`builtin_apps::BuiltinAppDefinition`]);
-//! - [`device_view`]: the Device view: stick, gyro and refresh calibration, and remote login's answer;
+//! - [`device_view`]: the Device view: stick and trigger, gyro and refresh calibration, and remote login's answer;
 //! - [`setup`]: Setup, the first start's steps, and the account;
 //! - [`idle`]: the screens dimmed and off, and sleep, with no input ([`Idle`]);
 //! - [`power_key`]: what a press of the power key does;
