@@ -14,9 +14,9 @@
 # isn't there, a symbol version the deps lack, or a file the deps have too.
 pkgbase=turnip-devel
 pkgname=(turnip-devel fex-guest)
-pkgver=27.0.0_devel.20261030.gbebbaf4
-pkgrel=2
-_commit=bebbaf4961a99a51a6567db06d6141a1cc6ec621
+pkgver=27.0.0_devel.20261127.g7866a3d
+pkgrel=1
+_commit=7866a3d4e5b2fa7bca86d75d45a98bb826979684
 # (The same pin as thor-system's fex-guest-setup.)
 _deps=deckard-mesa-linux-deps-x86_64-20260820-4-aarch64.pkg.tar.zst
 arch=(aarch64)
@@ -28,7 +28,7 @@ source=("https://gitlab.freedesktop.org/mesa/mesa/-/archive/$_commit/mesa-$_comm
         "https://steamdeck-packages.steamos.cloud/archlinux-deckard-hotfixes/release/0.5.x/$_deps"
         graphics_provider.json)
 noextract=("$_deps")
-sha256sums=(979166a19f059146aa3f516362102baabbe831f7935eb2c665fd161c97eeec69
+sha256sums=(c08a02d066ce6b71121b3a0c1b1214bda65cf9928167e7ae566d561322cd027b
             91ca10ed81e33dc3801e795506948628e5a48233beaab911b4f30446c7368467
             ee9a8cdc6c19a194246c4e8695245ec84a72d85e5c907278a9c82a73cc44c8e7)
 # Where Valve's tool looks for the tree, which is also its folder in Valve's package.
