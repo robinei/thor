@@ -817,8 +817,10 @@ fn steam_first_only_while_steam_was_started_for_the_game() {
     assert!(s.session().running("desktop:steam").is_some());
     s.applied(Event::tick(1040));
     assert_eq!(first(&s), Some("Steam"), "Steam started for it, logging on");
+    assert!(s.session().starting("desktop:steam"), "Steam, started for the game, is starting too");
     s.observed(vec![win_of(7, "steam_app_620", &steam)]);
     assert!(!s.session().starting("ff6"), "its window came");
+    assert!(!s.session().starting("desktop:steam"), "nor Steam, once the game's window came");
     // It ends; Steam runs on, with no window.
     s.observed(vec![]);
     s.applied(Event::Units(vec![steam.clone()]));
@@ -830,6 +832,7 @@ fn steam_first_only_while_steam_was_started_for_the_game() {
     let again = s.session().launching().first().map(|l| l.unit.clone()).unwrap();
     s.applied(Event::Units(vec![steam, again]));
     assert_eq!(first(&s), None, "started, Steam not started for it");
+    assert!(!s.session().starting("desktop:steam"), "Steam ran already: not starting");
 }
 
 /// ff6 as a Steam game launched with Steam not running, at 1000: the game's launch and Steam started for

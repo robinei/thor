@@ -676,11 +676,13 @@ impl Session {
     }
 
     /// Whether entry `id` is starting, as the Library shows it: its launch is asked for, or it runs with no
-    /// window yet while one is waited for, a launch's in front or a launcher's game's. A program started
-    /// in the background, as a launcher for its game, isn't.
+    /// window yet while one is waited for, a launch's in front or a launcher's game's. A launcher started
+    /// for a game (Steam for a Steam game: see [`Running::launcher`]) is starting until that game has
+    /// shown a window, even though the launcher shows none of its own.
     pub fn starting(&self, id: &str) -> bool {
         let waited = |r: &Running| !r.seen && (matches!(r.origin, Origin::Windows { .. }) || self.front_launch.as_ref().is_some_and(|f| f.key() == r.key));
-        self.is_launching(id) || self.running(id).is_some_and(waited)
+        let for_game = |r: &Running| self.running.iter().any(|g| !g.seen && g.launcher.as_ref().is_some_and(|u| u.key == r.key));
+        self.is_launching(id) || self.running(id).is_some_and(|r| waited(r) || for_game(r))
     }
 
     /// The name of the launcher entry `g` starts in (see [`launchers`]), if that launcher starts first: it
