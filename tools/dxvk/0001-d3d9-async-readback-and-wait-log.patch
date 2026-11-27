@@ -1,0 +1,446 @@
+diff --git a/src/d3d9/d3d9_common_texture.h b/src/d3d9/d3d9_common_texture.h
+index 7ce4fff..ed00bd7 100644
+--- a/src/d3d9/d3d9_common_texture.h
++++ b/src/d3d9/d3d9_common_texture.h
+@@ -10,6 +10,10 @@
+ #include "../util/util_bit.h"
+ #include "../util/util_unmap.h"
+ 
++#include <array>
++#include <memory>
++#include <vector>
++
+ namespace dxvk {
+ 
+   class D3D9DeviceEx;
+@@ -71,6 +75,42 @@ namespace dxvk {
+ 
+   using D3D9SubresourceBitset = bit::bitset<caps::MaxSubresources>;
+ 
++  /**
++   * \brief GPD async readback ring of a GetRenderTargetData source (DXVK_GPD_ASYNC_READBACK=1)
++   *
++   * Kept on the source render target, since games may read back into a new SYSTEMMEM surface every
++   * frame (Dark Souls). Each GetRenderTargetData into an eligible destination also copies the source
++   * into the next of RingSize small buffers. \c shadow holds the newest copy the GPU has finished.
++   * Shared with the destinations filled from it, so it stays valid if the source is destroyed first.
++   */
++  struct D3D9GpdReadback {
++    static constexpr uint32_t RingSize = 4;
++
++    struct Entry {
++      Rc<DxvkBuffer> buffer;      ///< Allocated on first use, then kept
++      uint64_t       seq = 0;     ///< CS sequence number of the last copy into it
++      uint64_t       serial = 0;  ///< Copy number of that copy, 0: none
++    };
++
++    UINT                 subresource  = 0;  ///< Source subresource copied
++    VkDeviceSize         size         = 0;  ///< Bytes per copy
++    std::array<Entry, RingSize> ring;
++    uint64_t             nextSerial   = 1;  ///< Copy number of the next copy
++    uint64_t             shadowSerial = 0;  ///< Copy number held in shadow, 0: none yet
++    std::vector<uint8_t> shadow;
++  };
++
++  /**
++   * \brief GPD async readback state of a destination surface: which source copy filled it
++   */
++  struct D3D9GpdReadbackDst {
++    std::shared_ptr<D3D9GpdReadback> ring;
++    uint64_t             serial     = 0;     ///< Copy number of the GetRenderTargetData that filled it
++    uint64_t             gpuWrites  = 0;     ///< Texture's GPU write counter after that copy
++    bool                 cpuWritten = false; ///< Locked for writing since that copy
++    std::vector<uint8_t> shadow;             ///< Returned by read-only locks; only written by them
++  };
++
+   class D3D9CommonTexture {
+ 
+   public:
+@@ -382,7 +422,29 @@ namespace dxvk {
+ 
+     bool IsAnySubresourceLocked() const { return m_locked.any(); }
+ 
+-    void SetNeedsReadback(UINT Subresource, bool value) { m_needsReadback.set(Subresource, value); }
++    void SetNeedsReadback(UINT Subresource, bool value) {
++      m_needsReadback.set(Subresource, value);
++      // GPD: every GPU write into the mapping buffer goes through here; the async readback
++      // (D3D9GpdReadbackDst) compares this counter to detect writes it did not see.
++      if (value)
++        m_gpdGpuWrites += 1;
++    }
++
++    uint64_t GetGpdGpuWrites() const { return m_gpdGpuWrites; }
++
++    /**
++     * \brief GPD async readback (DXVK_GPD_ASYNC_READBACK=1): ring of this texture as a
++     * GetRenderTargetData source, and state of this texture as a destination. Freed with the texture.
++     */
++    std::shared_ptr<D3D9GpdReadback>& GpdSourceRing() { return m_gpdSourceRing; }
++
++    D3D9GpdReadbackDst* GetGpdReadbackDst() const { return m_gpdDst.get(); }
++
++    D3D9GpdReadbackDst* EnsureGpdReadbackDst() {
++      if (!m_gpdDst)
++        m_gpdDst = std::make_unique<D3D9GpdReadbackDst>();
++      return m_gpdDst.get();
++    }
+ 
+     bool NeedsReadback(UINT Subresource) const { return m_needsReadback.get(Subresource); }
+ 
+@@ -556,6 +618,11 @@ namespace dxvk {
+ 
+     D3D9SubresourceBitset         m_needsReadback = { };
+ 
++    uint64_t                      m_gpdGpuWrites = 0;
++
++    std::shared_ptr<D3D9GpdReadback>    m_gpdSourceRing;
++    std::unique_ptr<D3D9GpdReadbackDst> m_gpdDst;
++
+     D3D9SubresourceBitset         m_needsUpload = { };
+ 
+     DWORD                         m_exposedMipLevels = 0;
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index 67577c5..b97808f 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -1,4 +1,72 @@
+ #include "d3d9_device.h"
++#include "d3d9_common_texture.h"
++
++#include <chrono>
++#include <cstring>
++#include <mutex>
++#include <map>
++#include <string>
++
++// GPD instrumentation (2026-10-12, port of the 2.4.1 patch to 2.7.1, then to 3.2): which D3D9 calls make the CPU wait for the
++// GPU, and how long; and how DXVK_GPD_ASYNC_READBACK=1 locks were served.
++namespace dxvk {
++  static std::mutex gpdStatLock;
++  static std::map<std::string, std::pair<uint64_t, double>> gpdWaitStats;
++  static std::map<std::string, uint64_t> gpdLockStats;
++
++  // Call with gpdStatLock held.
++  static void GpdStatSummary() {
++    static auto last = std::chrono::steady_clock::now();
++    auto now = std::chrono::steady_clock::now();
++    if (now - last > std::chrono::seconds(5)) {
++      for (auto& s : gpdWaitStats)
++        Logger::warn(str::format("GPD wait summary 5s: ", s.first, ": ", s.second.first, " waits, ", s.second.second, " ms"));
++      for (auto& s : gpdLockStats)
++        Logger::warn(str::format("GPD async readback summary 5s: ", s.first, ": ", s.second, " locks"));
++      gpdWaitStats.clear();
++      gpdLockStats.clear();
++      last = now;
++    }
++  }
++
++  static void GpdWaitStat(const char* label, double ms, uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
++    static int detailed = 0;
++    std::lock_guard<std::mutex> guard(gpdStatLock);
++    auto& e = gpdWaitStats[label];
++    e.first += 1;
++    e.second += ms;
++    if (detailed < 40 && ms > 1.0) {
++      detailed++;
++      Logger::warn(str::format("GPD wait ", label, " ", ms, " ms (a=", a, " b=", b, " c=", c, " d=0x", std::hex, d, ")"));
++    }
++    GpdStatSummary();
++  }
++
++  static void GpdLockStat(const char* label) {
++    std::lock_guard<std::mutex> guard(gpdStatLock);
++    static std::map<std::string, bool> seen;
++    if (!seen[label]) {
++      seen[label] = true;
++      Logger::warn(str::format("GPD async readback: first ", label));
++    }
++    gpdLockStats[label] += 1;
++    GpdStatSummary();
++  }
++
++  static bool GpdAsyncReadback() {
++    static const bool enabled = env::getEnvVar("DXVK_GPD_ASYNC_READBACK") == "1";
++    return enabled;
++  }
++
++  // Textures served by the async readback ring: SYSTEMMEM, one subresource, up to 64x64 pixels,
++  // no format conversion.
++  static bool GpdReadbackEligible(D3D9CommonTexture* pTexture) {
++    const D3D9_COMMON_TEXTURE_DESC& desc = *pTexture->Desc();
++    return GpdAsyncReadback() && desc.Pool == D3DPOOL_SYSTEMMEM && pTexture->CountSubresources() == 1
++        && desc.Width * desc.Height <= 64 * 64 && desc.Depth == 1
++        && pTexture->GetFormatMapping().ConversionFormatInfo.FormatType == D3D9ConversionFormat_None;
++  }
++}
+ 
+ #include "d3d9_annotation.h"
+ #include "d3d9_common_texture.h"
+@@ -1220,6 +1288,58 @@ namespace dxvk {
+     dstTexInfo->SetNeedsReadback(dst->GetSubresource(), true);
+     TrackTextureMappingBufferSequenceNumber(dstTexInfo, dst->GetSubresource());
+ 
++    // GPD: DXVK_GPD_ASYNC_READBACK=1, small SYSTEMMEM destination: also copy into the next buffer of
++    // the source's readback ring, which read-only locks of the destination are served from
++    // (D3D9GpdReadback, LockImage). The ring is kept on the source since the destination may be a new
++    // surface every frame.
++    if (GpdReadbackEligible(dstTexInfo) && !clearDst) {
++      const VkDeviceSize size = dstTexInfo->GetSubresourceSize(0);
++      std::shared_ptr<D3D9GpdReadback>& ring = srcTexInfo->GpdSourceRing();
++
++      if (ring == nullptr || ring->subresource != src->GetSubresource() || ring->size != size) {
++        GpdLockStat("source ring created");
++        ring = std::make_shared<D3D9GpdReadback>();
++        ring->subresource = src->GetSubresource();
++        ring->size = size;
++        ring->shadow.resize(size);
++      }
++
++      D3D9GpdReadback::Entry& e = ring->ring[ring->nextSerial % D3D9GpdReadback::RingSize];
++
++      if (e.buffer == nullptr) {
++        DxvkBufferCreateInfo info;
++        info.size   = size;
++        info.usage  = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
++        info.stages = VK_PIPELINE_STAGE_TRANSFER_BIT
++                    | VK_PIPELINE_STAGE_HOST_BIT;
++        info.access = VK_ACCESS_TRANSFER_WRITE_BIT
++                    | VK_ACCESS_HOST_READ_BIT;
++        e.buffer = m_dxvkDevice->createBuffer(info,
++          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
++      }
++
++      EmitCs([
++        cBuffer       = e.buffer,
++        cImage        = srcImage,
++        cSubresources = srcSubresourceLayers,
++        cLevelExtent  = srcTexExtent
++      ] (DxvkContext* ctx) {
++        ctx->copyImageToBuffer(cBuffer, 0, 4, 0, VK_FORMAT_UNDEFINED,
++          cImage, cSubresources, VkOffset3D { 0, 0, 0 }, cLevelExtent);
++      });
++
++      e.seq    = GetCurrentSequenceNumber();
++      e.serial = ring->nextSerial++;
++
++      D3D9GpdReadbackDst* rd = dstTexInfo->EnsureGpdReadbackDst();
++      rd->ring       = ring;
++      rd->serial     = e.serial;
++      rd->gpuWrites  = dstTexInfo->GetGpdGpuWrites();
++      rd->cpuWritten = false;
++      if (rd->shadow.size() != size)
++        rd->shadow.resize(size);
++    }
++
+     return D3D_OK;
+   }
+ 
+@@ -4876,8 +4996,11 @@ namespace dxvk {
+     }
+ 
+     // Wait for staging memory to get recycled.
+-    if (stagingBufferAllocated > MaxMemoryInFlight)
++    if (stagingBufferAllocated > MaxMemoryInFlight) {
++      auto gpdT0 = std::chrono::steady_clock::now();
+       m_dxvkDevice->waitForFence(*m_stagingBufferFence, stagingBufferAllocated - MaxMemoryInFlight);
++      GpdWaitStat("StagingThrottle", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - gpdT0).count(), 0, 0, 0, 0);
++    }
+   }
+ 
+ 
+@@ -4904,7 +5027,12 @@ namespace dxvk {
+   bool D3D9DeviceEx::WaitForResource(
+     const DxvkPagedResource&                Resource,
+           uint64_t                          SequenceNumber,
+-          DWORD                             MapFlags) {
++          DWORD                             MapFlags,
++          const char*                       GpdLabel,
++          uint32_t                          GpdA,
++          uint32_t                          GpdB,
++          uint32_t                          GpdC,
++          uint32_t                          GpdD) {
+     // Wait for the any pending D3D9 command to be executed
+     // on the CS thread so that we can determine whether the
+     // resource is currently in use or not.
+@@ -4928,10 +5056,12 @@ namespace dxvk {
+       else {
+         // Make sure pending commands using the resource get
+         // executed on the the GPU if we have to wait for it
++        auto gpdT0 = std::chrono::steady_clock::now();
+         ExecuteFlush(false);
+         SynchronizeCsThread(SequenceNumber);
+ 
+         m_dxvkDevice->waitForResource(Resource, access);
++        GpdWaitStat(GpdLabel, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - gpdT0).count(), GpdA, GpdB, GpdC, GpdD | MapFlags);
+       }
+     }
+ 
+@@ -5084,7 +5214,93 @@ namespace dxvk {
+     // Skip readback if we discard is specified. We can only do this for textures that have an associated Vulkan image.
+     // Any other texture might write to the Vulkan staging buffer directly. (GetBackbufferData for example)
+     needsReadback &= pResource->GetImage() != nullptr || !(Flags & D3DLOCK_DISCARD);
+-    pResource->SetNeedsReadback(Subresource, false);
++
++    // GPD (2026-10-12, v4 2026-11-27): DXVK_GPD_ASYNC_READBACK=1. Per-frame GetRenderTargetData readbacks
++    // into small SYSTEMMEM surfaces (Dark Souls' 16x16 R32F eye-adaptation luminance, copied into a new
++    // surface every frame and locked READONLY right after the copy) would make the CPU wait until the GPU
++    // has finished the whole frame. Instead a read-only lock returns the surface's own CPU shadow, filled
++    // with the newest copy of the same source that the GPU has finished (the source's readback ring, see
++    // GetRenderTargetData): a frame or two old, never memory the GPU may still write. Only if no copy of
++    // that source has ever finished does it wait, once per source. A surface written by the CPU or by
++    // another GPU operation since its GetRenderTargetData takes the normal path.
++    uint8_t* gpdShadowPtr = nullptr;
++    D3D9GpdReadbackDst* gpdRd = GpdReadbackEligible(pResource) ? pResource->GetGpdReadbackDst() : nullptr;
++
++    if (gpdRd && !gpdRd->ring)
++      gpdRd = nullptr;
++
++    if (gpdRd && !(Flags & D3DLOCK_READONLY)) {
++      GpdLockStat("non-read-only lock (normal path)");
++      gpdRd->cpuWritten = true;
++      gpdRd = nullptr;
++    }
++
++    if (gpdRd && gpdRd->cpuWritten) {
++      GpdLockStat("normal path (CPU write since the copy)");
++      gpdRd = nullptr;
++    }
++
++    if (gpdRd && gpdRd->gpuWrites != pResource->GetGpdGpuWrites()) {
++      GpdLockStat("normal path (surface written by another GPU operation)");
++      gpdRd->ring = nullptr;
++      gpdRd = nullptr;
++    }
++
++    if (gpdRd) {
++      D3D9GpdReadback* ring = gpdRd->ring.get();
++      const uint64_t csSeq = m_csThread.lastSequenceNumber();
++      D3D9GpdReadback::Entry* own      = nullptr;
++      D3D9GpdReadback::Entry* finished = nullptr;
++
++      // Copies of the source up to the one that filled this surface; later ones are not its data.
++      for (auto& e : ring->ring) {
++        if (!e.serial || e.serial > gpdRd->serial)
++          continue;
++        if (e.serial == gpdRd->serial)
++          own = &e;
++        // The CS thread has recorded the copy (so the buffer is tracked) and the GPU has finished it.
++        if (e.seq <= csSeq && !e.buffer->isInUse(DxvkAccess::Write) && (!finished || e.serial > finished->serial))
++          finished = &e;
++      }
++
++      const char* how = nullptr;
++      if (finished && finished->serial > ring->shadowSerial) {
++        std::memcpy(ring->shadow.data(), finished->buffer->mapPtr(0), ring->size);
++        ring->shadowSerial = finished->serial;
++        how = finished == own ? "source ring: own copy finished" : "source ring: older finished copy";
++      } else if (ring->shadowSerial) {
++        how = "source ring: shadow (no newer finished copy)";
++      } else if (own) {
++        // No copy of this source has finished yet: wait for this surface's one, once per source.
++        if (!WaitForResource(*own->buffer, own->seq, Flags,
++              "LockImageAsyncFirst(w,h,format,pool<<28|flags)", desc.Width, desc.Height, uint32_t(desc.Format), uint32_t(desc.Pool) << 28))
++          return D3DERR_WASSTILLDRAWING;
++        std::memcpy(ring->shadow.data(), own->buffer->mapPtr(0), ring->size);
++        ring->shadowSerial = own->serial;
++        how = "source ring: waited (first copy of this source)";
++      } else {
++        GpdLockStat("normal path (copy no longer in the source ring)");
++      }
++
++      if (how) {
++        static bool gpdLogged = false;
++        if (!gpdLogged) {
++          gpdLogged = true;
++          Logger::warn(str::format("GPD: async readback active (read-only SYSTEMMEM lock ", desc.Width, "x", desc.Height,
++            " format ", uint32_t(desc.Format), " served from the newest finished copy of its GetRenderTargetData source)"));
++        }
++        GpdLockStat(how);
++
++        std::memcpy(gpdRd->shadow.data(), ring->shadow.data(), ring->size);
++        ConsiderFlush(GpuFlushType::ImplicitWeakHint);
++        gpdShadowPtr = gpdRd->shadow.data();
++        // The mapping buffer was not waited for: leave NeedsReadback as it is for its other users.
++        needsReadback = false;
++      }
++    }
++
++    if (!gpdShadowPtr)
++      pResource->SetNeedsReadback(Subresource, false);
+ 
+     if (unlikely(needsReadback)) {
+       // The texture (or the buffer) was written to on the GPU.
+@@ -5117,7 +5333,8 @@ namespace dxvk {
+       }
+ 
+       // Wait until the buffer is idle which may include the copy (and resolve) we just issued.
+-      if (!WaitForResource(*pResource->GetBuffer(), pResource->GetMappingBufferSequenceNumber(Subresource), Flags))
++      if (!WaitForResource(*pResource->GetBuffer(), pResource->GetMappingBufferSequenceNumber(Subresource), Flags,
++            "LockImage(w,h,format,pool<<28|flags)", desc.Width, desc.Height, uint32_t(desc.Format), uint32_t(desc.Pool) << 28))
+         return D3DERR_WASSTILLDRAWING;
+     }
+ 
+@@ -5184,7 +5401,7 @@ namespace dxvk {
+       (!atiHack) ? formatInfo : nullptr,
+       pBox);
+ 
+-    uint8_t* data = reinterpret_cast<uint8_t*>(mapPtr);
++    uint8_t* data = gpdShadowPtr ? gpdShadowPtr : reinterpret_cast<uint8_t*>(mapPtr);
+     data += offset;
+     pLockedBox->pBits = data;
+     return D3D_OK;
+@@ -5302,7 +5519,7 @@ namespace dxvk {
+ 
+     const Rc<DxvkBuffer>& buffer = pSrcTexture->GetBuffer();
+     if (unlikely(pSrcTexture->NeedsReadback(SrcSubresource))
+-      && !WaitForResource(*buffer, pSrcTexture->GetMappingBufferSequenceNumber(SrcSubresource), D3DLOCK_DONOTWAIT | D3DLOCK_READONLY)) {
++      && !WaitForResource(*buffer, pSrcTexture->GetMappingBufferSequenceNumber(SrcSubresource), D3DLOCK_DONOTWAIT | D3DLOCK_READONLY, "UpdateTextureReadback")) {
+       // The src texture has to be in POOL_SYSTEMEM, so it cannot use AUTOMIPGEN.
+       // That means that NeedsReadback is only true if the texture has been used with GetRTData or GetFrontbufferData before.
+       // Those functions create a buffer, so the buffer always exists here.
+@@ -5310,7 +5527,7 @@ namespace dxvk {
+       // If we run into this frequently, consider dynamically skipping the staging buffer if the src texture needs a sync.
+       Logger::warn("Stalling in UpdateTextureFromBuffer.");
+ 
+-      WaitForResource(*buffer, pSrcTexture->GetMappingBufferSequenceNumber(SrcSubresource), D3DLOCK_READONLY);
++      WaitForResource(*buffer, pSrcTexture->GetMappingBufferSequenceNumber(SrcSubresource), D3DLOCK_READONLY, "UpdateTextureReadback");
+     }
+     pSrcTexture->SetNeedsReadback(SrcSubresource, false);
+ 
+@@ -5557,7 +5774,8 @@ namespace dxvk {
+ 
+       if (!skipWait) {
+         const Rc<DxvkBuffer> mappingBuffer = pResource->GetBuffer<D3D9_COMMON_BUFFER_TYPE_MAPPING>();
+-        if (!WaitForResource(*mappingBuffer, pResource->GetMappingBufferSequenceNumber(), Flags))
++        if (!WaitForResource(*mappingBuffer, pResource->GetMappingBufferSequenceNumber(), Flags,
++              "LockBuffer(size,usage,pool,flags)", pResource->Desc()->Size, pResource->Desc()->Usage, uint32_t(pResource->Desc()->Pool), 0))
+           return D3DERR_WASSTILLDRAWING;
+ 
+         pResource->SetNeedsReadback(false);
+@@ -5709,7 +5927,7 @@ namespace dxvk {
+         // - Write to the primary buffer using ProcessVertices which gets copied over to the staging buffer at the end.
+         //   So it could end up writing to the buffer on the GPU while the same buffer gets read here on the CPU.
+         //   That is why we need to ensure the staging buffer is idle here.
+-        WaitForResource(*vbo->GetBuffer<D3D9_COMMON_BUFFER_TYPE_STAGING>(), vbo->GetMappingBufferSequenceNumber(), D3DLOCK_READONLY);
++        WaitForResource(*vbo->GetBuffer<D3D9_COMMON_BUFFER_TYPE_STAGING>(), vbo->GetMappingBufferSequenceNumber(), D3DLOCK_READONLY, "VertexReadback");
+       }
+ 
+       const uint32_t vertexSize = m_state.vertexDecl->GetSize(i);
+diff --git a/src/d3d9/d3d9_device.h b/src/d3d9/d3d9_device.h
+index ce62183..310b5dc 100644
+--- a/src/d3d9/d3d9_device.h
++++ b/src/d3d9/d3d9_device.h
+@@ -821,7 +821,12 @@ namespace dxvk {
+     bool WaitForResource(
+       const DxvkPagedResource&      Resource,
+             uint64_t                SequenceNumber,
+-            DWORD                   MapFlags);
++            DWORD                   MapFlags,
++            const char*             GpdLabel = "other",
++            uint32_t                GpdA = 0,
++            uint32_t                GpdB = 0,
++            uint32_t                GpdC = 0,
++            uint32_t                GpdD = 0);
+ 
+     /**
+      * \brief Locks a subresource of an image
